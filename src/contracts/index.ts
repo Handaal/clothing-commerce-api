@@ -459,3 +459,4 @@ export * from "./storefront/after-purchase";
 export * from "./storefront/site";
 export * from "./management/return-requests";
 export { ReceiptDesignSchema, type ReceiptDesign } from "./common/receipt-design";
+export * from "./pos-cash-shifts";

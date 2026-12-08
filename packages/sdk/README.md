@@ -1,4 +1,14 @@
-# @shifted/clothing-commerce-sdk 0.68.0
+# @shifted/clothing-commerce-sdk 0.69.0
+
+0.69.0 (till cash drawer count, migration `20261208120000`): `openCashShift(shiftId, { registerId,
+openedAt, openingCashMinor, operatorMembershipId?, note? })` and `closeCashShift(shiftId, { registerId,
+closedAt, countedCashMinor, ... })` record the counted drawer at the start and end of a till's shift (the
+till makes the id and times, so offline shifts are sent later; the same request again replays). Both return
+a `CashShift` with `expectedCashMinor` (opening + cash sales + cash taken for customer balances - cash
+refunds at that till) and `differenceMinor` (counted - expected: positive over, negative short).
+`getCurrentCashShift(registerId)` and `getCashShiftReport({ startDate, endDate, registerId? })`
+(reports.read). `createReturn` and `recordCustomerPayment` accept an optional `registerId` so cash handed
+back or taken at a till counts toward that till's drawer.
 
 0.68.0 (storefront-control audit, migration `20261207120000`): product list/detail carry `storefrontStatus`
 (on the website or not); quotes carry an optional `codeHint` (`minimum_not_met` with `shortByMinor`, or
@@ -54,8 +64,8 @@ addition; earlier client pins remain compatible with the additive contract.
 shop setup is completed (migration `20261202180000`). See
 [website link and photo storage](../../docs/storefront/site-link-and-media.md).
 
-**Current source version: 0.68.0, reviewed on 2026-12-07.** Admin Mobile and POS vendor 0.68.0;
-Storefront vendors 0.66.0. See [consumption and packaging](../../docs/sdk/consumption.md) and
+**Current source version: 0.69.0, reviewed on 2026-12-08.** Admin Mobile and POS vendor 0.69.0;
+Storefront vendors 0.69.0. See [consumption and packaging](../../docs/sdk/consumption.md) and
 [recent platform work](../../docs/platform/recent-work.md) for the actual pins, latest contract
 additions, migration dependencies, and verification scope.
 

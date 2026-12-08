@@ -272,7 +272,7 @@ describe("Commerce SDK", () => {
   });
 
   it("exposes semantic SDK version metadata", () => {
-    expect(SDK_VERSION).toBe("0.68.0");
+    expect(SDK_VERSION).toBe("0.69.0");
   });
 
   it("reads the website's linked shop publicly (no tenant header), including not linked yet", async () => {

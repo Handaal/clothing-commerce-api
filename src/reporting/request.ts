@@ -74,6 +74,20 @@ export const InsightsQuerySchema = z
   .object({ ...dateRange, lowStockThreshold: z.coerce.number().int().min(1).max(1000).optional() })
   .strict();
 
+/** Cash drawer shifts that started in the period (at most 366 days), optionally for one till. */
+export const CashShiftReportQuerySchema = z
+  .object({ ...dateRange, registerId: z.uuid().optional() })
+  .strict()
+  .refine(
+    (q) => {
+      const span =
+        (Date.parse(`${q.endDate}T00:00:00Z`) - Date.parse(`${q.startDate}T00:00:00Z`)) /
+        86_400_000;
+      return span >= 0 && span <= 365;
+    },
+    { message: "Choose a period of at most 366 days." },
+  );
+
 /** Daily sales: at most 366 days (one row per day). */
 export const DailySalesQuerySchema = z
   .object(dateRange)
@@ -132,6 +146,7 @@ export type PromotionsQuery = z.infer<typeof PromotionsQuerySchema>;
 export type SuppliersQuery = z.infer<typeof SuppliersQuerySchema>;
 export type InsightsQuery = z.infer<typeof InsightsQuerySchema>;
 export type DailySalesQuery = z.infer<typeof DailySalesQuerySchema>;
+export type CashShiftReportQuery = z.infer<typeof CashShiftReportQuerySchema>;
 export type ProfitabilityQuery = z.infer<typeof ProfitabilityQuerySchema>;
 export type ProductLifecycleListQuery = z.infer<typeof ProductLifecycleListQuerySchema>;
 export type ProductLifecycleQuery = z.infer<typeof ProductLifecycleQuerySchema>;

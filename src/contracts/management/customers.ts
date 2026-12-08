@@ -63,6 +63,8 @@ export const RecordCustomerPaymentRequestSchema = z
     method: CustomerPaymentMethodSchema.optional(),
     paidAt: IsoDateTimeSchema.optional(),
     notes: z.string().trim().min(1).max(500).optional().nullable(),
+    /** SDK 0.69: the till the payment was taken at, so cash counts toward that till's drawer. */
+    registerId: z.uuid().optional(),
   })
   .strict();
 export type RecordCustomerPaymentRequest = z.infer<typeof RecordCustomerPaymentRequestSchema>;

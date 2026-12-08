@@ -1,7 +1,8 @@
-# Recent local integration work — November 27 to December 3, 2026
+# Recent integration work — November 27 to December 8, 2026
 
-This is the current local work after the November 26 repository commits. It is implemented in the
-working trees and is not asserted to be merged, released, or deployed. Start with
+Work after the November 26 repository commits. Everything through SDK 0.68.0 (December 7) is committed
+and pushed on the working branches with open pull requests into `main`; the SDK 0.69.0 cash drawer
+(December 8) is still uncommitted in the local working trees. None of it is merged, released, or deployed. Start with
 [current V1 state](current-v1-state.md) for repository heads, client versions, and remaining work.
 
 ## Why these changes exist
@@ -27,6 +28,8 @@ server contracts instead of adding client-owned inventory, discount, or money ru
 | `20261201120000_channel_digit_order_numbers.sql`       | Numeric channel prefix: POS 11, 12, …; online 21, 22, …                            | No new contract   |
 | `20261201130000_low_stock_threshold.sql`               | Business threshold returned by settings/inventory; insights default follows it     | `0.61.0`          |
 | `20261202120000_product_reactivation.sql`              | Archived products may return to active/draft, remaining unpublished                | No new SDK method |
+| `20261207120000_storefront_control_audit_fixes.sql`    | Sale/offer fixes, code hints, save-conflict check, website brand flag              | `0.68.0`          |
+| `20261208120000_pos_cash_shifts.sql`                   | Till cash drawer shifts, expected vs counted cash (uncommitted)                    | `0.69.0`          |
 
 Migrations live in `supabase/migrations/`; public shapes in `src/contracts/`; OpenAPI in
 `openapi/openapi.json`; client methods and shared forms/messages in `packages/sdk/src/`.
@@ -315,3 +318,31 @@ Client parity: the POS gained sale/offer overlap warnings (Admin Mobile's rules)
 (optional `COMMERCE_MEDIA_BASE_URL`), declining an approved return, and a confirmation that "Mark
 completed" moves no stock or money (also in Admin Mobile). Left as owner decisions: whether codes may
 stack on item sales, and whether a sale may target a draft collection.
+
+## Cash drawer count per shift — December 8, SDK 0.69.0
+
+The cashier counts the cash in a till's drawer before the first sale and again when ending the shift.
+Reports compare the closing count with the cash the drawer should hold and flag a difference (over /
+short). Modelled on the Modar cafe POS shift close. Migration `20261208120000_pos_cash_shifts.sql`, SDK
+`0.69.0` (SHA-256 `235f55de476f3e1ff5a96ea5e0916ebeefb064942d2d89ddcc4575d59e739121`), vendored in all three
+clients. Full design: [POS cash drawer](../pos/cash-drawer-shifts.md).
+
+| Piece         | Where                                                                                                                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table + rules | `public.pos_cash_shifts`, written only by `cash_drawer_private` functions (owner `cash_drawer_writer`, EXECUTE for `service_role`); one open shift per till                                   |
+| HTTP          | `PUT /api/v1/pos/cash-shifts/{id}/open`, `PUT …/{id}/close`, `GET /api/v1/pos/cash-shifts/current?registerId=`, `GET /api/v1/reports/cash-shifts`                                             |
+| SDK           | `openCashShift`, `closeCashShift`, `getCurrentCashShift`, `getCashShiftReport`; `registerId` (optional) on `createReturn` and `recordCustomerPayment`                                         |
+| POS           | Count screen before selling (connected, offline-with-session and PIN-unlocked offline), "End shift" with a blind count, local SQLite copy synced when online, Reports → Cash drawer (EN + AR) |
+| Admin Mobile  | Reports → Cash drawer (read only, EN + AR)                                                                                                                                                    |
+| Tests         | `tests/pos/cash-shift-service.test.ts`, live `tests/cash-shifts-http` (isolated harness, `pnpm test:pos:cash-shifts:http`), POS store/gate/report tests, Admin Mobile report test             |
+
+Expected cash = opening count + cash kept on this till's POS sales placed during the shift + cash paid on
+customer balances at this till (online with `registerId`, or offline paydowns via
+`offline_payment_ingestions.register_id`) − cash refunds settled for returns made at this till. It is
+worked out when read, so offline sales synced later still count. `cash_drawer_private` was added to the
+PostgREST exposed schemas (`supabase/config.toml`); a running local stack needs a restart to pick it up.
+
+Not done: the migration is not applied to the real local shop DB (owner approval needed); returns and
+balance payments recorded before this change, and by older clients, have no till and do not count.
+Owner decisions: one shift per till (not per cashier), blind closing count, the server closing a stale
+open shift "without a count" when the till opens a new one, and trusting the till's operator id.

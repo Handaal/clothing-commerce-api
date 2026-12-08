@@ -49,6 +49,8 @@ import { createSuppliersRepository } from "../suppliers/repository";
 import { StaffService } from "../staff/service";
 import { createStaffRepository } from "../staff/repository";
 import { AttendanceService } from "../attendance/service";
+import { CashShiftService } from "../cash-shifts/service";
+import { createCashShiftRepository } from "../cash-shifts/repository";
 import { createAttendanceRepository } from "../attendance/repository";
 import { PromotionsService } from "../promotions/service";
 import { MerchandisingService } from "../merchandising/service";
@@ -286,6 +288,12 @@ export function createManagementApiBoundary(
       createSettingsRepository(supabaseConfiguration),
     ),
     posSaleService,
+    // Till cash drawer shifts: opening/closing counts and the expected-vs-counted report.
+    cashShiftService: new CashShiftService(
+      authorizationService,
+      createSupabasePosSaleRepository(supabaseConfiguration),
+      createCashShiftRepository(supabaseConfiguration),
+    ),
     offlinePosService,
     posAuthService,
   } as const;

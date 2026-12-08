@@ -20,6 +20,7 @@ const intendedPostgrestSchemas = [
   "promotions_private",
   "reporting_private",
   "settings_private",
+  "cash_drawer_private",
 ] as const;
 
 describe("local PostgREST schema exposure", () => {

@@ -11,6 +11,7 @@ import { InvalidCursorError } from "../management/cursor";
 import { ManagementNotFoundError } from "../management/errors";
 import { OrderError } from "../orders/errors";
 import { PosSaleError } from "../pos/errors";
+import { CashShiftError } from "../cash-shifts/errors";
 import { OfflinePosError } from "../pos/offline-errors";
 import { PosAuthError } from "../pos/pos-auth-errors";
 import { SupplierError } from "../suppliers/errors";
@@ -254,6 +255,7 @@ function mapError(error: unknown, requestId: string, request?: Request): Respons
     error instanceof CustomerArError ||
     error instanceof StaffError ||
     error instanceof AttendanceError ||
+    error instanceof CashShiftError ||
     error instanceof PromotionError ||
     error instanceof MerchandisingError ||
     error instanceof ReportingError ||

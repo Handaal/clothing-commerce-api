@@ -1,4 +1,11 @@
 import {
+  CashShiftSchema,
+  CashShiftReportResponseSchema,
+  CurrentCashShiftResponseSchema,
+  OpenCashShiftRequestSchema,
+  CloseCashShiftRequestSchema,
+} from "../contracts/pos-cash-shifts";
+import {
   AccountDoneSchema,
   AccountLoginRequestSchema,
   AccountLoginResponseSchema,
@@ -1262,6 +1269,22 @@ export function generateOpenApiDocument() {
         "One row per tenant-local day of the period (every day present, max 366): orders (till vs website), units sold, gross/discounts/net, delivery fees, average order, estimated gross profit (current unit costs), returns and refunds booked that day, distinct customers, busiest hour, first/last sale time, payments by method and the top 5 items. Money grouped by currency. Requires a tenant-wide reports.read grant.",
         [calendarDateParameter("startDate", true), calendarDateParameter("endDate", true)],
         "#/components/schemas/DailySalesReportResponse",
+      ),
+      "/api/v1/reports/cash-shifts": reportGet(
+        "getCashShiftReport",
+        "Till cash drawer shifts that started in the period (tenant-local days, max 366, newest first, at most 500): opening and counted cash, cash sales, cash taken for customer balances and cash refunds at the till, expected cash and the difference (counted - expected; positive over, negative short; null when not counted). Requires a tenant-wide reports.read grant.",
+        [
+          calendarDateParameter("startDate", true),
+          calendarDateParameter("endDate", true),
+          {
+            name: "registerId",
+            in: "query",
+            required: false,
+            description: "Only this till's shifts.",
+            schema: { type: "string", format: "uuid" },
+          },
+        ],
+        "#/components/schemas/CashShiftReportResponse",
       ),
       "/api/v1/reports/product-lifecycle": reportGet(
         "listProductLifecycle",
@@ -4832,6 +4855,86 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/pos/cash-shifts/current": {
+        get: {
+          operationId: "getCurrentCashShift",
+          tags: ["pos"],
+          summary: "The till's open cash drawer shift, if any.",
+          description:
+            "Lets a till that lost its local copy pick its open shift back up. Requires orders.create on the till's branch.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "registerId",
+              in: "query",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          responses: {
+            "200": jsonResponse(
+              "The open shift or null.",
+              "#/components/schemas/CurrentCashShiftResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 500),
+          },
+        },
+      },
+      "/api/v1/pos/cash-shifts/{shiftId}/open": {
+        put: {
+          operationId: "openCashShift",
+          tags: ["pos"],
+          summary: "Start a till's cash drawer shift with the counted opening cash.",
+          description:
+            "The shift id and openedAt come from the till, so a shift started offline is sent later. The same request again returns the same shift; different figures for the same id are a 409. An older shift on the same till that was never closed ends uncounted. Requires orders.create on the till's branch.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "shiftId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          requestBody: jsonRequestBody(
+            "Cash drawer count.",
+            "#/components/schemas/OpenCashShiftRequest",
+          ),
+          responses: {
+            "200": jsonResponse("The shift.", "#/components/schemas/CashShift"),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/pos/cash-shifts/{shiftId}/close": {
+        put: {
+          operationId: "closeCashShift",
+          tags: ["pos"],
+          summary: "End a till's cash drawer shift with the counted closing cash.",
+          description:
+            "Returns the shift with expected cash (opening + cash sales + cash taken for customer balances - cash refunds at this till) and the difference (counted - expected; positive over, negative short). The same request again returns the same shift; a different count is a 409. Requires orders.create on the till's branch.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "shiftId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          requestBody: jsonRequestBody(
+            "Cash drawer count.",
+            "#/components/schemas/CloseCashShiftRequest",
+          ),
+          responses: {
+            "200": jsonResponse("The shift.", "#/components/schemas/CashShift"),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
       "/api/v1/pos/availability": {
         get: {
           operationId: "getPosAvailability",
@@ -5549,6 +5652,11 @@ export function generateOpenApiDocument() {
         ProfitabilityReportResponse: jsonSchema(ProfitabilityReportResponseSchema),
         ReportInsightsResponse: jsonSchema(ReportInsightsResponseSchema),
         DailySalesReportResponse: jsonSchema(DailySalesReportResponseSchema),
+        CashShift: jsonSchema(CashShiftSchema),
+        CashShiftReportResponse: jsonSchema(CashShiftReportResponseSchema),
+        CurrentCashShiftResponse: jsonSchema(CurrentCashShiftResponseSchema),
+        OpenCashShiftRequest: jsonSchema(OpenCashShiftRequestSchema),
+        CloseCashShiftRequest: jsonSchema(CloseCashShiftRequestSchema),
         ProductLifecycleListResponse: jsonSchema(ProductLifecycleListResponseSchema),
         ProductLifecycleResponse: jsonSchema(ProductLifecycleResponseSchema),
         HealthResponse: jsonSchema(HealthResponseSchema),

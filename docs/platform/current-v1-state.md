@@ -1,9 +1,10 @@
 # Clothing Commerce Platform — Current V1 State
 
-**Reviewed:** 2026-12-02. **Scope:** the four local working trees in the Zee workspace.
+**Reviewed:** 2026-12-09. **Scope:** the four repositories in the Zee workspace.
 This is an implementation and handoff snapshot, not a release or production-readiness declaration.
-Uncommitted features are included because they are the current continuation baseline. Remote merge
-status was not reverified during this review; do not describe these working trees as merged.
+Everything through SDK 0.68.0 is committed and pushed on the branches below, each with an open pull
+request into `main` (not merged). The SDK 0.69.0 cash drawer work is local and uncommitted.
+A new collaborator should start with the [hand-over guide](handover.md).
 
 Read this file, the target repository's `AGENTS.md`, and the relevant domain guide before editing.
 [Recent work](recent-work.md) records the latest migrations, SDK additions, client work, and evidence.
@@ -11,20 +12,23 @@ The [superseded state snapshot](history/state-before-2026-12-02.md) preserves ea
 
 ## Repository and SDK baseline
 
-| Repository   | Local branch                      | Reviewed HEAD | SDK               |
-| ------------ | --------------------------------- | ------------- | ----------------- |
-| API          | `feat/pos-pin-provider`           | `837b51a`     | source `0.68.0`   |
-| POS          | `feat/pos-pin-login`              | `7466dfe`     | vendored `0.68.0` |
-| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | `9b16e48`     | vendored `0.68.0` |
-| Storefront   | `feat/home-hero-redesign`         | `427f721`     | vendored `0.68.0` |
+| Repository   | Branch                            | Pushed HEAD | Open PR into `main`                                                                                            | SDK               |
+| ------------ | --------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
+| API          | `feat/pos-pin-provider`           | `6820bda`   | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   | source `0.69.0`   |
+| POS          | `feat/pos-pin-login`              | `f591f19`   | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   | vendored `0.69.0` |
+| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | `6bcd230`   | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) | vendored `0.69.0` |
+| Storefront   | `feat/home-hero-redesign`         | `9c1af3e`   | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     | vendored `0.69.0` |
 
-These commits date to November 26. Substantial later work is uncommitted in every repository;
-preserve it when branching or preparing changes. Branch names retain older feature/version names.
-The prior API `0.61.0` artifact and the then-POS/Admin Mobile vendored copies had identical SHA-256 hashes.
-On December 3 all three clients moved to `0.66.0` (order confirmation and receipt design); the tarball's
-SHA-256 is `305e39706dd3eaa06f305a3b3098fbc87aa880e8af6b888fb38e42dc5238cf00`. On December 7 all three moved to
-`0.68.0` (storefront-control audit fixes, see [recent work](recent-work.md)); SHA-256
-`a0161523d25905f76d4023c179ed2e527c51387be3f98aa0ef5f10970ce171b3`.
+The pushed HEADs carry SDK 0.68.0. The move to `0.69.0` (cash drawer count per shift) and its
+migration `20261208120000` exist only in the local working trees until they are committed; see
+[recent work](recent-work.md#cash-drawer-count-per-shift--december-8-sdk-0690). Branch names retain
+older feature/version names.
+
+SDK history: on December 3 all three clients moved to `0.66.0` (order confirmation and receipt design;
+SHA-256 `305e39706dd3eaa06f305a3b3098fbc87aa880e8af6b888fb38e42dc5238cf00`); on December 7 to `0.68.0`
+(storefront-control audit fixes; SHA-256 `a0161523d25905f76d4023c179ed2e527c51387be3f98aa0ef5f10970ce171b3`);
+on December 8 to `0.69.0` (cash drawer; SHA-256
+`235f55de476f3e1ff5a96ea5e0916ebeefb064942d2d89ddcc4575d59e739121`).
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace
@@ -44,6 +48,11 @@ Every client uses the API; none accesses privileged business tables directly. Th
 keys, and SQLite in Electron main behind fixed typed preload operations.
 
 ## Current implemented capabilities
+
+- **Cash drawer count per shift:** the POS asks for the cash in the drawer before the first sale and
+  again to end the shift (online or offline); POS and Admin Mobile reports show expected vs counted
+  cash per shift and flag over / short. SDK 0.69.0 and migration `20261208120000`; see
+  [POS cash drawer](../pos/cash-drawer-shifts.md).
 
 - **Order confirmation and receipt design:** website orders are confirmed with the customer before they
   can ship, and each business designs its thermal receipt in the POS or Admin Mobile. SDK 0.66.0 and
@@ -145,11 +154,34 @@ The local development database had no pending migration through `20261202120000_
 Full release validation, the complete HTTP/RLS matrix, native-device acceptance, and packaged
 Electron recovery gates were not rerun. This evidence is scoped to the reviewed working trees.
 
+## Verification recorded on December 8 (SDK 0.69.0 working trees)
+
+| Check                                | Result                                                        |
+| ------------------------------------ | ------------------------------------------------------------- |
+| Format, lint, typecheck              | Passed in all four repositories                               |
+| API unit suite                       | 598 passed                                                    |
+| API live cash-drawer HTTP acceptance | 6 passed (isolated harness, `pnpm test:pos:cash-shifts:http`) |
+| POS unit suite                       | 588 passed, 7 skipped                                         |
+| Admin Mobile unit suite              | 1050 passed                                                   |
+| Storefront unit suite                | 258 passed                                                    |
+
+Not rerun: full release validation, the other isolated persistence/HTTP suites, and a hands-on run of the
+cash drawer screens in the packaged Electron app.
+
 ## Open work and deferred decisions
 
 The [V1 scope inventory](v1-scope-backlog.md) reconciles the original requirements with implemented
 features and remaining acceptance/production work; it does not remove earlier requirements.
 
+- **Cash drawer (SDK 0.69.0):** commit the working trees; apply migration `20261208120000` to the
+  owner's local shop database only with their approval (then restart the stack so PostgREST exposes
+  `cash_drawer_private`). Owner decisions still open: one shift per till rather than per cashier, a
+  blind closing count, the server closing a stale open shift "without a count", and trusting the till's
+  operator id. Cash in/out of the drawer (supplier payouts, bank drops) is not modelled yet.
+- **Site-link migration gap:** for a business created before December 2, `20261202210000` marks setup
+  completed by insert after `20261202180000` ran its site-link backfill, so `settings_private.storefront_site`
+  stays empty and `/storefront/site` returns null. New installations are not affected. The owner's local
+  database was patched by hand; no migration fixes it yet.
 - Mobile global search currently renders failed reads as empty results.
 - The mobile notification follow-up is fixed: counts are scoped to the tenant client/access and
   hidden immediately during changes; every new scope silently baselines its first successful order

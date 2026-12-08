@@ -598,6 +598,38 @@ import {
   type InventoryView,
   type ReturnsView,
 } from "../../../src/contracts/management/reporting";
+import {
+  CashShiftSchema,
+  CashShiftReportResponseSchema,
+  CurrentCashShiftResponseSchema,
+  type CashShift,
+  type CashShiftReportResponse,
+  type CurrentCashShiftResponse,
+  type OpenCashShiftRequest,
+  type CloseCashShiftRequest,
+} from "../../../src/contracts/pos-cash-shifts";
+export {
+  CashShiftSchema,
+  CashShiftReportResponseSchema,
+  CurrentCashShiftResponseSchema,
+  OpenCashShiftRequestSchema,
+  CloseCashShiftRequestSchema,
+  CashShiftStatusSchema,
+} from "../../../src/contracts/pos-cash-shifts";
+export type {
+  CashShift,
+  CashShiftStatus,
+  CashShiftReportResponse,
+  CurrentCashShiftResponse,
+  OpenCashShiftRequest,
+  CloseCashShiftRequest,
+} from "../../../src/contracts/pos-cash-shifts";
+/** Cash drawer report query (SDK 0.69): tenant-local dates, optionally one till. */
+export interface CashShiftReportQuery {
+  startDate: string;
+  endDate: string;
+  registerId?: string;
+}
 export type {
   ReportPeriod,
   ReportSummaryResponse,
@@ -1706,6 +1738,14 @@ export interface TenantCommerceClient {
   settleRefund(input: SettleRefundInput): Promise<ReturnDetailResponse>;
   getPosContext(): Promise<PosContextResponse>;
   getPosAvailability(registerId: string): Promise<PosAvailabilityResponse>;
+  /** SDK 0.69: start a till's cash drawer shift with the counted opening cash (idempotent by shiftId). */
+  openCashShift(shiftId: string, input: OpenCashShiftRequest): Promise<CashShift>;
+  /** SDK 0.69: end a till's cash drawer shift with the counted closing cash (idempotent by shiftId). */
+  closeCashShift(shiftId: string, input: CloseCashShiftRequest): Promise<CashShift>;
+  /** SDK 0.69: the till's open cash drawer shift, if any. */
+  getCurrentCashShift(registerId: string): Promise<CurrentCashShiftResponse>;
+  /** SDK 0.69: cash drawer shifts with expected vs counted cash and the difference. */
+  getCashShiftReport(query: CashShiftReportQuery): Promise<CashShiftReportResponse>;
   /**
    * ADR-042 §13.5 — read-only post-sync conflict report (shared-stock shortfall, voucher, duplicate customer,
    * stale debt, attendance, dependency, integrity). Pass `registerId` from a till (register permissions),
@@ -2880,6 +2920,34 @@ export function createCommerceClient({
             limit: query.limit,
           })}`,
           ListPosSyncConflictsResponseSchema,
+          { tenantId },
+        ),
+      openCashShift: (shiftId: string, input: OpenCashShiftRequest) =>
+        request(`/api/v1/pos/cash-shifts/${encodeURIComponent(shiftId)}/open`, CashShiftSchema, {
+          tenantId,
+          method: "PUT",
+          body: input,
+        }),
+      closeCashShift: (shiftId: string, input: CloseCashShiftRequest) =>
+        request(`/api/v1/pos/cash-shifts/${encodeURIComponent(shiftId)}/close`, CashShiftSchema, {
+          tenantId,
+          method: "PUT",
+          body: input,
+        }),
+      getCurrentCashShift: (registerId: string) =>
+        request(
+          `/api/v1/pos/cash-shifts/current?registerId=${encodeURIComponent(registerId)}`,
+          CurrentCashShiftResponseSchema,
+          { tenantId },
+        ),
+      getCashShiftReport: (query: CashShiftReportQuery) =>
+        request(
+          `/api/v1/reports/cash-shifts${buildQuery({
+            startDate: query.startDate,
+            endDate: query.endDate,
+            registerId: query.registerId,
+          })}`,
+          CashShiftReportResponseSchema,
           { tenantId },
         ),
       getPosAvailability: (registerId: string) =>

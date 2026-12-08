@@ -24,7 +24,6 @@ Merge LAN origins into the API's comma-separated lists rather than replacing the
 | Repo         | Ignored environment setting                                                            |
 | ------------ | -------------------------------------------------------------------------------------- |
 | API          | `SUPABASE_URL=http://<PC-IP>:54321` when returning signed storage URLs to the phone    |
-| API          | Add `http://<PC-IP>:8081` to `CLERK_AUTHORIZED_PARTIES`                                |
 | API          | Add `http://<PC-IP>:8081` and `http://<PC-IP>:3001` to `COMMERCE_CORS_ALLOWED_ORIGINS` |
 | Admin Mobile | `EXPO_PUBLIC_COMMERCE_API_URL=http://<PC-IP>:3000`                                     |
 | Admin Mobile | `EXPO_PUBLIC_MEDIA_BASE_URL=http://<PC-IP>:3001/media`                                 |

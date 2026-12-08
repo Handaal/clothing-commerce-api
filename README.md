@@ -162,7 +162,8 @@ mobile releases remain independent.
 
 ## Documentation index
 
-**New here? Start with the canonical platform state:**
+**New collaborator? Start with the [hand-over guide](docs/platform/handover.md)** (setup, first run,
+where the work stands, what to do next). **Then the canonical platform state:**
 [`docs/platform/current-v1-state.md`](docs/platform/current-v1-state.md) — reviewed local state,
 current SDK/client versions, implemented behavior, open issues, and dated validation evidence.
 It is the single "read first" reference for continuing the reviewed local work or starting a new phase.

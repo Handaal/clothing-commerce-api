@@ -1,0 +1,117 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
+import {
+  CashShiftReportResponseSchema,
+  CashShiftSchema,
+  type CashShift,
+  type CashShiftReportResponse,
+} from "../contracts/pos-cash-shifts";
+import { cashShiftDatabaseError } from "./errors";
+
+export interface OpenCashShiftCommand {
+  readonly shiftId: string;
+  readonly branchId: string;
+  readonly registerId: string;
+  readonly currency: string;
+  readonly operatorMembershipId: string;
+  readonly openedAt: string;
+  readonly openingCashMinor: number;
+  readonly note: string | null;
+}
+
+export interface CloseCashShiftCommand {
+  readonly shiftId: string;
+  readonly registerId: string;
+  readonly operatorMembershipId: string;
+  readonly closedAt: string;
+  readonly countedCashMinor: number;
+  readonly note: string | null;
+}
+
+export interface CashShiftRepository {
+  open(proof: AuthorizedOperationContext, command: OpenCashShiftCommand): Promise<CashShift>;
+  close(proof: AuthorizedOperationContext, command: CloseCashShiftCommand): Promise<CashShift>;
+  current(proof: AuthorizedOperationContext, registerId: string): Promise<CashShift | null>;
+  report(
+    proof: AuthorizedOperationContext,
+    query: { startDate: string; endDate: string; registerId: string | null },
+  ): Promise<CashShiftReportResponse>;
+}
+
+/** Calls the cash_drawer_private functions; the tenant and caller always come from the proof. */
+export class SupabaseCashShiftRepository implements CashShiftRepository {
+  constructor(private readonly client: SupabaseClient) {}
+
+  private async call(fn: string, args: Record<string, unknown>) {
+    const { data, error } = await this.client.schema("cash_drawer_private").rpc(fn, args);
+    if (error) throw cashShiftDatabaseError(error);
+    return data as unknown;
+  }
+
+  private tenant(proof: AuthorizedOperationContext) {
+    assertAuthorizedOperationProof(proof);
+    return proof.authorization.tenant.id;
+  }
+
+  async open(proof: AuthorizedOperationContext, command: OpenCashShiftCommand) {
+    return CashShiftSchema.parse(
+      await this.call("open_shift", {
+        p_tenant: this.tenant(proof),
+        p_id: command.shiftId,
+        p_branch: command.branchId,
+        p_register: command.registerId,
+        p_currency: command.currency,
+        p_actor: proof.authorization.membership.id,
+        p_operator: command.operatorMembershipId,
+        p_opened_at: command.openedAt,
+        p_opening: command.openingCashMinor,
+        p_note: command.note,
+      }),
+    );
+  }
+
+  async close(proof: AuthorizedOperationContext, command: CloseCashShiftCommand) {
+    return CashShiftSchema.parse(
+      await this.call("close_shift", {
+        p_tenant: this.tenant(proof),
+        p_id: command.shiftId,
+        p_register: command.registerId,
+        p_actor: proof.authorization.membership.id,
+        p_operator: command.operatorMembershipId,
+        p_closed_at: command.closedAt,
+        p_counted: command.countedCashMinor,
+        p_note: command.note,
+      }),
+    );
+  }
+
+  async current(proof: AuthorizedOperationContext, registerId: string) {
+    const data = await this.call("current_shift", {
+      p_tenant: this.tenant(proof),
+      p_register: registerId,
+    });
+    return data === null ? null : CashShiftSchema.parse(data);
+  }
+
+  async report(
+    proof: AuthorizedOperationContext,
+    query: { startDate: string; endDate: string; registerId: string | null },
+  ) {
+    return CashShiftReportResponseSchema.parse(
+      await this.call("report_cash_shifts", {
+        p_tenant: this.tenant(proof),
+        p_from: query.startDate,
+        p_to: query.endDate,
+        p_register: query.registerId,
+      }),
+    );
+  }
+}
+
+export function createCashShiftRepository(configuration: { url: string; serviceRoleKey: string }) {
+  return new SupabaseCashShiftRepository(
+    createClient(configuration.url, configuration.serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    }),
+  );
+}

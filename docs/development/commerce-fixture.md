@@ -1,5 +1,11 @@
 # Local development commerce fixture
 
+> **Outdated (Clerk era).** `pnpm dev:provision-identity` still requires a Clerk user id, but Clerk was
+> removed on 2026-12-02 (ADR-045), so this path no longer produces a usable sign-in. To get a working
+> local business, follow [the hand-over guide](../platform/handover.md#first-run-create-the-business)
+> instead: start the database, set `COMMERCE_SETUP_CODE`, and create the business from the POS or
+> Admin Mobile. Updating these scripts for own accounts is open work.
+
 ## Purpose
 
 The [development identity provisioning](./history/authentication-local-clerk-before-2026-12-02.md#development-identity-provisioning)
