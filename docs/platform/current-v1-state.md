@@ -2,8 +2,8 @@
 
 **Reviewed:** 2026-12-09. **Scope:** the four repositories in the Zee workspace.
 This is an implementation and handoff snapshot, not a release or production-readiness declaration.
-Everything through SDK 0.68.0 is committed and pushed on the branches below, each with an open pull
-request into `main` (not merged). The SDK 0.69.0 cash drawer work is local and uncommitted.
+Everything through SDK 0.69.0 (the cash drawer, December 8) is committed and pushed on the branches
+below, each with an open pull request into `main` (not merged).
 A new collaborator should start with the [hand-over guide](handover.md).
 
 Read this file, the target repository's `AGENTS.md`, and the relevant domain guide before editing.
@@ -12,15 +12,14 @@ The [superseded state snapshot](history/state-before-2026-12-02.md) preserves ea
 
 ## Repository and SDK baseline
 
-| Repository   | Branch                            | Pushed HEAD | Open PR into `main`                                                                                            | SDK               |
-| ------------ | --------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
-| API          | `feat/pos-pin-provider`           | `6820bda`   | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   | source `0.69.0`   |
-| POS          | `feat/pos-pin-login`              | `f591f19`   | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   | vendored `0.69.0` |
-| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | `6bcd230`   | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) | vendored `0.69.0` |
-| Storefront   | `feat/home-hero-redesign`         | `9c1af3e`   | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     | vendored `0.69.0` |
+| Repository   | Branch                            | Open PR into `main`                                                                                            | SDK               |
+| ------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
+| API          | `feat/pos-pin-provider`           | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   | source `0.69.0`   |
+| POS          | `feat/pos-pin-login`              | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   | vendored `0.69.0` |
+| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) | vendored `0.69.0` |
+| Storefront   | `feat/home-hero-redesign`         | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     | vendored `0.69.0` |
 
-The pushed HEADs carry SDK 0.68.0. The move to `0.69.0` (cash drawer count per shift) and its
-migration `20261208120000` exist only in the local working trees until they are committed; see
+The cash drawer (SDK 0.69.0, migration `20261208120000`) was pushed on 2026-12-09; see
 [recent work](recent-work.md#cash-drawer-count-per-shift--december-8-sdk-0690). Branch names retain
 older feature/version names.
 
@@ -173,7 +172,7 @@ cash drawer screens in the packaged Electron app.
 The [V1 scope inventory](v1-scope-backlog.md) reconciles the original requirements with implemented
 features and remaining acceptance/production work; it does not remove earlier requirements.
 
-- **Cash drawer (SDK 0.69.0):** commit the working trees; apply migration `20261208120000` to the
+- **Cash drawer (SDK 0.69.0):** pushed; apply migration `20261208120000` to the
   owner's local shop database only with their approval (then restart the stack so PostgREST exposes
   `cash_drawer_private`). Owner decisions still open: one shift per till rather than per cashier, a
   blind closing count, the server closing a stale open shift "without a count", and trusting the till's

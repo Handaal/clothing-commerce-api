@@ -11,11 +11,11 @@ The API owns the commerce domain, tenant authorization, PostgreSQL migrations, H
 contracts and `@shifted/clothing-commerce-sdk`. The three independent clients consume packed SDK
 artifacts rather than importing this repository's source.
 
-**Current local baseline: 2026-12-02, SDK source 0.64.0.** Read
+**Current baseline: 2026-12-09, SDK source 0.69.0.** Read
 [current V1 state](docs/platform/current-v1-state.md) for repository/version status and
 [recent work](docs/platform/recent-work.md) for the November/December integration slices and
-verification evidence. Substantial later work is uncommitted; these guides do not claim release,
-remote merge, deployment, or production acceptance.
+verification evidence. Work is pushed on `feat/pos-pin-provider` (open PR #40); these guides do not
+claim release, merge, deployment, or production acceptance. New collaborators: [hand-over guide](docs/platform/handover.md).
 
 Current capabilities include catalog/media/publication, stock operations, mixed-brand POS/online
 orders, connected tenders/installments/discounts, guest COD and delivered/cash-collected confirmation,

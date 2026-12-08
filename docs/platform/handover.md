@@ -30,11 +30,9 @@ they install a packed copy (`vendor/shifted-clothing-commerce-sdk-<version>.tgz`
 | Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) |
 | Storefront   | `feat/home-hero-redesign`         | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     |
 
-- Everything up to **SDK 0.68.0** is committed and pushed on these branches. The pull requests are open,
-  not merged. `main` is far behind; work on these branches unless told otherwise.
-- **SDK 0.69.0, the cash drawer count per shift**, was finished on 2026-12-08 but is **not committed yet**
-  (it is in the owner's working copies). Until it is pushed, the branches above carry 0.68.0. Details:
-  [POS cash drawer](../pos/cash-drawer-shifts.md) and
+- Everything up to **SDK 0.69.0** (the cash drawer count per shift, December 8) is committed and pushed
+  on these branches. The pull requests are open, not merged. `main` is far behind; work on these
+  branches unless told otherwise. Latest feature: [POS cash drawer](../pos/cash-drawer-shifts.md) and
   [recent work](recent-work.md#cash-drawer-count-per-shift--december-8-sdk-0690).
 - Not merged, released, or deployed anywhere. There is no production environment yet.
 
@@ -129,9 +127,8 @@ More: [SDK release](../development/sdk-release.md), [SDK consumption](../sdk/con
 
 ## 7. What to do next
 
-1. **Commit and push the cash drawer work (SDK 0.69.0)** in all four repositories, one commit each,
-   onto the branches above. The owner must still approve applying migration `20261208120000` to the shop
-   database.
+1. **Apply the cash drawer migration** `20261208120000` to the owner's shop database, only with their
+   approval, then restart the database stack so the new schema is exposed.
 2. **Owner decisions to confirm** for the cash drawer: one shift per till (not per cashier), the cashier
    does not see the expected amount before counting, and a forgotten open shift is closed "not counted".
    Cash in/out of the drawer (paying a supplier, a bank drop) is not built.

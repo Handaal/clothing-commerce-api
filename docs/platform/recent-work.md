@@ -1,8 +1,8 @@
 # Recent integration work — November 27 to December 8, 2026
 
-Work after the November 26 repository commits. Everything through SDK 0.68.0 (December 7) is committed
-and pushed on the working branches with open pull requests into `main`; the SDK 0.69.0 cash drawer
-(December 8) is still uncommitted in the local working trees. None of it is merged, released, or deployed. Start with
+Work after the November 26 repository commits. Everything through SDK 0.69.0 (December 8) is committed
+and pushed on the working branches with open pull requests into `main`. None of it is merged, released,
+or deployed. Start with
 [current V1 state](current-v1-state.md) for repository heads, client versions, and remaining work.
 
 ## Why these changes exist
@@ -29,7 +29,7 @@ server contracts instead of adding client-owned inventory, discount, or money ru
 | `20261201130000_low_stock_threshold.sql`               | Business threshold returned by settings/inventory; insights default follows it     | `0.61.0`          |
 | `20261202120000_product_reactivation.sql`              | Archived products may return to active/draft, remaining unpublished                | No new SDK method |
 | `20261207120000_storefront_control_audit_fixes.sql`    | Sale/offer fixes, code hints, save-conflict check, website brand flag              | `0.68.0`          |
-| `20261208120000_pos_cash_shifts.sql`                   | Till cash drawer shifts, expected vs counted cash (uncommitted)                    | `0.69.0`          |
+| `20261208120000_pos_cash_shifts.sql`                   | Till cash drawer shifts, expected vs counted cash                                  | `0.69.0`          |
 
 Migrations live in `supabase/migrations/`; public shapes in `src/contracts/`; OpenAPI in
 `openapi/openapi.json`; client methods and shared forms/messages in `packages/sdk/src/`.
