@@ -12,6 +12,8 @@
 //   W8  /me/context advertises canFulfill / canCancel / canCollect
 //   W9  delivered + cash collected: refused until fully shipped, then captures the COD payment, tracking
 //       shows Delivered, the list carries paymentStatus, a repeat replays, and the return becomes refundable
+//   W11 an order is confirmed with the customer before it can ship; tracking shows placed then confirmed
+//   W12 a split-tender sale opens with its cashier and every tender (receipt reprint)
 //   W10 a cancelled order, a POS order and an operator without brand authority cannot be collected
 //
 // Launched exclusively by `pnpm test:online:orders:http` (isolated rt-<hex> stack; never the shared dev DB).
@@ -68,7 +70,7 @@ async function reservation(orderId: string) {
   };
 }
 
-async function placeOnlineOrder(quantity: number): Promise<string> {
+async function placeOnlineOrder(quantity: number, confirm = true): Promise<string> {
   const result = await storefront.checkout({
     idempotencyKey: `web-${randomUUID()}`,
     tenantId: T,
@@ -93,6 +95,9 @@ async function placeOnlineOrder(quantity: number): Promise<string> {
   const list = await staff.listOrders({ channel: "online", limit: 25 });
   const order = list.items.find((item) => item.orderNumber === result.orderReference);
   if (!order) throw new Error("The placed order is not visible to staff.");
+  if (confirm) {
+    await staff.confirmOrder({ orderId: order.id, idempotencyKey: `cf-${randomUUID()}` });
+  }
   return order.id;
 }
 
@@ -331,6 +336,75 @@ describe("online order operations over HTTP", () => {
     const after = await staff.getReturnEligibility(orderId);
     expect(after.eligible).toBe(true);
     expect(after.maxRefundableMinor).toBe(placed.header.totalMinor);
+  });
+
+  it("W11: nothing ships before staff confirm the order; tracking follows", async () => {
+    const orderId = await placeOnlineOrder(1, false);
+    const placed = await staff.getOrder(orderId);
+    expect(placed.header.confirmedAt).toBeNull();
+    const lookup = {
+      tenantId: T,
+      orderReference: placed.header.orderNumber,
+      phone: "+201000000001",
+    };
+    expect((await storefront.trackStorefrontOrder(lookup)).stage).toBe("placed");
+    await expectApiError(
+      staff.fulfillOrder({
+        orderId,
+        idempotencyKey: `ff-${randomUUID()}`,
+        lines: [{ lineNumber: 1, quantity: 1 }],
+      }),
+      409,
+      "ORDER_NOT_CONFIRMED",
+    );
+    const refused = await restricted
+      .confirmOrder({ orderId, idempotencyKey: `cf-${randomUUID()}` })
+      .then(
+        () => null,
+        (caught: unknown) => caught,
+      );
+    expect([403, 404]).toContain((refused as ApiHttpError).status);
+
+    const confirmed = await staff.confirmOrder({
+      orderId,
+      idempotencyKey: `cf-${randomUUID()}`,
+    });
+    expect(confirmed.header.confirmedAt).toEqual(expect.any(String));
+    const again = await staff.confirmOrder({ orderId, idempotencyKey: `cf-${randomUUID()}` });
+    expect(again.header.confirmedAt).toBe(confirmed.header.confirmedAt);
+    const tracked = await storefront.trackStorefrontOrder(lookup);
+    expect(tracked.stage).toBe("confirmed");
+    expect(tracked.confirmedAt).toEqual(expect.any(String));
+    const list = await staff.listOrders({ channel: "online", limit: 25 });
+    expect(list.items.find((item) => item.id === orderId)?.confirmedAt).toEqual(expect.any(String));
+
+    const cancelledId = await placeOnlineOrder(1, false);
+    await staff.cancelOrder({ orderId: cancelledId, idempotencyKey: `cx-${randomUUID()}` });
+    await expectApiError(
+      staff.confirmOrder({ orderId: cancelledId, idempotencyKey: `cf-${randomUUID()}` }),
+      409,
+      "ORDER_CANCELLED",
+    );
+  });
+
+  it("W12: a split-tender sale opens with its cashier and every tender", async () => {
+    const sale = await staff.createPosSale({
+      idempotencyKey: `pos-${randomUUID()}`,
+      registerId: REGISTER,
+      lines: [{ variantId: V, quantity: 1 }],
+      expectedTotalMinor: 2500,
+      tenders: [
+        { method: "cash", amountMinor: 1000, cashReceivedMinor: 2000 },
+        { method: "card", amountMinor: 1500 },
+      ],
+    });
+    const detail = await staff.getOrder(sale.order.id);
+    expect(detail.sale).toMatchObject({ grossSubtotalMinor: 2500, discountTotalMinor: 0 });
+    expect(detail.sale?.payments).toEqual([
+      { method: "cash", amountMinor: 1000, cashReceivedMinor: 2000, changeMinor: 1000 },
+      { method: "card", amountMinor: 1500, cashReceivedMinor: null, changeMinor: null },
+    ]);
+    expect(detail.sale).toHaveProperty("cashierName");
   });
 
   it("W10: cancelled, POS and out-of-scope orders cannot be collected", async () => {

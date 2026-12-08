@@ -4,6 +4,7 @@ import {
   PaymentSummarySchema,
   type OrderCommerceDetails,
 } from "../contracts/storefront/checkout";
+import type { OrderSaleReceipt } from "../contracts/management/orders";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
@@ -25,6 +26,7 @@ const OrderListRowSchema = z.object({
   placed_at: z.string().min(1),
   customer_snapshot: z.unknown().optional(),
   delivery_snapshot: z.unknown().optional(),
+  confirmed_at: z.string().nullable().optional(),
 });
 
 const ListLineRowSchema = z.object({
@@ -97,6 +99,9 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
         .select("method,provider,status,amount_minor,currency,captured_at")
         .eq("tenant_id", tenantId)
         .eq("order_id", orderId)
+        // A split-tender POS sale has one row per tender; the first is the primary one.
+        .order("tender_sequence", { ascending: true })
+        .limit(1)
         .maybeSingle(),
       this.client
         .from("stock_reservations")
@@ -167,6 +172,85 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
         expiresAt: r.expires_at === null ? null : normalizeTimestampUtc(r.expires_at),
       })),
     });
+  }
+
+  async getSaleReceipt(tenantId: string, orderId: string): Promise<OrderSaleReceipt> {
+    const [order, payments] = await Promise.all([
+      this.client
+        .from("orders")
+        .select("total_minor,gross_subtotal_minor,discount_total_minor,actor_membership_id")
+        .eq("tenant_id", tenantId)
+        .eq("id", orderId)
+        .single(),
+      this.client
+        .from("payments")
+        .select("method,amount_minor,cash_received_minor,change_minor")
+        .eq("tenant_id", tenantId)
+        .eq("order_id", orderId)
+        .order("tender_sequence", { ascending: true }),
+    ]);
+    requireNoQueryError(order.error);
+    requireNoQueryError(payments.error);
+    const money = z.union([z.number(), z.string()]);
+    const o = z
+      .object({
+        total_minor: money,
+        gross_subtotal_minor: money.nullable(),
+        discount_total_minor: money.nullable(),
+        actor_membership_id: z.string().nullable(),
+      })
+      .parse(order.data);
+    const rows = z
+      .array(
+        z.object({
+          method: z.string(),
+          amount_minor: money,
+          cash_received_minor: money.nullable(),
+          change_minor: money.nullable(),
+        }),
+      )
+      .parse(payments.data);
+    return {
+      cashierName:
+        o.actor_membership_id === null
+          ? null
+          : await this.memberName(tenantId, o.actor_membership_id),
+      grossSubtotalMinor: toSafeInteger(o.gross_subtotal_minor ?? o.total_minor),
+      discountTotalMinor: toSafeInteger(o.discount_total_minor ?? 0),
+      payments: rows.map((row) => ({
+        method: row.method,
+        amountMinor: toSafeInteger(row.amount_minor),
+        cashReceivedMinor:
+          row.method !== "cash" || row.cash_received_minor === null
+            ? null
+            : toSafeInteger(row.cash_received_minor),
+        changeMinor:
+          row.method !== "cash" || row.change_minor === null
+            ? null
+            : toSafeInteger(row.change_minor),
+      })),
+    };
+  }
+
+  private async memberName(tenantId: string, membershipId: string): Promise<string | null> {
+    const member = await this.client
+      .from("memberships")
+      .select("user_identity_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", membershipId)
+      .maybeSingle();
+    requireNoQueryError(member.error);
+    if (!member.data) return null;
+    const { user_identity_id } = z.object({ user_identity_id: z.string() }).parse(member.data);
+    const identity = await this.client
+      .from("user_identities")
+      .select("display_name")
+      .eq("id", user_identity_id)
+      .maybeSingle();
+    requireNoQueryError(identity.error);
+    return identity.data
+      ? z.object({ display_name: z.string().nullable() }).parse(identity.data).display_name
+      : null;
   }
 
   /** Where each order line's online stock hold lives (any status: consumed holds keep their location). */
@@ -341,7 +425,7 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
     let request = this.client
       .from("orders")
       .select(
-        "id,order_number,channel,status,brand_id,branch_id,currency,total_minor,delivery_fee_minor,placed_at,customer_snapshot,delivery_snapshot",
+        "id,order_number,channel,status,brand_id,branch_id,currency,total_minor,delivery_fee_minor,placed_at,customer_snapshot,delivery_snapshot,confirmed_at",
       )
       .eq("tenant_id", query.tenantId);
 
@@ -421,7 +505,12 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
         deliveryFeeMinor: toSafeInteger(row.delivery_fee_minor ?? 0),
         placedAt: normalizeTimestampUtc(row.placed_at),
         fulfillmentStatus: fulfillment.get(row.id) ?? "unfulfilled",
-        ...(row.channel === "online" ? { paymentStatus: payments.get(row.id) ?? null } : {}),
+        ...(row.channel === "online"
+          ? {
+              paymentStatus: payments.get(row.id) ?? null,
+              confirmedAt: row.confirmed_at ? normalizeTimestampUtc(row.confirmed_at) : null,
+            }
+          : {}),
         customerName: snapshotText(row.customer_snapshot, "name"),
         customerPhone: snapshotText(row.customer_snapshot, "phone"),
         deliveryCity: snapshotText(row.delivery_snapshot, "city"),

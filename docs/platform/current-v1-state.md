@@ -1,399 +1,178 @@
-# Clothing Commerce Platform — Canonical V1 State
-
-> **Local custom extension (2026-10-09):** the current integration worktree adds supplier purchase
-> money, standalone due payments, server-computed dues and payment reminders with SDK `0.19.0`.
-> Purchase cost remains AP/history-only and does not create inventory valuation or COGS. See
-> `docs/suppliers/supplier-money.md`. This note describes unmerged local work; the verified merged
-> history below remains unchanged.
-
-**Status as of:** 2026-09-27 (Phase 2Q Reporting core + API-owned CSV export **merged** (SDK `0.13.1`).
-Phase **2R-A Operational Settings Core + SDK `0.14.0`** is implemented on branch
-`phase/2r-operational-settings-core`, PR pending. Admin Mobile Promotion, Reporting and Settings
-integration remain.)
-**Audience:** Any engineering agent (Claude, Codex, or human) starting a new phase.
-**Authority:** This document describes the **actual merged state** verified against Git and source,
-not planned or remembered state. Where a claim could not be verified it is marked
-`unresolved`, `historical`, or `expected but unverified`.
-
-Read this first. Then read the target repo's `AGENTS.md`, then the immediately preceding phase doc.
-
----
-
-## Verified repository state (origin/main, 2026-09-24)
-
-Git is the source of truth. Local `main` in every repo was stale at inspection time; the merged
-truth lives on `origin/main`. All feature branches below were confirmed merged into `origin/main`.
-
-| Repo         | Path                                                    | `origin/main` SHA | Merged head                                   |
-| ------------ | ------------------------------------------------------- | ----------------- | --------------------------------------------- |
-| API          | `C:\Users\ydelk\Desktop\clothing-commerce-api`          | `5c59fd6`         | PR #28 — Phase 2P Promotions API/core         |
-| POS          | `C:\Users\ydelk\Desktop\clothing-commerce-pos`          | `4553cc8`         | PR #5 — returns crash-durable recovery hotfix |
-| Storefront   | `C:\Users\ydelk\Desktop\clothing-commerce-storefront`   | `cde64e5`         | PR #2 — storefront checkout integration       |
-| Admin Mobile | `C:\Users\ydelk\Desktop\clothing-commerce-admin-mobile` | `652280b`         | PR #10 — admin suppliers foundation           |
-
-> **Caution for future agents:** the local `main` branch in each repo may lag `origin/main`.
-> Always `git fetch` and inspect `origin/main` before branching. Do not trust local `main`.
-
-**Current SDK:** `@shifted/clothing-commerce-sdk@0.14.0`
-(deterministic pack SHA-256 `f6a666241c135c302829d78f22e601deaffc963e102570db0ee667703b4bf69a`, artifact
-`artifacts/shifted-clothing-commerce-sdk-0.14.0.tgz`, identical across two independent packs). It is a
-backward-compatible MINOR over merged `0.13.1`, adding the tenant-wide operational-settings methods/DTOs
-(business/brands/branches/warehouses/inventory-locations/registers/storefront/returns/devices), the
-optional `getContext().access.settings` guidance, and the enriched POS context business/branch identity.
-
-**SDK consumed by clients (staggered — not all on latest):**
-
-| Client       | Vendored SDK      |
-| ------------ | ----------------- |
-| Admin Mobile | `0.9.0` (current) |
-| POS          | `0.8.0`           |
-| Storefront   | `0.7.0`           |
-
-Clients pin the SDK as a vendored `file:vendor/*.tgz` tarball. A client upgrades deliberately when it
-adopts new API surface; lag is expected and not a defect.
-
----
-
-## A. Project purpose
-
-A multi-brand / multi-branch clothing commerce platform built around **one shared commerce core**:
-
-- **Shared API + database** — the single source of business truth.
-- **Electron POS** — cashier application; connected and offline-first cash sales.
-- **Public Storefront** — real online sales channel (browse → cart → checkout → order), not a brochure.
-- **Admin Mobile** — owner/manager operational management, including the website catalog.
-- **Shared inventory** — POS and online draw from the same physical inventory truth.
-- **Online + POS sales** unify into one canonical Order domain with channel identifiers.
-- **Offline-first POS** — durable local sales that later synchronize through idempotent API operations.
-
----
-
-## B. Repository map
-
-| Repo             | Path                             | Owns                                                                                                         | Must NOT own                                                                               |
-| ---------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| **API**          | `clothing-commerce-api`          | Canonical domain rules, PostgreSQL schema + migrations, authorization, OpenAPI, the packed SDK, integrations | UI presentation; client-side business logic                                                |
-| **POS**          | `clothing-commerce-pos`          | Electron cashier app; connected + offline sales UI; local durable operational state                          | Global truth; server secrets; direct DB table access; API source                           |
-| **Storefront**   | `clothing-commerce-storefront`   | Public commerce frontend (Next.js); presentation, SEO, Core Web Vitals                                       | Any business API, business DB, migrations, inventory truth; privileged management surfaces |
-| **Admin Mobile** | `clothing-commerce-admin-mobile` | Owner/manager management (Expo); catalog content management                                                  | Cashier/POS/selling functionality; schema/migrations; authorization decisions              |
-
-**Key distinctions to preserve:**
-
-- Admin Mobile is **NOT** the cashier application (that is POS).
-- Admin Mobile is **NOT** a Shifted platform super-admin console — it manages one tenant's business.
-- Repositories share **no** source files, workspace links, submodules, or absolute-path dependencies.
-  The stable integration surface is HTTPS + the versioned SDK artifact only.
-
----
-
-## C. Frozen architecture invariants
-
-These are established and must not be changed without an ADR. Do not invent new invariants.
-
-- One commerce core.
-- `Product` / `Variant` shared across all channels.
-- Physical inventory belongs to an `InventoryLocation`. No channel-private stock (`pos_stock`,
-  `website_stock`, etc. are prohibited).
-- `Order` is the canonical sale; channels are `POS` and `ONLINE`.
-- `Tenant` != `Brand`.
-- `Branch` != `Warehouse`.
-- `InventoryLocation` belongs to a `Branch` **or** a `Warehouse`.
-- `Register` != `InventoryLocation`.
-- `Device` != `Register`.
-- `UserIdentity` != `Membership`.
-- `Role` != `Permission` != `Scope`.
-- `service_role` is a **DB transport only**, never application authorization.
-- The **server is authoritative** for authorization; client UI permissions are never authoritative.
-- Clients **do not import API source**; they consume the packed SDK.
-- API owns the OpenAPI document and the packed SDK; clients consume the packed SDK.
-- **No role-name authorization bypasses** and no protected-role flags conferring bypass.
-- Single-brand tenants are **not** forced through brand-switcher UX.
-
-Reference ADRs live in `docs/decisions/ADR-001` … `ADR-036` and the `docs/architecture/*` models.
-
----
-
-## D. Completed phases (verified)
-
-Concise summaries only; each phase has its own detailed doc. SDK versions shown where a phase
-advanced the contract.
-
-| Phase                                    | Delivered                                                                                                                                                                           | Repos affected  | Frozen contract                                                                                                                                                                                                                                             | SDK    |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| **2F — Management Reads**                | Auth + tenant context; read-only management slice (Products, Inventory, Orders)                                                                                                     | API, Admin      | Read-only management boundary; `/me/context` access guidance                                                                                                                                                                                                | ~0.2.0 |
-| **2G — Inventory Management**            | Append-only movement ledger; receive/adjust/transfer/issue writes; row-version reads                                                                                                | API, Admin      | Clients never overwrite authoritative quantities; ledger + balance projection; idempotent ops                                                                                                                                                               | 0.3.x  |
-| **2H — Connected POS**                   | `GET /pos/context`, `POST /pos/sales` atomic cash sale (Order+Payment+Fulfillment+issue in one tx)                                                                                  | API, POS        | Server resolves Register→Branch→location + currency; client cannot submit price/location/currency                                                                                                                                                           | ~0.5.0 |
-| **2I — Offline POS + Sync**              | Ed25519 device enrollment; signed offline outbox; `ingestOfflineSale`; reconciliation                                                                                               | API, POS        | Locally generated private key never leaves device; exact-replay ingestion; historical-price semantics                                                                                                                                                       | ~0.5.0 |
-| **2J — Catalog Management**              | Catalog write (product/variant/option/SKU/price lifecycle); publication boundary; public read surface                                                                               | API             | One catalog model, no parallel ecommerce catalog; publication ≠ internal state                                                                                                                                                                              | 0.6.0  |
-| **2K — Storefront Catalog / PDP / Cart** | Public catalog browsing, product detail, variant selection, persistent cart                                                                                                         | Storefront      | Public contract only; canonical variant IDs                                                                                                                                                                                                                 | 0.6.0  |
-| **2L — Online Commerce**                 | `POST /storefront/checkout` → canonical `online` Order + Customer + address + ATS reservation + pending Payment; management order visibility                                        | API, Storefront | Immutable delivery snapshots; shared ATS reservations; COD stays pending; client cannot pick location/price                                                                                                                                                 | 0.7.0  |
-| **2M — Returns & Refunds**               | One Return domain (POS + ONLINE); restock/non-restock; cash settlement; pending electronic refunds; cumulative caps                                                                 | API, POS, Admin | Immutable economics from OrderLine snapshots; cumulative quantity + payment ceilings; adapter seam for electronic refund                                                                                                                                    | 0.8.0  |
-| **2N — Supplier Management**             | Tenant-owned suppliers + lifecycle; optional supplier attribution on canonical receiving; supplier receipt history                                                                  | API, Admin      | Suppliers shared across brands/branches; no second receiving domain; no unit-cost/procurement; immutable name/code snapshots on history                                                                                                                     | 0.9.0  |
-| **2O — Staff Management (API core)**     | Staff projection over identity+membership+RBAC; membership lifecycle; role/scope assignment; anti-escalation; last-admin lockout; assignable role/scope catalogs (Admin UI pending) | API             | Staff is a projection, not a new model; add-staff links existing identities by exact-email lookup; subset-of-own escalation rule; assignment options come from canonical catalogs, never from other members' assignments; history preserved; not HR/payroll | 0.11.0 |
-
-Detailed docs: `docs/pos/connected-pos-sale-v1.md`, `docs/pos/offline-pos-v1.md`,
-`docs/catalog/catalog-management.md`, `docs/orders/online-commerce-core.md`,
-`docs/returns/returns-refunds-core.md`, `docs/suppliers/supplier-management-core.md`,
-plus `docs/development/phase-2l-validation.md` and `docs/development/phase-2m-validation.md`.
-
-> The 2F/2G/2H/2I SDK versions above are `expected but unverified` from prior-phase memory; the
-> current SDK (0.9.0) and 2J–2N versions (0.6.0–0.9.0) are verified from source/README.
-
----
-
-## E. Current functional capabilities
-
-`Implemented` = works end-to-end at the stated layer. `Deferred` = agreed but not built.
-
-| Domain                     | Implemented                                                                                                                                                                                                                                                                                                                    | Deferred                                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| **Catalog**                | Product/variant/option/SKU/price lifecycle write; publication boundary; public read; Admin management UI; Storefront browsing/PDP                                                                                                                                                                                              | —                                                                                                                       |
-| **Inventory**              | Append-only ledger; receive/adjust/transfer/issue; balance projection; row-version reads; Admin visibility + management                                                                                                                                                                                                        | Unsellable/damaged subledger                                                                                            |
-| **POS**                    | Connected atomic cash sale; register/currency resolution; cashier UI                                                                                                                                                                                                                                                           | Card tender; POS settings (register/receipt/cash-drawer/session)                                                        |
-| **Offline POS**            | Device enrollment; signed durable outbox; ingestion + reconciliation; crash-durable local recovery                                                                                                                                                                                                                             | Card tender offline; general replication framework                                                                      |
-| **Storefront**             | Public catalog, PDP, variant selection, persistent cart, checkout UI                                                                                                                                                                                                                                                           | Verified customer accounts; safe public order tracking polish                                                           |
-| **Checkout (online)**      | Guest checkout → canonical Order + Customer + address + reservation + pending Payment                                                                                                                                                                                                                                          | Payment gateway integration                                                                                             |
-| **Customers**              | Guest checkout core (customer + saved address)                                                                                                                                                                                                                                                                                 | Verified accounts; customer management; order history; POS customer attach                                              |
-| **Orders**                 | Canonical Order (POS + ONLINE); placement, cancellation; immutable pricing snapshots; fulfillment; management visibility                                                                                                                                                                                                       | —                                                                                                                       |
-| **Payments abstraction**   | `PaymentProvider` adapter seam; COD/cash captured; pending electronic                                                                                                                                                                                                                                                          | Real provider; capture semantics; COD collection endpoint                                                               |
-| **Reservations / ATS**     | Shared available-to-sell reservations consumed at checkout                                                                                                                                                                                                                                                                     | —                                                                                                                       |
-| **Returns / refunds**      | Return domain (POS + ONLINE); restock/non-restock; cash settlement; pending electronic refund; cumulative caps; POS + Admin visibility                                                                                                                                                                                         | Electronic refund provider/worker; exchange workflow; final policy                                                      |
-| **Suppliers**              | Tenant-owned supplier CRUD + lifecycle; receiving attribution; receipt history; Admin foundation                                                                                                                                                                                                                               | Purchase orders / procurement; supplier invoices / AP; unit-cost model                                                  |
-| **Admin Mobile**           | Auth; read management (Products/Inventory/Orders); catalog management; online-order + returns visibility; supplier foundation                                                                                                                                                                                                  | Staff admin; settings; reporting                                                                                        |
-| **Authorization / scopes** | Permission catalog; tenant-wide + scoped grants; deny-by-default; idempotency; RLS                                                                                                                                                                                                                                             | —                                                                                                                       |
-| **Operational settings**   | Tenant-wide `settings.read`/`settings.manage`; business profile (incl. tax id), brands, branches (+ brand eligibility, receipt footer), warehouses, inventory locations, registers, storefront checkout, return policy, device governance (list/revoke/assign); server-enforced mutation safety; enriched POS receipt identity | Admin Mobile settings UI; scoped settings; role/permission authoring; receipt templates; POS cash-drawer/session config |
-| **Staff management**       | Staff projection; add-staff by exact-email identity resolution; **canonical assignable role + access-scope catalogs**; membership lifecycle (active/suspend/revoke); role+scope assignment; anti-escalation; last-admin lockout; `staff.read`/`staff.manage`; `/me/context` guidance                                           | Admin Mobile staff UI; role/scope/target authoring; external invitation delivery                                        |
-
----
-
-## F. SDK state
-
-- **Package version:** `0.13.0` (`packages/sdk/package.json`).
-- **0.13.0 additions (MINOR — backward-compatible):** read-only reporting on the tenant client —
-  `getReportSummary`, `getSalesReport`, `getProductsReport`, `getInventoryReport`, `getReturnsReport`,
-  `getPromotionsReport`, `getSuppliersReport` — with typed filters, currency-grouped DTOs, period
-  metadata, and cursor types; plus optional `getContext().access.reports { canRead }` UI guidance. All
-  require a tenant-wide `reports.read` grant.
-- **Package version (historical):** `0.12.1`.
-- **Artifact:** `artifacts/shifted-clothing-commerce-sdk-0.12.1.tgz`.
-- **Deterministic pack SHA-256:**
-  `4fcd8076052cac6b4717b6eaa030a91f054398578cbbde9ceb69e7cfc819c7a0` (identical across two
-  independent packs).
-- **0.12.1 addition (PATCH — compatible response-field addition):**
-  `getContext().access.promotions` optional `{ canRead, canManage }`, derived independently from
-  tenant-wide effective `promotions.read` / `promotions.manage` grants. It is UI guidance only.
-- **0.12.0 additions (MINOR):** Storefront/POS quotes, optional Promotion code intent on sale placement,
-  and tenant-scoped Promotion/code management methods and DTOs.
-- **0.11.0 additions (MINOR — backward-compatible addition):** `listAssignableStaffRoles`,
-  `listAssignableStaffScopes` — the canonical, read-only, tenant-scoped catalogs of the `roleId` and
-  `accessScopeId` values `assignStaffRole` accepts. Both require tenant-wide `staff.manage`; the role
-  catalog is filtered to roles whose permissions the caller already holds. Clients must not derive
-  assignment options from other staff members' assignments.
-- **0.10.0 additions:** `listStaff`, `findEligibleStaffIdentitiesByEmail`, `getStaffMember`,
-  `createStaff`, `updateStaffStatus`, `assignStaffRole`, `unassignStaffRole`; `getContext().access.staff`
-  optional `{ canRead, canManage }`.
-- **0.9.0 additions:** `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier`,
-  `listSupplierReceipts`; `receiveInventory` gains optional `supplierId` / `supplierReference`;
-  `getContext().access.suppliers` optional `{ canRead, canManage }` UI guidance.
-- **Consumers:** Admin `0.9.0`, POS `0.8.0`, Storefront `0.7.0` (vendored tarballs).
-- **Release process:** built and packed only from the API repo; see `docs/development/sdk-release.md`.
-  Verify by comparing two independent build/pack SHA-256 values (`pnpm test:sdk`).
-
-The SDK contains no Node-only runtime dependency and no server secrets.
-
----
-
-## G. Security / data-integrity contracts
-
-Future agents must preserve every guarantee below.
-
-- **Tenant isolation** — all tenant-owned records carry `tenantId`; RLS denies cross-tenant access.
-- **Scoped authorization** — permission + scope both enforced; role names never bypass. Tenant-owned
-  domains (e.g. suppliers) require tenant-wide grants; brand/branch-only grants are insufficient.
-- **RLS** — tenant tables enable RLS with no direct anon/authenticated access. `service_role` is
-  transport: it may read projections and invoke sanctioned RPCs, not directly mutate protected tables.
-- **Inventory atomicity** — one canonical `record_operation` appends operation + movements and updates
-  balances in a single transaction; append-only triggers protect history.
-- **Idempotency** — critical mutations require `Idempotency-Key`; canonical intent + response persisted.
-- **Exact replay** — same key + identical intent returns the original response/IDs; changed intent
-  returns `IDEMPOTENCY_CONFLICT`. Authorization is rechecked on every replay.
-- **Immutable historical snapshots** — order pricing snapshots, return economics (from OrderLine
-  snapshots), and supplier name/code history snapshots are immutable after acceptance.
-- **Offline signed outbox** — POS signs the exact canonical UTF-8 string with a locally held Ed25519
-  key; the server verifies signatures against enrolled credential intervals.
-- **POS crash recovery** — offline sales and return recovery are crash-durable locally.
-- **ATS / reservation integrity** — checkout reserves stock per line; reservations are consumed
-  against the shared ledger, never a channel-private copy.
-- **Returns / refund cumulative caps** — per-line quantity ceiling and payment monetary ceiling checked
-  in one serialized transaction; pending and failed refunds count against the ceiling.
-- **Supplier receipt replay** — receipt fingerprints preserve legacy byte representation when no
-  attribution is present; adding/removing/changing attribution under the same key conflicts. Replay
-  resolution precedes supplier lifecycle validation, so deactivation never invalidates an accepted
-  receipt retry.
-
----
-
-## H. Test infrastructure safety (mandatory lesson)
-
-**A local data-loss incident occurred on 2026-09-19.** An early uncommitted test runner invoked
-Supabase `stop --no-backup` with `cwd` defaulting to the repo root; the CLI read the repo
-`supabase/config.toml`, selected the normal `clothing-commerce-api` project, and deleted its data
-volume. The lost data was not recovered. Full record: `docs/development/phase-2m-test-isolation.md`.
-
-Rules every future agent must follow:
-
-- Destructive DB tests **must** use isolated, disposable resources (unique project ID + temporary
-  workdir + ownership marker).
-- **Ownership must be proven before any cleanup.** Inspect the exact generated project label and
-  validate every resource's full name/labels/mounts before deletion.
-- **No generic Docker volume deletion**, no wildcard removal, no global prune.
-- **Never** run `supabase stop --no-backup` (or reset) against the normal development project.
-- **Fail closed:** no ownership proof → no deletion. Resources that cannot be proven owned are
-  retained for inspection, even if that leaves a test leak.
-
-Safe runners share `scripts/returns-test-resources.mjs`. Supplier suites reuse it via `--suppliers`.
-
-**Remaining legacy runners:** the foundation two-cycle persistence gate (`test-persistence.mjs` and the
-catalog/inventory/inventory-operations/orders/fulfillment/management variants) uses tmpfs disposable
-containers and is not the destructive path, but any **new private schema must be registered** in all
-seven reset lists (precedent: `returns_private`, `online_private`, `catalog_public`, `suppliers_private`)
-or cycle 2 fails with "schema already exists" (fixed in `7c8f726`). `unresolved`: a full migration of
-every legacy persistence runner onto the ownership-marker boundary is not yet complete.
-
----
-
-## I. Deferred business decisions (do not fabricate)
-
-These remain **unresolved**. Do not silently invent an answer; freeze the decision explicitly when
-its phase arrives.
-
-- **Production electronic payment provider** — provider + capture semantics (auth-then-capture vs
-  capture-on-order) not chosen.
-- **COD production policy** — captured/fulfilled COD works like cash; unpaid-COD netting and a COD
-  collection endpoint are a separate decision, not implemented.
-- **Return-policy specifics** — final windows, allowed reasons, condition/inspection, cross-branch
-  receiving, approval thresholds, evidence retention, fees.
-- **Exchange workflow** — not designed.
-- **Acquisition / unit-cost model** — no cost basis exists; retail price must not be reused as cost.
-- **Procurement / purchase orders** — deferred (PO, requisitions, RFQ, quotations, reorder, forecasting).
-- **Supplier invoices / Accounts Payable / supplier payments** — deferred.
-- **Storefront merchandising (uncommitted, SDK `0.29.0`)** — catalog sales (per-unit online price layer; lowest sale wins; `compareAtAmountMinor` on public prices), online-only Buy-X-Get-Y promotion benefit, and per-tenant home-page content (hero + featured products/collections). POS pricing unchanged. See [storefront merchandising](../catalog/storefront-merchandising.md).
-- **Product options and categories (SDK `0.44.0`, 2026-11-19)** — sanctioned writes for variant option values
-  (Size/Colour, with colour swatches) and the category tree, plus options/categories in the public product
-  projection and a public category list. See [options and categories](../catalog/options-and-categories.md).
-- **Delivery fees (SDK `0.45.0`, 2026-11-19)** — per-brand delivery zones with fees and an optional
-  free-delivery threshold; the fee is part of the order total and COD amount. See
-  [delivery fees](../orders/delivery-fees.md).
-- **Size guides, few left, best sellers (SDK `0.46.0`, 2026-11-19)** — category size charts inherited by
-  products (`sizeGuide`), a coarse `lowStock` flag on public variants, and a public best-seller ranking.
-  See [options and categories](../catalog/options-and-categories.md).
-- **Storefront email sign-ups (SDK `0.47.0`, 2026-11-19)** — public drop-alert sign-up (never reveals
-  membership) and an `orders.read` list for managers. See
-  [storefront sign-ups](../marketing/storefront-subscribers.md).
-- **Website images and photo editing (SDK `0.53.0`, 2026-11-24)** — custom collection covers and category
-  images, product photos listable/describable/reorderable after upload, hero label/subtitle can be hidden;
-  the POS Website desk gained Catalog, Product photos, Delivery fees, Return requests and Sign-ups tabs.
-  See [website images and photos](../catalog/website-images-and-photos.md).
-- **Delivered + cash collected (SDK `0.54.0`, 2026-11-26)** — `POST /orders/{orderId}/collect-payment`
-  (orders.fulfill on the brand; every line shipped; migration `20261126130000`) captures an online
-  cash-on-delivery payment and stamps who collected it, so tracking reaches Delivered and online returns
-  become refundable. POS Online orders gained an "Out for delivery" queue and Admin Mobile the same
-  action. Reporting net sales/AOV now exclude delivery fees (migration `20261126120000`).
-- **Editable site text (SDK `0.52.0`, 2026-11-24)** — promo bar, home section copy, brand note, sign-up
-  box, footer, SEO title/description, contact details and the FAQ / Terms / Shipping pages are one
-  tenant document edited from Admin Mobile and the POS; the Storefront falls back to its built-in copy.
-  See [storefront site text](../catalog/storefront-site-text.md).
-- **Order list triage fields (SDK `0.51.0`, 2026-11-21)** — order summaries carry the order-level
-  fulfilment status and the customer name/phone/delivery city, so the POS Online orders queue and Admin
-  Mobile no longer need one detail read per order (the queue broke past the list bound before).
-- **Shop by brand (SDK `0.50.0`, 2026-11-20)** — tenant-wide vendors (the labels a retailer sells, shown as
-  "Brand"; not the tenant's own `brands`), one optional vendor per product, `vendor` on published products
-  and a public vendor list. See [vendors](../catalog/vendors.md).
-- **Public return policy (SDK `0.49.0`, 2026-11-19)** — `GET /storefront/returns-policy` exposes the admin-editable return window so website copy follows Settings → Returns.
-- **After purchase (SDK `0.48.0`, 2026-11-19)** — public order tracking by number + checkout phone
-  (throttled), customer return requests that staff approve/decline/complete (no stock or money moves),
-  and free click-to-chat confirmation messages. See [after purchase](../storefront/after-purchase.md).
-- **Detailed promotions / voucher / discount semantics** — Phase 2P-A delivers the validated **money
-  core** (branch `phase/2p-promotions-core`): promotion/adjustment/redemption schema, the Order
-  accounting evolution (`gross_subtotal_minor`/`discount_total_minor`/net `total_minor`, backward
-  compatible), the shared deterministic evaluation engine, largest-remainder allocation, redemption
-  under row locks, and the Returns net-refund basis, proven by `pnpm test:promotions:persistence`
-  (39 invariants, twice from empty). Frozen product contract: one promotion per order (best eligible
-  saving), global/voucher limits only. See [promotions core](../promotions/promotions-core.md) and
-  [ADR-037](../decisions/ADR-037-promotion-accounting-and-adjustment-semantics.md). The **client-facing
-  API surface is now delivered**: `POST /storefront/quote` + `POST /pos/quote`, optional `promotionCode`
-  on checkout and POS sale (redeemed transactionally with server-authoritative net validation), Admin
-  promotion/code management (`promotions.read` / `promotions.manage`), OpenAPI, and SDK **`0.12.0`**
-  (deterministic pack SHA-256 `e2296c0300778ba3847065605d1863e86caea6042bd6063676bd60c40ef9b076`).
-  SDK `0.12.1` adds the missing optional Promotion capability projection to `/me/context` without
-  changing Promotion authorization or money behavior.
-  Proven by `pnpm test:promotions:persistence` (46), `pnpm test:promotions:concurrency` (12 — final
-  voucher race), and the SDK consumer gates.
-- **Reporting** — Phase **2Q-A** delivers the operational reporting **core + SDK `0.13.0`** (branch
-  `phase/2q-reporting-core`): tenant-wide read-only `summary`/`sales`/`products`/`inventory`/`returns`/
-  `promotions`/`suppliers` over canonical tables via the `reporting_reader` role + `reporting_private`
-  SECURITY DEFINER RPCs, with frozen financial/time/currency definitions
-  ([ADR-038](../decisions/ADR-038-operational-reporting-definitions.md),
-  [reporting core](../reporting/reporting-core.md)), proven by `pnpm test:reporting:persistence` (twice
-  from empty). **Still deferred:** exports/downloads, scheduled reports, scoped/branch-local reporting,
-  as-of historical inventory, and any profitability (no cost basis exists).
-- **Operational / business settings** — Phase **2R-A** delivers the operational-settings **core + SDK
-  `0.14.0`** (branch `phase/2r-operational-settings-core`): tenant-wide `settings.read` /
-  `settings.manage` over the existing organization/config tables via `settings_writer` +
-  `settings_private` SECURITY DEFINER RPCs, with server-enforced mutation safety (immutable
-  codes/parents, currency locks once commercial history exists, lifecycle-only deletion, append-only
-  device assignment governance) and POS-context business/branch receipt identity
-  ([ADR-039](../decisions/ADR-039-operational-settings-mutation-safety.md),
-  [settings core](../settings/operational-settings-core.md)), proven by `pnpm test:settings:persistence`
-  (52 assertions, twice from empty). **Still deferred:** receipt templates/designers, theme/shipping/
-  payment-gateway config, scoped (per-brand/branch) settings, role/permission authoring, and POS
-  cash-drawer/session configuration.
-
----
-
-## J. V1 remaining roadmap
-
-| Phase                                            | Scope                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **2O — Staff Management**                        | **In progress.** API core **merged** (PR #24, `docs/staff/staff-management-core.md`): membership lifecycle + role/scope assignment + anti-escalation + last-admin lockout; Add Staff links an existing account resolved by **exact email lookup only** (no global identity-directory browsing, no Clerk invite flow, no raw-UUID workflow). Completion patch **implemented / PR pending** on `phase/2o-staff-assignment-catalogs`: canonical read-only `GET /staff/assignable-roles` + `GET /staff/assignable-scopes` as the single source of selectable assignment options (replacing derivation from other members' assignments); role/scope/target **authoring stays deferred to 2R or later**; SDK `0.11.0`. **Remaining:** merge the catalogs patch, then Admin Mobile staff UI integration and runtime acceptance. |
-| **2P — Vouchers / Discounts / Promotions**       | **API/core merged as PR #28.** Shared deterministic quotes/redemption, immutable discount allocation, net Returns basis, Promotion management, OpenAPI and SDK `0.12.x`; Admin Mobile integration remains.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| **2Q — Reporting & Analytics**                   | **2Q-A API core + SDK `0.13.0` implemented (branch `phase/2q-reporting-core`, PR pending):** tenant-wide read-only summary/sales/products/inventory/returns/promotions/suppliers with frozen currency/time/financial definitions. Remaining: owner dashboard (Admin Mobile), exports, scheduled reports.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| **2R — Business & Operational Settings**         | **2R-A API core + SDK `0.14.0` implemented (branch `phase/2r-operational-settings-core`, PR pending):** tenant-wide `settings.read`/`settings.manage` over business/brands/branches/warehouses/inventory-locations/registers/storefront/returns/devices with server-enforced mutation safety and POS receipt identity. Remaining: Admin Mobile settings UI; POS cash-drawer/session config.                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **2S — Whole-System Acceptance / Stabilization** | End-to-end acceptance, hardening.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-
-**Optional before client-ready V1:** payment-gateway implementation if electronic payments are
-required for launch (adapter seam already exists; provider undecided).
-
-After the phase sequence: client validation → feedback iterations → production hardening → launch.
-
----
-
-## K. Fast delivery protocol
-
-- Coherent **vertical slices**, usually **1–3 PRs per phase**.
-- **Strong tests** for money / inventory / security / idempotency; lighter focused tests for ordinary
-  UI / CRUD.
-- **One real runtime acceptance** per vertical slice.
-- **Docs in the same phase/PR** (Documentation is Definition of Done — see API `AGENTS.md`).
-- **Lightweight post-merge closeout.**
-- Do **not** repeatedly rerun giant audits without reason.
-- Do **not** broaden scope while closing a phase.
-- **Client-ready V1 first**, production hardening later where safe.
-
----
-
-## L. How to start the next phase
-
-1. Read this file.
-2. Read the target repo's `AGENTS.md`.
-3. `git fetch` and inspect **`origin/main`** (local `main` may be stale).
-4. Inspect the relevant domain code.
-5. Inspect the current SDK (`packages/sdk`) and which version the target client vendors.
-6. Read the immediately preceding phase doc if relevant.
-7. Verify unresolved business decisions (section I) — do not invent answers.
-8. Create a feature branch from `origin/main`.
-9. Implement **only** the requested phase scope.
-10. Stop before the next phase.
-</content>
-
-</invoke>
+# Clothing Commerce Platform — Current V1 State
+
+**Reviewed:** 2026-12-02. **Scope:** the four local working trees in the Zee workspace.
+This is an implementation and handoff snapshot, not a release or production-readiness declaration.
+Uncommitted features are included because they are the current continuation baseline. Remote merge
+status was not reverified during this review; do not describe these working trees as merged.
+
+Read this file, the target repository's `AGENTS.md`, and the relevant domain guide before editing.
+[Recent work](recent-work.md) records the latest migrations, SDK additions, client work, and evidence.
+The [superseded state snapshot](history/state-before-2026-12-02.md) preserves earlier phase history.
+
+## Repository and SDK baseline
+
+| Repository   | Local branch                      | Reviewed HEAD | SDK               |
+| ------------ | --------------------------------- | ------------- | ----------------- |
+| API          | `feat/pos-pin-provider`           | `837b51a`     | source `0.68.0`   |
+| POS          | `feat/pos-pin-login`              | `7466dfe`     | vendored `0.68.0` |
+| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | `9b16e48`     | vendored `0.68.0` |
+| Storefront   | `feat/home-hero-redesign`         | `427f721`     | vendored `0.68.0` |
+
+These commits date to November 26. Substantial later work is uncommitted in every repository;
+preserve it when branching or preparing changes. Branch names retain older feature/version names.
+The prior API `0.61.0` artifact and the then-POS/Admin Mobile vendored copies had identical SHA-256 hashes.
+On December 3 all three clients moved to `0.66.0` (order confirmation and receipt design); the tarball's
+SHA-256 is `305e39706dd3eaa06f305a3b3098fbc87aa880e8af6b888fb38e42dc5238cf00`. On December 7 all three moved to
+`0.68.0` (storefront-control audit fixes, see [recent work](recent-work.md)); SHA-256
+`a0161523d25905f76d4023c179ed2e527c51387be3f98aa0ef5f10970ce171b3`.
+
+The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
+All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace
+dependencies: the API owns the packed `@shifted/clothing-commerce-sdk` contract.
+
+## Ownership and authentication
+
+| Component    | Responsibility                                                               | Authentication                                                                      |
+| ------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| API          | Domain rules, tenant authorization, database migrations, HTTP/OpenAPI, SDK   | Verifies its own app sessions and POS-native tokens, then re-resolves authorization |
+| Admin Mobile | Owner/manager operations, website content, first-business setup              | Username + password (`app_…` session token), ADR-045                                |
+| POS          | Cashier desktop, durable local commands, bounded emergency offline sale/sync | POS-native username/PIN (ADR-043); first-business setup with the setup code         |
+| Storefront   | Published catalog, browser cart, guest checkout and after-purchase requests  | Public API context; guest checkout and number/phone tracking                        |
+
+Supabase service-role credentials are server transport credentials, never application authorization.
+Every client uses the API; none accesses privileged business tables directly. The POS keeps tokens,
+keys, and SQLite in Electron main behind fixed typed preload operations.
+
+## Current implemented capabilities
+
+- **Order confirmation and receipt design:** website orders are confirmed with the customer before they
+  can ship, and each business designs its thermal receipt in the POS or Admin Mobile. SDK 0.66.0 and
+  migrations `20261203150000` and `20261203160000`; see [recent work](recent-work.md).
+
+- **Automatic website link and photo storage:** the first business to complete shop setup is linked to the
+  website permanently, so no tenant/brand IDs are configured. The API creates the photo bucket on first
+  upload. SDK 0.64.0 and migration `20261202180000`; see
+  [site link and media](../storefront/site-link-and-media.md).
+
+- **Own accounts, one business per installation:** Clerk is gone. Every app signs in with this platform's
+  accounts: one username, a password for Admin Mobile and a PIN for tills. The business is created once,
+  from the POS or Admin Mobile, with the installation's one-time setup code; afterwards setup only
+  continues. SDK 0.65.0 and migrations `20261202200000` and `20261202210000`; see
+  [ADR-045](../decisions/ADR-045-own-accounts-and-one-time-setup.md). Own sign-in needs a dedicated
+  security review before launch.
+
+- **Guided shop setup:** five resumable stages in both apps (Business, Shop, Tills, Team, Review), with
+  one shop, many tills and an optional warehouse. Stock is added after setup. Saves are versioned so the
+  two apps can take turns. See [operational setup](../development/guided-shop-setup.md). The earlier
+  nine-step mobile wizard (SDK 0.63.0) and Clerk first-business flow (ADR-044, SDK 0.62.0) are
+  superseded.
+
+- **Catalog:** product/variant authoring, options and swatches, categories/collections, prices,
+  barcodes, media, website publication, vendors, and merchandising. Product archive force-unpublishes;
+  reactivation clears archive metadata but stays unpublished until an explicit publish.
+  See [catalog management](../catalog/catalog-management.md),
+  [product lifecycle](../catalog/product-lifecycle.md), and
+  [options/categories](../catalog/options-and-categories.md).
+- **Inventory:** append-only movements, location balances, receive/adjust/transfer, register
+  availability, and one business low-stock threshold (1–1000, default 5). Zero or negative on hand
+  is out of stock; positive quantities through the threshold are low. Archived products remain
+  historical stock records and are excluded from client live-stock totals when lifecycle data is available.
+- **Orders and payments:** canonical POS/online orders may mix brands. Each line keeps its brand;
+  `orders.brand_id` is the home brand. Connected POS supports cash, manual tender methods/splits,
+  installments, promotions, and cashier discounts. Online COD supports fulfillment, cancellation,
+  and explicit delivered/cash-collected confirmation. Recording a manual payment method does not
+  integrate an electronic payment processor. See [orders](../orders/order-domain.md),
+  [POS sale](../pos/connected-pos-sale-v1.md), and [after purchase](../storefront/after-purchase.md).
+- **Customer and supplier money:** customer identity/phone deduplication, debts, payments and promised
+  payment reminders; supplier purchase/payment/dues/reminder workflows. Cost facts and estimated
+  profit exist, but there is no historical COGS or inventory-valuation accounting ledger.
+  See [customer balances](../customers/customer-balances.md) and [supplier money](../suppliers/supplier-money.md).
+- **Returns:** canonical eligibility, immutable return records, explicit restock disposition and
+  refund state, with authorized management/POS workflows. A website return request itself moves
+  neither stock nor money. Provider settlement remains distinct from a pending refund.
+- **Staff and settings:** staff without sign-in or POS PIN accounts, role/scope assignment,
+  compensation, attendance, payroll, operational configuration, and device governance. The old
+  client Add Staff flow based on email lookup has been replaced; compatibility APIs may remain.
+- **Reporting:** summary, sales, product/inventory/return/promotion/supplier reports, bounded CSV
+  exports, item profitability, business insights, and sales per day. Currency groups stay separate;
+  tenant timezone defines report days; merchandise net excludes delivery fees. Profit based on current
+  unit costs is explicitly estimated. See [reporting](../reporting/reporting-core.md).
+- **Storefront:** mixed-brand browsing/cart, category and vendor navigation, filtering/search,
+  sale/offer display, delivery zones/fees, guest COD checkout with exact-request recovery, tracking,
+  return requests, sign-ups, editable site text, and configurable hero images/product.
+
+## Decisions and invariants to preserve
+
+- One product/variant, inventory, order, and customer domain across channels. Tenant, brand,
+  branch, warehouse, location, and register remain distinct.
+- API/database transactions enforce inventory, money, lifecycle, and idempotency. Client previews
+  and UI permission checks never authorize a mutation. Preserve RLS and deny-by-default tenancy.
+- Mixed-brand orders are approved; branch brand carriage is not a sale gate. See
+  [ADR-024](../decisions/ADR-024-canonical-order-and-channel-model.md).
+- **Online-first POS is the current offline scope.** Bounded emergency offline cash sales and sync
+  remain. Channel stock partitions, per-till stock grants, offline returns, and reserved offline voucher
+  quotas are superseded/disabled, even where historical schema, routes, or tests remain.
+  [ADR-042 section 13](../decisions/ADR-042-PROPOSED-channel-stock-pools-and-offline-pos-scope.md)
+  overrides its earlier proposal. [ADR-043](../decisions/ADR-043-pos-native-accounts-no-clerk-in-pos.md)
+  defines the POS-native sign-in scope.
+- Accepted local sales survive failure and replay with their original signed intent and key.
+  Server acceptance, sync, and cashier acknowledgement are separate durable facts.
+- Cashier discounts are connected-only and applied after the winning promotion; any operator who
+  can sell can currently discount. There is no role-specific discount cap or manager-approval flow.
+- POS override passwords follow the owner decision of December 1: minimum four characters, no
+  maximum or extra composition rules. This differs from the earlier ADR proposal.
+- Product archive is reversible; reactivation never republishes automatically. Order history,
+  inventory movements, and product/variant identity are retained.
+
+## Verification recorded on December 2
+
+| Check                           | Result                                     |
+| ------------------------------- | ------------------------------------------ |
+| TypeScript and lint             | Passed in all four repositories            |
+| API unit suite                  | 555 passed                                 |
+| API authorization suite         | 59 passed                                  |
+| Storefront unit suite           | 249 passed                                 |
+| Admin Mobile unit suite         | 993 passed                                 |
+| POS unit suite                  | 523 passed, 7 skipped                      |
+| Catalog management/reactivation | Isolated PostgreSQL acceptance passed      |
+| Business settings persistence   | Passed twice from an empty isolated schema |
+| Reporting persistence           | Passed twice from an empty isolated schema |
+| Customer balances/phone merge   | Isolated PostgreSQL assertions passed      |
+
+Storefront and mobile initially had timing-sensitive failures under concurrent load; their full
+suites passed on rerun with `--maxWorkers=2`. Total: 2,379 passing unit/authorization tests.
+The local development database had no pending migration through `20261202120000_product_reactivation.sql`.
+Full release validation, the complete HTTP/RLS matrix, native-device acceptance, and packaged
+Electron recovery gates were not rerun. This evidence is scoped to the reviewed working trees.
+
+## Open work and deferred decisions
+
+The [V1 scope inventory](v1-scope-backlog.md) reconciles the original requirements with implemented
+features and remaining acceptance/production work; it does not remove earlier requirements.
+
+- Mobile global search currently renders failed reads as empty results.
+- The mobile notification follow-up is fixed: counts are scoped to the tenant client/access and
+  hidden immediately during changes; every new scope silently baselines its first successful order
+  read. Late previous-scope responses are ignored. Related SDK-confirmed stock/order actions now
+  clear cached summaries and refresh the badges immediately; request sequencing rejects older
+  in-flight reads. Hook and SDK/cache regressions cover scope and action refresh.
+- Production payment-provider selection/integration, tax/fiscal requirements, deployment
+  hardening, and production operational acceptance remain to be completed or verified.
+- Historical COGS/valuation, procurement/Purchase Orders, a visual website/receipt layout builder,
+  and role/permission authoring are not implied by the delivered reporting/settings features.
+- Runtime acceptance for the changed staff-creation flow and the complete current system still
+  needs refresh; older phase acceptance notes are historical evidence.
+
+## Continuing work
+
+1. Inspect local diffs and the relevant source before using a historical phase restriction.
+2. Use the SDK version actually pinned by each client and the API's current Zod/OpenAPI contract.
+3. Keep database migrations append-only. Test them on owned disposable resources; do not reset
+   the shared development database to run a test suite.
+4. Reuse the current working branches unless the task calls for a new branch. Fetch/inspect remote
+   history before branching or merging, and preserve all existing local changes.
+5. Deliver coherent vertical slices with relevant tests and documentation. Do not treat a passing
+   local review as evidence that an uncommitted change is released.
+
+Startup and phone testing: [LAN development](../development/lan-development.md).
+Test ownership and reset behavior: [local Supabase](../development/supabase-local.md).

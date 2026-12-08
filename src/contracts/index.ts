@@ -1,4 +1,7 @@
 export { HealthResponseSchema, type HealthResponse } from "./health";
+export * from "./accounts";
+export * from "./management/onboarding";
+export * from "./management/shop-setup";
 
 export {
   SafeIntegerSchema,
@@ -216,6 +219,10 @@ export {
   FulfillOrderRequestSchema,
   CancelOrderRequestSchema,
   CollectOrderPaymentRequestSchema,
+  ConfirmOrderRequestSchema,
+  OrderSaleReceiptSchema,
+  type ConfirmOrderRequest,
+  type OrderSaleReceipt,
   type CollectOrderPaymentRequest,
   type FulfillOrderRequest,
   type CancelOrderRequest,
@@ -386,8 +393,10 @@ export {
 export {
   PosQuoteRequestSchema,
   PosQuoteResponseSchema,
+  ManualDiscountInputSchema,
   type PosQuoteRequest,
   type PosQuoteResponse,
+  type ManualDiscountInput,
 } from "./pos";
 export {
   canonicalizeOfflineSaleCommand,
@@ -447,4 +456,6 @@ export * from "./storefront/site-text";
 export * from "./storefront/subscribers";
 export * from "./management/subscribers";
 export * from "./storefront/after-purchase";
+export * from "./storefront/site";
 export * from "./management/return-requests";
+export { ReceiptDesignSchema, type ReceiptDesign } from "./common/receipt-design";

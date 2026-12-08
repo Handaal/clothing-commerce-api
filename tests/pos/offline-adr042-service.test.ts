@@ -48,18 +48,12 @@ const posRepository = {
   })),
 } as unknown as PosSaleRepository;
 
-describe("isAcceptableOverridePassword (ADR-042 §6.3 policy)", () => {
-  it("accepts a long password unrelated to the username and PIN", () => {
-    expect(isAcceptableOverridePassword("Blue-Harbour-71", "dana", "4821")).toBe(true);
+describe("isAcceptableOverridePassword (minimum 4 characters, no maximum)", () => {
+  it.each([["abcd"], ["1234"], ["dana-4821"], ["x".repeat(500)]])("accepts %s", (password) => {
+    expect(isAcceptableOverridePassword(password)).toBe(true);
   });
-  it.each([
-    ["short", "Short-9x", "dana", "4821"],
-    ["contains username", "my-DANA-password", "dana", "4821"],
-    ["contains PIN", "harbour-4821-x", "dana", "4821"],
-    ["common", "password123", "dana", "4821"],
-    ["too few distinct characters", "aaaaabbbbb", "dana", "4821"],
-  ])("rejects a password that is %s", (_label, password, username, pin) => {
-    expect(isAcceptableOverridePassword(password, username, pin)).toBe(false);
+  it.each([[""], ["a"], ["abc"]])("rejects %j (shorter than 4)", (password) => {
+    expect(isAcceptableOverridePassword(password)).toBe(false);
   });
 });
 
@@ -167,13 +161,13 @@ describe("OfflinePosService — override password (ADR-042 D-6)", () => {
     expect(setOverridePassword).not.toHaveBeenCalled();
   });
 
-  it("refuses a weak password with OVERRIDE_PASSWORD_REJECTED", async () => {
+  it("refuses a password shorter than 4 with OVERRIDE_PASSWORD_REJECTED", async () => {
     const { service: svc } = service({ setOverridePassword: vi.fn() });
     await expect(
       svc.setOverridePassword(contextWith([grant(["promotions.manage"])]), "k1", {
         username: "dana",
         pin: "4821",
-        password: "dana-4821-pass",
+        password: "abc",
       }),
     ).rejects.toMatchObject({ code: "OVERRIDE_PASSWORD_REJECTED" });
   });

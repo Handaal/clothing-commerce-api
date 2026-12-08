@@ -49,6 +49,16 @@ describe("OpenAPI management surface", () => {
     expect(Object.keys(paths).sort()).toEqual(
       [
         "/api/v1/health",
+        "/api/v1/setup",
+        "/api/v1/auth/login",
+        "/api/v1/auth/logout",
+        "/api/v1/auth/recover",
+        "/api/v1/me/password",
+        "/api/v1/me/recovery-code",
+        "/api/v1/staff/{membershipId}/password",
+        "/api/v1/settings/setup",
+        "/api/v1/settings/setup/steps",
+        "/api/v1/settings/setup/complete",
         "/api/v1/suppliers",
         "/api/v1/suppliers/dues",
         "/api/v1/suppliers/purchases",
@@ -60,7 +70,6 @@ describe("OpenAPI management surface", () => {
         "/api/v1/suppliers/{supplierId}/receipts",
         "/api/v1/staff",
         "/api/v1/staff/without-login",
-        "/api/v1/staff/logins",
         "/api/v1/staff/eligible-identities",
         "/api/v1/staff/assignable-roles",
         "/api/v1/staff/assignable-scopes",
@@ -83,6 +92,7 @@ describe("OpenAPI management surface", () => {
         "/api/v1/orders/{orderId}",
         "/api/v1/orders/{orderId}/fulfillments",
         "/api/v1/orders/{orderId}/cancel",
+        "/api/v1/orders/{orderId}/confirm",
         "/api/v1/orders/{orderId}/collect-payment",
         "/api/v1/orders/{orderId}/return-eligibility",
         "/api/v1/orders/{orderId}/returns",
@@ -141,9 +151,11 @@ describe("OpenAPI management surface", () => {
         "/api/v1/storefront/best-sellers",
         "/api/v1/storefront/subscribe",
         "/api/v1/subscribers",
+        "/api/v1/subscribers/{subscriberId}",
         "/api/v1/storefront/orders/track",
         "/api/v1/storefront/return-requests",
         "/api/v1/storefront/returns-policy",
+        "/api/v1/storefront/site",
         "/api/v1/return-requests",
         "/api/v1/return-requests/{requestId}/status",
         "/api/v1/storefront/delivery",
@@ -174,11 +186,16 @@ describe("OpenAPI management surface", () => {
         "/api/v1/reports/summary",
         "/api/v1/reports/sales",
         "/api/v1/reports/products",
+        "/api/v1/reports/product-lifecycle",
+        "/api/v1/reports/product-lifecycle/{productId}",
         "/api/v1/reports/inventory",
         "/api/v1/reports/returns",
         "/api/v1/reports/promotions",
         "/api/v1/reports/suppliers",
+        "/api/v1/reports/profitability",
+        "/api/v1/reports/daily-sales",
         "/api/v1/reports/export",
+        "/api/v1/reports/insights",
         "/api/v1/attendance/payroll-cycle",
         "/api/v1/attendance/payroll-cycle/due",
         "/api/v1/attendance/payroll-cycle/pay",
@@ -295,12 +312,12 @@ describe("OpenAPI management surface", () => {
       expect(hasIdempotencyHeader(path)).toBe(true);
   });
 
-  it("declares a Clerk bearer session-token security scheme", () => {
+  it("declares one bearer security scheme for the platform's own accounts", () => {
     const scheme = (
       document.components.securitySchemes as {
-        clerkSessionToken?: { type?: string; scheme?: string };
+        accountToken?: { type?: string; scheme?: string };
       }
-    ).clerkSessionToken;
+    ).accountToken;
     expect(scheme?.type).toBe("http");
     expect(scheme?.scheme).toBe("bearer");
   });
@@ -316,6 +333,7 @@ describe("OpenAPI management surface", () => {
       "/api/v1/orders/{orderId}",
       "/api/v1/orders/{orderId}/fulfillments",
       "/api/v1/orders/{orderId}/cancel",
+      "/api/v1/orders/{orderId}/confirm",
       "/api/v1/orders/{orderId}/collect-payment",
       "/api/v1/pos/context",
       "/api/v1/pos/sales",
@@ -349,6 +367,7 @@ describe("OpenAPI management surface", () => {
       "/api/v1/orders/{orderId}",
       "/api/v1/orders/{orderId}/fulfillments",
       "/api/v1/orders/{orderId}/cancel",
+      "/api/v1/orders/{orderId}/confirm",
       "/api/v1/orders/{orderId}/collect-payment",
       "/api/v1/pos/context",
       "/api/v1/pos/sales",
@@ -358,7 +377,7 @@ describe("OpenAPI management surface", () => {
       "/api/v1/pos/offline-bootstrap",
       "/api/v1/pos/offline-return-grants",
     ]) {
-      expect(operationOf(managementRoute).security).toEqual([{ clerkSessionToken: [] }]);
+      expect(operationOf(managementRoute).security).toEqual([{ accountToken: [] }]);
     }
     expect(operationOf("/api/v1/pos/offline-sales").security).toEqual([]);
     expect(operationOf("/api/v1/pos/offline-customer-payments").security).toEqual([]);
@@ -430,7 +449,7 @@ describe("OpenAPI management surface", () => {
 
   it("publishes the bounded CSV export as a tenant-scoped text/csv GET with the row/date bounds", () => {
     const route = "/api/v1/reports/export";
-    expect(operationOf(route).security).toEqual([{ clerkSessionToken: [] }]);
+    expect(operationOf(route).security).toEqual([{ accountToken: [] }]);
     expect(hasTenantHeader(route)).toBe(true);
     expect(hasIdempotencyHeader(route)).toBe(false);
 

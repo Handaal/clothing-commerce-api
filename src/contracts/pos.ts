@@ -7,6 +7,7 @@ import {
   PositiveIntegerSchema,
 } from "./common/serialization";
 import { PricingBreakdownSchema, PromotionCodeInputSchema } from "./common/promotion-pricing";
+import { ReceiptDesignSchema } from "./common/receipt-design";
 
 const UuidSchema = z.string().uuid();
 
@@ -42,6 +43,8 @@ export const PosBusinessIdentitySchema = z.object({
   displayName: z.string().min(1),
   legalName: z.string().nullable(),
   taxIdentifier: z.string().nullable(),
+  /** Printed receipt design; defaults when an older server omits it. */
+  receipt: ReceiptDesignSchema.prefault({}),
 });
 
 export const PosContextRegisterSchema = z.object({
@@ -93,6 +96,27 @@ export const PosCustomerInputSchema = z
     message: "phone must be a valid international number",
   });
 
+// Cashier ("instant") discount: a percentage (basis points) or a fixed amount off the basket, applied
+// AFTER any promotion/voucher. The server derives the amount (see src/pos/manual-discount.ts).
+export const ManualDiscountInputSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("percentage"),
+      // Basis points: 1000 = 10 %, 10000 = 100 %.
+      percentBp: z.number().int().min(1).max(10000),
+      reason: z.string().trim().min(1).max(200).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("fixed_amount"),
+      amountMinor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      reason: z.string().trim().min(1).max(200).optional(),
+    })
+    .strict(),
+]);
+export type ManualDiscountInput = z.infer<typeof ManualDiscountInputSchema>;
+
 // A sale is settled either by a single cash amount (cashReceivedMinor) or by an explicit split of
 // tenders whose amounts sum to the authoritative net total. Exactly one of the two must be present.
 export const CreatePosSaleRequestSchema = z
@@ -116,6 +140,7 @@ export const CreatePosSaleRequestSchema = z
       )
       .min(1),
     promotionCode: PromotionCodeInputSchema.nullable().optional(),
+    manualDiscount: ManualDiscountInputSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -187,9 +212,14 @@ export const PosQuoteRequestSchema = z
     registerId: UuidSchema,
     lines: z.array(z.object({ variantId: UuidSchema, quantity: PositiveIntegerSchema })).min(1),
     promotionCode: PromotionCodeInputSchema.nullable().optional(),
+    manualDiscount: ManualDiscountInputSchema.optional(),
   })
   .strict();
-export const PosQuoteResponseSchema = PricingBreakdownSchema;
+// discountTotalMinor stays the promotion/voucher discount; manualDiscountMinor is the cashier discount
+// on top; totalMinor is net of both.
+export const PosQuoteResponseSchema = PricingBreakdownSchema.extend({
+  manualDiscountMinor: NonNegativeIntegerSchema.default(0),
+});
 
 const PosOrderLineSchema = z.object({
   id: UuidSchema,
@@ -1395,7 +1425,7 @@ export const SetPosOverridePasswordRequestSchema = z
   .object({
     username: z.string().trim().min(1).max(64),
     pin: PosPinSchema,
-    password: z.string().min(10).max(128),
+    password: z.string().min(4, "The override password must be at least 4 characters"),
   })
   .strict();
 
@@ -1586,6 +1616,8 @@ export const PosLoginSummarySchema = z
     status: z.enum(["invited", "active", "suspended", "deactivated"]),
     posRole: PosOperatorRoleSchema,
     posPermissions: z.array(z.string()),
+    /** SDK 0.65: the person can also sign in to Admin Mobile. */
+    hasAppPassword: z.boolean(),
   })
   .strict();
 

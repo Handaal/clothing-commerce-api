@@ -40,6 +40,18 @@ function toSafeInteger(value: unknown): number {
 
 interface DatabaseErrorLike {
   readonly code?: string;
+  readonly message?: string;
+  readonly details?: string;
+}
+
+/** Which unique constraint a raw 23505 hit, so it surfaces as a stable 409 instead of a 500. */
+function mapUniqueViolation(error: DatabaseErrorLike): Error {
+  const text = `${error.message ?? ""} ${error.details ?? ""}`;
+  if (text.includes("option_signature")) return new CatalogError("VARIANT_OPTIONS_CONFLICT");
+  if (text.includes("sku")) return new CatalogError("SKU_CONFLICT");
+  if (text.includes("slug")) return new CatalogError("SLUG_CONFLICT");
+  if (text.includes("style_code")) return new CatalogError("STYLE_CODE_CONFLICT");
+  return new Error("An unexpected catalog persistence error occurred.");
 }
 
 /**
@@ -78,6 +90,8 @@ function mapDatabaseError(error: DatabaseErrorLike): Error {
     case "22P02":
     case "22003":
       return new CatalogError("INVALID_INPUT");
+    case "23505":
+      return mapUniqueViolation(error);
     default:
       return new Error("An unexpected catalog persistence error occurred.");
   }

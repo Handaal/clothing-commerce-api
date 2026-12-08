@@ -62,6 +62,7 @@ export const TrackedOrderRowSchema = z.object({
   status: z.enum(["placed", "cancelled"]),
   placedAt: z.string(),
   cancelledAt: z.string().nullable(),
+  confirmedAt: z.string().nullable(),
   lastFulfilledAt: z.string().nullable(),
   currency: z.string(),
   totalMinor: z.number().int(),
@@ -117,7 +118,7 @@ export function trackingStage(row: TrackedOrderRow): TrackingStage {
   if (row.status === "cancelled") return "cancelled";
   const ordered = row.lines.reduce((sum, line) => sum + line.quantity, 0);
   const shipped = row.lines.reduce((sum, line) => sum + line.fulfilledQuantity, 0);
-  if (shipped === 0) return "confirmed";
+  if (shipped === 0) return row.confirmedAt === null ? "placed" : "confirmed";
   if (shipped < ordered) return "partially_shipped";
   return row.payment?.status === "captured" ? "delivered" : "shipped";
 }
@@ -128,6 +129,7 @@ export function toTrackedOrder(row: TrackedOrderRow): StorefrontTrackedOrder {
     stage: trackingStage(row),
     placedAt: new Date(row.placedAt).toISOString(),
     cancelledAt: iso(row.cancelledAt),
+    confirmedAt: iso(row.confirmedAt),
     lastShippedAt: iso(row.lastFulfilledAt),
     currency: row.currency,
     totalMinor: row.totalMinor,

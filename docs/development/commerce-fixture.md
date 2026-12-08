@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The [development identity provisioning](./authentication-local.md#development-identity-provisioning)
+The [development identity provisioning](./history/authentication-local-clerk-before-2026-12-02.md#development-identity-provisioning)
 creates and authorizes the `dev-local` tenant, but leaves it **empty**. With no products, the Admin
 Mobile Products read slice can only ever render its empty state, and the future Inventory / Orders /
 Fulfillment slices have nothing to show.

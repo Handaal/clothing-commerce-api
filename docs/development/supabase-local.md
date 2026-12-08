@@ -1,159 +1,123 @@
-# Local Supabase Development
+# Local Supabase development and test isolation
 
-## Purpose
+The shared development project is `clothing-commerce-api`, configured in `supabase/config.toml`.
+It may contain manually entered shop data. Test suites must own separate disposable resources.
+This guide reflects the restored isolated runners as of December 2, 2026; old shared-reset
+instructions no longer describe `test:rls` or `test:catalog:rls`.
 
-The repository uses the official Supabase CLI and its Docker-based local PostgreSQL environment to
-exercise behavior that the lightweight persistence runner cannot model: Supabase database roles,
-request claims, row-level security (RLS), and privileged-role bypass. It is a security-integration
-test environment, not a production replica and not a cloud Supabase project.
+## Environment responsibilities
 
-Both database paths are intentional:
+| Environment           | Owner and purpose                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| Shared local Supabase | Manually running API/clients, storage, existing identities and business data                     |
+| Disposable PostgreSQL | Per-run `rt-<hex>` containers, no published port, tmpfs, migration/persistence/concurrency proof |
+| Disposable Supabase   | Unique `rt-<hex>` project/workdir/ports for real API roles, RLS and HTTP integration             |
 
-| Command                         | Environment                                          | Responsibility                                                                 |
-| ------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm test:persistence`         | Temporary `postgres:17.6-alpine` container           | Fast migration, constraint, foreign-key, and structural checks                 |
-| `pnpm test:catalog:persistence` | Temporary `postgres:17.6-alpine` container           | Catalog relationship, lifecycle, uniqueness, and pricing checks                |
-| `pnpm test:rls`                 | Official local Supabase PostgreSQL plus pgTAP runner | Supabase roles, JWT/request claims, RLS policies, and tenant-isolation attacks |
-| `pnpm test:catalog:rls`         | Official local Supabase PostgreSQL plus pgTAP runner | Catalog isolation, mutation denial, anon denial, and service-role access       |
+Node >= 24, pnpm 10.33.1 and Docker are required. The repository pins the Supabase CLI in
+`package.json`; tests use local fixtures and do not need production/cloud credentials.
 
-Neither command needs an `.env` file, a Supabase login, a linked cloud project, or production
-credentials.
+## Running the actual application
 
-## Files and configuration
+### Archived data and fresh local testing (December 2)
 
-- `supabase/config.toml` identifies this local project, pins PostgreSQL major version 17, publishes
-  local PostgreSQL on port `54322`, disables seed execution, and exposes the exact PostgREST schema
-  set used by server repositories. That set includes the private Promotion, Reporting, and Settings
-  RPC schemas; `tests/postgrest-schema-exposure.test.ts` fails if the checked-in list drifts.
-- `supabase/migrations/` is the single append-only schema history used by both database runners.
-- `supabase/tests/phase_1c_b_tenant_rls.test.sql` contains transactional pgTAP fixtures and policy
-  assertions.
-- `supabase/tests/phase_2a_catalog_rls.test.sql` contains the catalog-specific transactional pgTAP
-  fixtures and policy assertions.
-- `scripts/test-rls.mjs` owns the disposable start/reset/test/stop lifecycle.
-- `package.json` pins Supabase CLI `2.115.0` as a development dependency and provides short commands.
-- `.gitignore` excludes CLI branch and temporary state; migrations, tests, and `config.toml` remain
-  versioned.
+The owner requested a completely empty database, including business and owner access. The original
+`clothing-commerce-api` Docker containers are now stopped; their database and media volumes are
+retained. The active local development stack is a separate `clothing-commerce-fresh-*` project on
+the same ports. No business fixtures or identities were provisioned in it. Database migrations,
+system permissions and infrastructure metadata remain necessary for the application to run.
 
-Change ports or service configuration only in `supabase/config.toml`, then document the reason.
-Never add a cloud project reference, access token, database password, JWT signing secret, service
-key, or generated local credential output to version control.
-
-PostgREST schema exposure provides transport discoverability only. It grants no database authority:
-`anon` and `authenticated` have no `USAGE` or RPC execution on private schemas, while `service_role`
-can execute only reviewed entrypoints. The underlying writer/reader roles remain `NOLOGIN
-NOBYPASSRLS`, and externally executable private RPCs are hardened `SECURITY DEFINER` functions with
-an empty `search_path`. The Settings persistence suite verifies this privilege graph for
-`promotions_private`, `reporting_private`, and `settings_private`.
-
-## Prerequisites and first setup
-
-Install Node.js 24+, pnpm 10.33.1, and Docker Desktop (Windows/macOS) or Docker Engine (Linux). Give
-Docker enough memory and disk for the official PostgreSQL and one-shot test images. Then run from
-the repository root:
+From the Zee workspace root, inspect `.runtime/active-database.json` for the authoritative project
+and workdir. Use the explicit active-project helper rather than the repository's default commands:
 
 ```powershell
-pnpm install --frozen-lockfile
-docker version
-pnpm exec supabase --version
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .runtime/database.ps1 -Action status
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .runtime/database.ps1 -Action start
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .runtime/database.ps1 -Action migrate
 ```
 
-The first start downloads pinned Supabase images and is slower than later starts. The CLI may use
-short-lived initialization images even though the long-running stack is database-only.
+The helper copies current migrations into the active workdir before start/migrate. `stop` retains
+data volumes. Do not run the repository's hard-coded development provisioners unchanged: they
+target the archived original container. New business/owner provisioning needs an explicit active
+project target. The first-business setup screen now provides the supported path: apply migration
+`20261202140000`, sign in to Admin Mobile with an eligible Clerk account, and explicitly create
+the new business. See [ADR-044](../decisions/ADR-044-first-business-self-service.md).
+Clerk accounts live outside this local database and were not deleted.
 
-## Commands and lifecycle
+The workspace's `database-archives/20261202174724/README.md` documents the snapshot and restoration.
+It contains a PostgreSQL dump/globals, cold volume archives, original environment configuration,
+migrations, checksums, and the full POS profile including its local queues and keys. Recovery was
+verified by booting a restored database copy without network access and matching 167 application,
+auth and storage table counts. These are private local artifacts and must not be committed or shared.
+The storefront currently has an unprovisioned placeholder tenant and no brand binding; replace
+those ignored environment values when a new business is provisioned. A changed context also
+starts a fresh browser cart. Reload native/mobile clients after switching databases; their external
+Clerk sign-in can remain, but it grants no local business membership.
+
+`pnpm supabase:start` intentionally starts a minimal database-only stack. The application also
+needs PostgREST/Kong, and media needs Storage. See [LAN development](lan-development.md) for a
+full local app startup and phone-reachable origins.
 
 ```powershell
-# Start the repository's minimal long-running local stack.
-pnpm supabase:start
-
-# Show the local database URL and stopped/excluded services.
+docker ps --filter name=clothing-commerce-api
 pnpm supabase:status
+```
 
-# Recreate the database and apply every migration; no seed file is run.
-pnpm supabase:reset
+Status can print local credentials. Keep output private and out of versioned files.
+`supabase/config.toml` defines PostgreSQL 17, port 54322, disabled seeds and the exact exposed
+schemas required by server RPC repositories. API/storage ordinarily use port 54321.
 
-# Stop this project's stack and discard its local volumes/data.
-pnpm supabase:stop
+Private schema exposure is discoverability, not authorization: privileges, hardened
+SECURITY DEFINER entrypoints, non-login writer/reader roles and RLS still enforce the boundary.
+Keep the schema list synchronized with server usage and `tests/postgrest-schema-exposure.test.ts`.
 
-# Own the full disposable lifecycle and run all Phase 1C-B pgTAP assertions.
+## Test commands and ownership
+
+```powershell
+pnpm test:persistence
+pnpm test:catalog:management
+pnpm test:settings:persistence
+pnpm test:reporting:persistence
 pnpm test:rls
-
-# Own the same lifecycle and run all Phase 2A catalog pgTAP assertions.
 pnpm test:catalog:rls
 ```
 
-`pnpm test:rls` verifies Docker and the pinned CLI, starts this project, resets the database from the
-complete migration history, verifies the reviewed 87-assertion plan, runs the RLS test file, and
-executes `supabase stop --no-backup` in a `finally` cleanup path. The runner checks the single plan
-declaration against its approved count before Docker startup; pgTAP separately fails if execution
-does not produce that declared count. It stops on a failed start, reset, or assertion and still
-attempts cleanup. The test fixtures run inside a transaction and roll back; the final stop also
-deletes the local project data. Treat all data in this local stack as disposable.
+Persistence runners apply migrations in their own PostgreSQL container and clean up that container.
+Some reset their owned schema for a second fresh pass; that is not a reset of development data.
 
-`pnpm test:catalog:rls` follows the same lifecycle with a reviewed 43-assertion catalog plan and
-its own test file/runner.
+`scripts/test-rls.mjs` and `test-catalog-rls.mjs` now delegate to
+`scripts/isolated-supabase-suite.mjs`: unique temporary project/workdir, explicit CLI workdir,
+sanitized child environment, loopback/binding guards and ownership-verified cleanup through
+`returns-test-resources.mjs`. They run 87 and 43 pgTAP assertions respectively. They do not
+reset or stop `clothing-commerce-api`, call shared `supabase stop`, or prune unrelated resources.
+Other restored RLS/integration wrappers use the same boundary; inspect a runner before extending it.
 
-Do not run either RLS command when you need to preserve manual local test data. Stop or save that work
-first. The command targets only the Supabase project ID `clothing-commerce-api`; it does not prune,
-stop, or delete unrelated Docker workloads.
+`test:dev:provisioning` and `test:dev:commerce-fixture` remain disabled/fail-closed because their
+child provisioners target the shared container. `test:online:integration` has an isolated runner
+but is excluded from the green aggregate gate while fixtures/expectations are reconciled.
+The `package.json` `__comment:test:all` documents the authoritative suite membership.
 
-## Services and containers
+## Explicitly destructive development commands
 
-Phase 1C-B needs the Supabase PostgreSQL image and the CLI's temporary pgTAP (`pg_prove`) runner.
-The start command excludes Auth/GoTrue, Realtime, Storage, image proxy, API gateway, mail server,
-PostgREST, database metadata, Studio, Edge Runtime, analytics, Vector, and Supavisor. This is a
-supported CLI exclusion mode and keeps the security test focused on database behavior.
+`pnpm supabase:reset` runs `supabase db reset --local --no-seed` against the configured shared
+project. `pnpm supabase:stop` uses `supabase stop --no-backup`. These are database lifecycle
+operations, not prerequisites for running tests or starting the clients. Use them only for an
+explicitly intended disposable reinitialization after dealing with any data that must be retained.
+The current app startup/review does not require either command.
 
-The expected persistent container while started is named like
-`supabase_db_clothing-commerce-api`. The CLI can also create short-lived setup/health-check or
-`pg_prove` containers. After either RLS test or `pnpm supabase:stop`, no container or volume for
-this project should remain. Use these read-only checks when diagnosing cleanup:
+Never point a test at a remote database, supply production credentials to its environment, remove
+ownership/binding guards, or rewrite an applied migration to correct a newer rule. Add an
+append-only migration and extend the relevant isolated proof.
 
-```powershell
-docker ps -a --filter label=com.supabase.cli.project=clothing-commerce-api
-pnpm supabase:status
-```
+## December 2 evidence and troubleshooting
 
-Use `pnpm supabase:stop` to remove this project's resources. Never use `docker system prune`, broad
-container deletion, or volume deletion as part of this workflow.
+Catalog management/reactivation, settings (twice), reporting (twice), and customer balance/phone
+merge assertions passed on disposable PostgreSQL. Local development migration inspection showed
+no pending migration through `20261202120000`. The full Supabase RLS/HTTP matrix was not rerun.
 
-## Modifying migrations or policies safely
+Docker unavailable/image pull failures are environment failures, not permission bypass requests.
+A missing private RPC/schema requires checking the applied migrations and configured schema
+exposure, then its grants; do not disable RLS to make a repository call succeed. If cleanup is
+interrupted, use the runner's ownership-aware resources tooling, not broad Docker pruning.
 
-1. Add a new timestamped migration; never rewrite an applied migration.
-2. Update structural assertions when the database shape intentionally changes.
-3. Add positive and adversarial RLS assertions, including every affected operation and role.
-4. Run both persistence commands and both RLS commands.
-5. Repeat both RLS commands to prove reset/recreation is deterministic.
-6. Review policies, grants, helper volatility, function security mode, fixed `search_path`, and
-   service-role behavior before review.
-
-The RLS security model and table matrix are in [Tenant isolation and RLS](../security/tenant-rls.md).
-The migration rules are in [Database migrations](../database/migrations.md).
-
-## Troubleshooting
-
-- **Docker command or daemon failure:** start Docker, run `docker version`, and confirm the server
-  section succeeds. Docker client presence alone is insufficient.
-- **First run is slow:** watch Docker Desktop downloads; Supabase initialization and pgTAP images
-  are downloaded once and cached locally.
-- **Port `54322` is occupied:** stop the process using it or deliberately change `[db].port` in
-  `supabase/config.toml`. Do not point tests at an existing database.
-- **Stack already running or stale:** run `pnpm supabase:status`, then `pnpm supabase:stop`, and retry.
-- **Migration error:** use the first named migration and PostgreSQL diagnostic. Also run
-  `pnpm test:persistence` to distinguish portable DDL from Supabase-role behavior.
-- **Bad pgTAP plan or assertion:** run `pnpm test:rls`; inspect the first SQL line reported. Fixtures
-  are transaction-scoped, so a failed run does not require manual row cleanup.
-- **Image pull/network failure:** retry after registry connectivity is restored; no cloud Supabase
-  account is involved.
-- **Windows script policy:** use `pnpm.cmd` if PowerShell blocks the `pnpm.ps1` shim.
-- **Unexpected project container remains:** use `pnpm supabase:stop`, then verify with the label
-  filter above. Do not remove unrelated containers.
-
-## Development versus production
-
-Local claims are set directly by the pgTAP test to simulate the trusted values PostgREST would
-provide after JWT verification. That direct session setup is not a client authorization mechanism.
-Production identity verification, claim issuance, refresh/revocation, application permission and
-AccessScope evaluation, audit, and deployment are Phase 1D or later. Production migrations need a
-separately approved promotion process; these commands must never be aimed at a remote database.
+For the original data-loss incident and guard rationale, see
+[test isolation](phase-2m-test-isolation.md).

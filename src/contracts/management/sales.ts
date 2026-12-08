@@ -14,7 +14,8 @@ export const SaleStatusSchema = z.enum(["active", "inactive"]);
 export const SaleBenefitTypeSchema = z.enum(["percentage", "fixed_amount"]);
 export const SaleScopeSchema = z.enum(["all", "collection", "products"]);
 
-const PercentBpSchema = z.number().int().min(1).max(10000);
+// Below 100%: a sale never makes an item free (2026-12-07 audit).
+const PercentBpSchema = z.number().int().min(1).max(9999);
 const CurrencyCodeSchema = z.string().regex(/^[A-Z]{3}$/);
 const DateTimeSchema = z.string().datetime({ offset: true });
 

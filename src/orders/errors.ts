@@ -25,6 +25,7 @@ export const orderErrorCodes = [
   "ORDER_CANCELLED",
   "ORDER_NOT_FULLY_SHIPPED",
   "PAYMENT_NOT_CASH_ON_DELIVERY",
+  "ORDER_NOT_ONLINE",
 ] as const;
 
 export type OrderErrorCode = (typeof orderErrorCodes)[number];
@@ -50,6 +51,7 @@ const safeMessages: Record<OrderErrorCode, string> = {
   AMOUNT_OUT_OF_RANGE: "An order amount is outside the supported range.",
   ORDER_CANCELLED: "The order is cancelled.",
   ORDER_NOT_FULLY_SHIPPED: "Every item must be shipped before the order can be marked delivered.",
+  ORDER_NOT_ONLINE: "Only online orders are confirmed with the customer.",
   PAYMENT_NOT_CASH_ON_DELIVERY: "Only online cash-on-delivery orders can be marked as collected.",
 };
 
@@ -74,6 +76,7 @@ const httpStatusByCode: Record<OrderErrorCode, 404 | 409 | 422> = {
   ORDER_CANCELLED: 409,
   ORDER_NOT_FULLY_SHIPPED: 409,
   PAYMENT_NOT_CASH_ON_DELIVERY: 422,
+  ORDER_NOT_ONLINE: 409,
 };
 
 export class OrderError extends Error {

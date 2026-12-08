@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCommerceClient } from "./index";
+import { createCommerceClient, ReceiptDesignSchema } from "./index";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const ts = "2026-09-27T00:00:00Z";
@@ -25,6 +25,7 @@ describe("Settings SDK", () => {
       contactEmail: null,
       contactPhone: null,
       taxIdentifier: "TAX-1",
+      lowStockThreshold: 5,
       createdAt: ts,
       updatedAt: ts,
     };
@@ -35,12 +36,23 @@ describe("Settings SDK", () => {
       fetch: fetcher,
     }).withTenant(id);
 
-    expect(await client.getBusinessSettings()).toEqual(business);
-    await client.updateBusinessSettings({ taxIdentifier: "TAX-1", idempotencyKey: "biz" });
+    // A server without a saved receipt design yields the complete default design.
+    expect(await client.getBusinessSettings()).toEqual({
+      ...business,
+      receipt: ReceiptDesignSchema.parse({}),
+    });
+    await client.updateBusinessSettings({
+      taxIdentifier: "TAX-1",
+      lowStockThreshold: 4,
+      idempotencyKey: "biz",
+    });
     const [path, init] = fetcher.mock.calls[1];
     expect(path).toBe("https://example.test/api/v1/settings/business");
     expect(init?.method).toBe("PATCH");
-    expect(JSON.parse(init?.body as string)).toEqual({ taxIdentifier: "TAX-1" });
+    expect(JSON.parse(init?.body as string)).toEqual({
+      taxIdentifier: "TAX-1",
+      lowStockThreshold: 4,
+    });
     expect(headersOf(init).get("Idempotency-Key")).toBe("biz");
     expect(headersOf(init).get("X-Tenant-Id")).toBe(id);
   });

@@ -12,6 +12,7 @@
 //   H7  deactivation: sign-in refused immediately and an already-issued token stops authorising
 //   H8  last active POS admin cannot be demoted or suspended (409)
 //   H9  admin step-up verifies another account WITHOUT replacing the signed-in session
+//   H11 a cashier/manager change takes effect on the server for a token already issued
 //   H10 throttling: 5 failures lock the username (also for an unknown username — no enumeration)
 //
 // Launched exclusively by `pnpm test:pos:auth:client`. Requires `pnpm build:main` in the POS repo.
@@ -39,6 +40,8 @@ const NOPAY = {
 };
 const LONG = { username: "pos.wrongloc", pin: "1357924680".repeat(4) };
 const CASHIER_ROLE = "2a000013-0000-4000-8000-000000000002";
+/** Can sell, cannot manage staff. Seeded for this suite by the launcher. */
+const SELLING_ROLE = "2a000013-0000-4000-8000-0000000000c1";
 const TENANT_SCOPE = "2a000014-0000-4000-8000-000000000001";
 
 const posRepo = path.resolve(
@@ -305,6 +308,52 @@ describe("ADR-043 POS-native accounts over real HTTP", () => {
     });
     expect(manager.getSession()?.operator.username).toBe("pos.nopay");
     expect(manager.getToken()).toBe(tokenBefore);
+  });
+
+  it("H11 changing cashier/manager changes what an already-issued token may do", async () => {
+    const admin = adminClient((await signedIn(FULL)).token);
+    const account = { username: `role.${randomUUID().slice(0, 8)}`, pin: "86420" };
+    const { membershipId } = await admin.createPosLogin({
+      ...account,
+      idempotencyKey: randomUUID(),
+      displayName: "Role Change",
+      roleId: SELLING_ROLE,
+      accessScopeId: TENANT_SCOPE,
+      posRole: "cashier",
+      posPermissions: [],
+    });
+    const person = adminClient((await signedIn(account)).token);
+    const change = (posRole: "admin" | "cashier") =>
+      admin.updatePosLogin({
+        membershipId,
+        idempotencyKey: randomUUID(),
+        posRole,
+        posPermissions: [],
+      });
+    await expect(person.listPosLogins()).rejects.toMatchObject({ status: 403 });
+    await change("admin");
+    await expect(person.listPosLogins()).resolves.toBeTruthy();
+    const managing = (await admin.getStaffMember(membershipId)).assignments.find((assignment) =>
+      assignment.permissionKeys.includes("staff.manage"),
+    )!;
+    await change("cashier");
+    await expect(person.listPosLogins()).rejects.toMatchObject({ status: 403 });
+
+    // The same from Admin Mobile's Staff screen: assigning or removing the role moves the POS role.
+    const posRole = async () => (await signedIn(account)).manager.getSession()!.operator.role;
+    const assigned = await admin.assignStaffRole({
+      membershipId,
+      roleId: managing.roleId,
+      accessScopeId: managing.accessScopeId,
+      idempotencyKey: randomUUID(),
+    });
+    expect(await posRole()).toBe("admin");
+    await admin.unassignStaffRole({
+      membershipId,
+      assignmentId: assigned.assignments.find((a) => a.roleId === managing.roleId)!.assignmentId,
+      idempotencyKey: randomUUID(),
+    });
+    expect(await posRole()).toBe("cashier");
   });
 
   it("H10 five failures lock the username — for unknown usernames too (no enumeration)", async () => {

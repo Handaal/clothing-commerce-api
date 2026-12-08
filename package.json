@@ -12,6 +12,8 @@
     "build": "pnpm openapi:generate && pnpm sdk:build && next build",
     "dev": "next dev",
     "dev:provision-identity": "node scripts/provision-dev-identity.mjs",
+    "test:onboarding": "node scripts/test-business-onboarding.mjs",
+    "test:setup": "node scripts/test-guided-shop-setup.mjs",
     "dev:provision-commerce-fixture": "node scripts/provision-dev-commerce-fixture.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -106,7 +108,6 @@
     "test:staff:rls": "node scripts/test-returns.mjs --staff --rls-only"
   },
   "dependencies": {
-    "@clerk/backend": "3.16.8",
     "@supabase/supabase-js": "2.112.3",
     "jose": "^6.2.14",
     "next": "16.3.0",

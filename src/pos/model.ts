@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ManualDiscountInputSchema, type ManualDiscountInput } from "./manual-discount";
+
 const UuidSchema = z.string().uuid();
 const MoneySchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const QuantitySchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -47,6 +49,7 @@ export const CreatePosSaleInputSchema = z
     amountPaidMinor: MoneySchema.optional(),
     lines: z.array(z.object({ variantId: UuidSchema, quantity: QuantitySchema }).strict()).min(1),
     promotionCode: PromotionCodeSchema,
+    manualDiscount: ManualDiscountInputSchema.optional(),
     customer: PosCustomerInputSchema.optional(),
   })
   .strict()
@@ -141,6 +144,7 @@ export interface PosBusinessIdentity {
   readonly displayName: string;
   readonly legalName: string | null;
   readonly taxIdentifier: string | null;
+  readonly receipt: import("../contracts").ReceiptDesign;
 }
 
 export interface PosRegisterContext {
@@ -204,7 +208,7 @@ export interface PaymentResult {
 
 export interface PosSaleResult {
   readonly saleStatus: "completed";
-  readonly order: import("../orders/model").OrderResult;
+  readonly order: Omit<import("../orders/model").OrderResult, "confirmedAt">;
   // `payment` is the primary (cash-or-first) tender; `payments` is the full split.
   readonly payment: PaymentResult;
   readonly payments: readonly PaymentResult[];
@@ -220,6 +224,7 @@ export interface PosSaleIntent {
   readonly amountPaidMinor: number | null;
   readonly lines: readonly { readonly variantId: string; readonly quantity: number }[];
   readonly promotionCode: string | null;
+  readonly manualDiscount: ManualDiscountInput | null;
   readonly customer: PosCustomerInput | null;
 }
 
@@ -227,6 +232,7 @@ export interface PosQuoteInput {
   readonly registerId: string;
   readonly lines: readonly { readonly variantId: string; readonly quantity: number }[];
   readonly promotionCode: string | null;
+  readonly manualDiscount: ManualDiscountInput | null;
 }
 
 export type PosSaleReplayTarget =

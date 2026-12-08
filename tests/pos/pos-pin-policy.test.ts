@@ -154,7 +154,9 @@ describe("POST /pos/auth/login through the public runner", () => {
     } as unknown as PosAuthRepository & { begin: ReturnType<typeof vi.fn> };
     return {
       repository,
-      service: new PosAuthService({} as AuthorizationService, repository, signing),
+      service: new PosAuthService({} as AuthorizationService, repository, signing, {
+        membershipsWithPassword: async () => [],
+      }),
     };
   }
 
@@ -216,6 +218,22 @@ describe("last-active-POS-admin error mapping (SQLSTATE ST414)", () => {
   it("maps on the pos_pin management path", () => {
     expect(posAuthDatabaseError({ code: "ST414" })).toMatchObject({
       code: "LAST_POS_ADMIN",
+      httpStatus: 409,
+    });
+  });
+  it("maps the role-change refusals", () => {
+    expect(posAuthDatabaseError({ code: "ST412" })).toMatchObject({ code: "LAST_POS_ADMIN" });
+    expect(posAuthDatabaseError({ code: "ST415" })).toMatchObject({
+      code: "POS_ROLE_UNAVAILABLE",
+      httpStatus: 409,
+    });
+  });
+  it("maps the owner-only refusals on both paths", () => {
+    const refused = { code: "OWNER_REQUIRED", httpStatus: 403 };
+    expect(posAuthDatabaseError({ code: "ST416" })).toMatchObject(refused);
+    expect(staffDatabaseError({ code: "ST416" })).toMatchObject(refused);
+    expect(staffDatabaseError({ code: "ST417" })).toMatchObject({
+      code: "LAST_OWNER",
       httpStatus: 409,
     });
   });

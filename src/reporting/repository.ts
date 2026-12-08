@@ -1,7 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import {
   InventoryReportResponseSchema,
+  ReportInsightsResponseSchema,
+  DailySalesReportResponseSchema,
   ProductsReportResponseSchema,
+  ProductLifecycleListResponseSchema,
+  ProductLifecycleResponseSchema,
+  ProfitabilityReportResponseSchema,
   PromotionsReportResponseSchema,
   ReportSummaryResponseSchema,
   ReturnsReportResponseSchema,
@@ -14,8 +20,13 @@ import { reportingDatabaseError } from "./errors";
 import { EXPORT_DATASETS } from "./export";
 import type { ReportExportDataset } from "../contracts/management/reporting-export";
 import type {
+  DailySalesQuery,
+  InsightsQuery,
   InventoryQuery,
+  ProductLifecycleListQuery,
+  ProductLifecycleQuery,
   ProductsQuery,
+  ProfitabilityQuery,
   PromotionsQuery,
   ReturnsQuery,
   SalesQuery,
@@ -179,6 +190,84 @@ export class ReportingRepository {
           p_tenant: this.tenant(proof),
           p_from: query.startDate,
           p_to: query.endDate,
+          p_limit: query.limit,
+          p_offset: decodeReportingCursor(query.cursor),
+        }),
+      ),
+    );
+  }
+
+  /** The business's saved running-low threshold (tenants.low_stock_threshold); used when ?lowStockThreshold is absent. */
+  private async lowStockThreshold(tenant: string): Promise<number> {
+    const { data, error } = await this.client
+      .from("tenants")
+      .select("low_stock_threshold")
+      .eq("id", tenant)
+      .single();
+    if (error) throw new Error("Reporting tenant threshold lookup failed.");
+    return z.object({ low_stock_threshold: z.number().int() }).parse(data).low_stock_threshold;
+  }
+
+  async insights(proof: AuthorizedOperationContext, query: InsightsQuery) {
+    const tenant = this.tenant(proof);
+    const [insights, customerPaymentMethods] = await Promise.all([
+      this.call("report_insights", {
+        p_tenant: tenant,
+        p_from: query.startDate,
+        p_to: query.endDate,
+        p_low_stock: query.lowStockThreshold ?? (await this.lowStockThreshold(tenant)),
+      }),
+      this.call("report_customer_payment_methods", {
+        p_tenant: tenant,
+        p_from: query.startDate,
+        p_to: query.endDate,
+      }),
+    ]);
+    return ReportInsightsResponseSchema.parse({
+      ...(insights as Record<string, unknown>),
+      customerPaymentMethods,
+    });
+  }
+
+  async dailySales(proof: AuthorizedOperationContext, query: DailySalesQuery) {
+    return DailySalesReportResponseSchema.parse(
+      await this.call("report_daily_sales", {
+        p_tenant: this.tenant(proof),
+        p_from: query.startDate,
+        p_to: query.endDate,
+      }),
+    );
+  }
+
+  async productLifecycleList(proof: AuthorizedOperationContext, query: ProductLifecycleListQuery) {
+    return ProductLifecycleListResponseSchema.parse(
+      withCursor(
+        await this.call("report_product_lifecycle_list", {
+          p_tenant: this.tenant(proof),
+          p_search: query.search ?? null,
+          p_status: query.status,
+          p_limit: query.limit,
+          p_offset: decodeReportingCursor(query.cursor),
+        }),
+      ),
+    );
+  }
+
+  /** Null when the product is not this business's. */
+  async productLifecycle(proof: AuthorizedOperationContext, query: ProductLifecycleQuery) {
+    const raw = await this.call("report_product_lifecycle", {
+      p_tenant: this.tenant(proof),
+      p_product: query.productId,
+      p_limit: query.limit,
+    });
+    return raw === null ? null : ProductLifecycleResponseSchema.parse(raw);
+  }
+
+  async profitability(proof: AuthorizedOperationContext, query: ProfitabilityQuery) {
+    return ProfitabilityReportResponseSchema.parse(
+      withCursor(
+        await this.call("report_profitability", {
+          p_tenant: this.tenant(proof),
           p_limit: query.limit,
           p_offset: decodeReportingCursor(query.cursor),
         }),

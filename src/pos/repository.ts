@@ -1,4 +1,5 @@
 import type { PosSaleExecutionProof } from "./execution-proof";
+import type { ManualDiscountInput } from "./manual-discount";
 import type {
   PosBusinessIdentity,
   PosCustomerInput,
@@ -25,6 +26,7 @@ export interface RecordPosSaleCommand {
   readonly amountPaidMinor: number | null;
   readonly lines: readonly ResolvedPosSaleLine[];
   readonly promotionCode: string | null;
+  readonly manualDiscount: ManualDiscountInput | null;
   readonly customer: PosCustomerInput | null;
 }
 

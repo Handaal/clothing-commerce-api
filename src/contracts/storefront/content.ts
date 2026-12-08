@@ -11,6 +11,8 @@ import { PublicCollectionSummarySchema } from "./collections";
  * back to its own defaults.
  */
 export const PublicStorefrontHeroSchema = z.object({
+  // SDK 0.59. Defaulted so a response from an older API still parses.
+  layout: z.enum(["split", "full_image"]).default("split"),
   eyebrow: z.string().nullable(),
   title: z.string().nullable(),
   subtitle: z.string().nullable(),
@@ -19,6 +21,18 @@ export const PublicStorefrontHeroSchema = z.object({
   image: z
     .object({ bucket: z.string(), path: z.string(), altText: z.string().nullable() })
     .nullable(),
+  mobileImage: z
+    .object({ bucket: z.string(), path: z.string(), altText: z.string().nullable() })
+    .nullable()
+    .default(null),
+  // SDK 0.60: the admin-picked product for the split layout (null = the storefront picks one). Only a
+  // publicly visible product is returned.
+  featuredProduct: PublicProductSchema.nullable().default(null),
+  /** Which of its photos to show (null = its main photo). */
+  featuredMediaId: z.string().nullable().default(null),
+  /** Text for the product's name tag (null = the product name). */
+  featuredLabel: z.string().nullable().default(null),
+  featuredShowPrice: z.boolean().default(true),
 });
 export type PublicStorefrontHero = z.infer<typeof PublicStorefrontHeroSchema>;
 

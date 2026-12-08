@@ -25,6 +25,7 @@ function row(overrides: Partial<TrackedOrderRow> = {}): TrackedOrderRow {
     status: "placed",
     placedAt: "2026-11-19T10:00:00.000+00:00",
     cancelledAt: null,
+    confirmedAt: "2026-11-19T11:00:00.000+00:00",
     lastFulfilledAt: null,
     currency: "EGP",
     totalMinor: 130000,
@@ -84,6 +85,7 @@ function setup(permissionKeys: string[] = []) {
 
 describe("tracking stage", () => {
   it("follows the order from confirmed to delivered", () => {
+    expect(trackingStage(row({ confirmedAt: null }))).toBe("placed");
     expect(trackingStage(row())).toBe("confirmed");
     const line = row().lines[0]!;
     expect(trackingStage(row({ lines: [{ ...line, fulfilledQuantity: 1 }] }))).toBe(

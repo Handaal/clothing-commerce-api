@@ -36,11 +36,12 @@ function makeRepo(resolved: ResolvedPosLogin) {
 }
 
 const AUTHZ = {} as AuthorizationService;
+const ACCOUNTS = { membershipsWithPassword: async () => [] };
 
 describe("PosAuthService.login", () => {
   it("rejects when the provider is dormant (no signing key)", async () => {
     const repo = makeRepo({ lockedUntil: null, account: ACCOUNT });
-    const service = new PosAuthService(AUTHZ, repo, null);
+    const service = new PosAuthService(AUTHZ, repo, null, ACCOUNTS);
     await expect(service.login({ username: "mariam", pin: "1234" })).rejects.toMatchObject({
       code: "POS_AUTH_NOT_CONFIGURED",
     });
@@ -49,7 +50,7 @@ describe("PosAuthService.login", () => {
 
   it("mints a verifiable token + operator on the correct PIN and clears the throttle", async () => {
     const repo = makeRepo({ lockedUntil: null, account: ACCOUNT });
-    const service = new PosAuthService(AUTHZ, repo, SIGNING);
+    const service = new PosAuthService(AUTHZ, repo, SIGNING, ACCOUNTS);
 
     const result = await service.login({ username: "mariam", pin: "1234" });
 
@@ -74,7 +75,7 @@ describe("PosAuthService.login", () => {
 
   it("collapses a wrong PIN to INVALID_CREDENTIALS and records a failure", async () => {
     const repo = makeRepo({ lockedUntil: null, account: ACCOUNT });
-    const service = new PosAuthService(AUTHZ, repo, SIGNING);
+    const service = new PosAuthService(AUTHZ, repo, SIGNING, ACCOUNTS);
     await expect(service.login({ username: "mariam", pin: "9999" })).rejects.toBeInstanceOf(
       PosAuthError,
     );
@@ -83,7 +84,7 @@ describe("PosAuthService.login", () => {
 
   it("collapses an unknown username to the SAME failure and records it", async () => {
     const repo = makeRepo({ lockedUntil: null, account: null });
-    const service = new PosAuthService(AUTHZ, repo, SIGNING);
+    const service = new PosAuthService(AUTHZ, repo, SIGNING, ACCOUNTS);
     await expect(service.login({ username: "ghost", pin: "1234" })).rejects.toMatchObject({
       code: "INVALID_CREDENTIALS",
     });
@@ -92,7 +93,7 @@ describe("PosAuthService.login", () => {
 
   it("short-circuits a locked account WITHOUT recording another attempt", async () => {
     const repo = makeRepo({ lockedUntil: new Date(Date.now() + 30_000), account: ACCOUNT });
-    const service = new PosAuthService(AUTHZ, repo, SIGNING);
+    const service = new PosAuthService(AUTHZ, repo, SIGNING, ACCOUNTS);
     await expect(service.login({ username: "mariam", pin: "1234" })).rejects.toMatchObject({
       code: "ACCOUNT_LOCKED",
     });

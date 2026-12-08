@@ -8,6 +8,7 @@ import type {
 import type { OrderRepository } from "../orders/repository";
 import { mintPosSaleExecutionProof } from "./execution-proof";
 import { PosSaleError } from "./errors";
+import { computeManualDiscountMinor } from "./manual-discount";
 import type { PosQuoteResponse } from "../contracts/pos";
 import {
   CreatePosSaleInputSchema,
@@ -95,6 +96,7 @@ export class PosSaleService {
       tenders: command.tenders ?? null,
       amountPaidMinor: command.amountPaidMinor ?? null,
       promotionCode,
+      manualDiscount: command.manualDiscount ?? null,
       customer: command.customer ?? null,
       lines: command.lines.map((line) => ({ ...line })),
     };
@@ -146,7 +148,7 @@ export class PosSaleService {
     );
     // With a promotion the expected total is the NET; the server (record_sale) is authoritative and
     // re-derives/validates it. Only the plain (no-promotion) path can be short-circuited client-locally.
-    if (promotionCode === null) {
+    if (promotionCode === null && command.manualDiscount === undefined) {
       const total = this.total(lines);
       if (total !== command.expectedTotalMinor) throw new PosSaleError("PRICE_CHANGED", total);
       // For a cash-only sale the handed amount must cover what is due now: the full total, or the
@@ -177,6 +179,7 @@ export class PosSaleService {
       tenders: command.tenders ?? null,
       amountPaidMinor: command.amountPaidMinor ?? null,
       promotionCode,
+      manualDiscount: command.manualDiscount ?? null,
       customer: command.customer ?? null,
       lines,
     });
@@ -266,11 +269,20 @@ export class PosSaleService {
         lineTotalMinor: line.quantity * line.unitPriceMinor,
       })),
     });
+    // The cashier discount comes off what is left after the promotion (same rule as record_sale).
+    const afterPromotion = gross - evaluation.discountTotalMinor;
+    let manualDiscountMinor = 0;
+    if (input.manualDiscount) {
+      const value = computeManualDiscountMinor(afterPromotion, input.manualDiscount);
+      if (value === null) throw new PosSaleError("MANUAL_DISCOUNT_OUT_OF_RANGE");
+      manualDiscountMinor = value;
+    }
     return {
       currency: register.sellingCurrency,
       grossSubtotalMinor: gross,
       discountTotalMinor: evaluation.discountTotalMinor,
-      totalMinor: gross - evaluation.discountTotalMinor,
+      manualDiscountMinor,
+      totalMinor: afterPromotion - manualDiscountMinor,
       codeStatus: evaluation.codeStatus,
       promotion: evaluation.promotion,
     };
@@ -282,7 +294,8 @@ export class PosSaleService {
     register: PosRegisterContext,
     requestedLines: readonly { readonly variantId: string; readonly quantity: number }[],
   ): Promise<readonly ResolvedPosSaleLine[]> {
-    let brandId: string | null = null;
+    // A sale may mix brands, and branch brand carriage is not a sale gate (ADR-024 amendment): brand
+    // is a per-line reporting dimension, and what a branch can sell is decided by its stock.
     const result: ResolvedPosSaleLine[] = [];
     for (const requested of requestedLines) {
       const catalog = await this.orderRepository.getOrderLineCatalogState(
@@ -292,10 +305,6 @@ export class PosSaleService {
       );
       if (!catalog) throw new PosSaleError("VARIANT_NOT_FOUND");
       if (catalog.variantStatus !== "active") throw new PosSaleError("VARIANT_INACTIVE");
-      if (brandId !== null && brandId !== catalog.brandId) {
-        throw new PosSaleError("CROSS_BRAND_ORDER");
-      }
-      brandId = catalog.brandId;
       const price = await this.orderRepository.getActiveUnitPrice(
         proof,
         tenantId,
@@ -315,14 +324,7 @@ export class PosSaleService {
         optionSummary: catalog.optionSummary,
       });
     }
-    if (brandId === null) throw new PosSaleError("INVALID_POS_SALE");
-    const carried = await this.orderRepository.isBrandCarriedByBranch(
-      proof,
-      tenantId,
-      register.branchId,
-      brandId,
-    );
-    if (!carried) throw new PosSaleError("BRAND_NOT_AVAILABLE_AT_BRANCH");
+    if (result.length === 0) throw new PosSaleError("INVALID_POS_SALE");
     return result;
   }
 

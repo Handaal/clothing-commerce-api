@@ -56,11 +56,12 @@ export type ReturnRequestRefusal = z.infer<typeof ReturnRequestRefusalSchema>;
 
 /**
  * Where the order is, derived from the order, its fulfilments and payment:
- * cancelled; confirmed (nothing handed over yet); partially_shipped; shipped (everything handed to
+ * cancelled; placed (awaiting the store's confirmation); confirmed (nothing handed over yet); partially_shipped; shipped (everything handed to
  * delivery); delivered (cash collected / paid after shipping).
  */
 export const TrackingStageSchema = z.enum([
   "cancelled",
+  "placed",
   "confirmed",
   "partially_shipped",
   "shipped",
@@ -75,6 +76,8 @@ export const StorefrontTrackedOrderSchema = z.object({
   stage: TrackingStageSchema,
   placedAt: IsoString,
   cancelledAt: IsoString.nullable(),
+  // When the store confirmed the order with the customer (SDK 0.66).
+  confirmedAt: IsoString.nullable().optional(),
   lastShippedAt: IsoString.nullable(),
   currency: CurrencySchema,
   totalMinor: NonNegativeIntegerSchema,

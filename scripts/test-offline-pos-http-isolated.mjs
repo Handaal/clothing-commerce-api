@@ -11,11 +11,10 @@
 // CLI, fresh-project migrations (NO reset), fail-closed config bind, label-scoped cleanup. It never
 // calls `supabase stop`, never prunes, and never touches the shared dev project.
 //
-// AUTH: the server verifies Clerk RS256 JWTs using CLERK_JWT_KEY (the repo's existing local-test-key
-// path, identical to the returns runner). This is standard configuration, NOT a verifier override or a
-// production bypass: production sets CLERK_JWT_KEY to the real Clerk key. No production auth is weakened.
+// AUTH: ordinary POS tokens signed with a per-run key (scripts/local-test-session.mjs). No server bypass.
+import { BIND_FIXTURE_IDENTITIES_SQL, createTestSessions } from "./local-test-session.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { generateKeyPairSync, randomBytes, scryptSync, sign } from "node:crypto";
+import { randomBytes, scryptSync } from "node:crypto";
 import { readFileSync, cpSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -256,7 +255,7 @@ try {
     sql(
       "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
         "select '2a000001-0000-4000-8000-000000000001'::uuid,'2a000013-0000-4000-8000-000000000001'::uuid,id " +
-        "from public.permissions where key in ('catalog.author','catalog.read','catalog.publish','settings.manage','settings.read') " +
+        "from public.permissions where key in ('catalog.author','catalog.read','catalog.publish','settings.manage','settings.read','promotions.manage','promotions.read','orders.read') " +
         "on conflict do nothing;",
     );
   }
@@ -314,6 +313,13 @@ try {
       "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
         "select '2a000001-0000-4000-8000-000000000001'::uuid,'2a000013-0000-4000-8000-000000000001'::uuid,id " +
         "from public.permissions where key in ('staff.manage','staff.read') on conflict do nothing;" +
+        // A cashier who can really sell, for the cashier/manager change (H11).
+        "insert into public.roles(id,tenant_id,name) values " +
+        "('2a000013-0000-4000-8000-0000000000c1','2a000001-0000-4000-8000-000000000001','H11 cashier');" +
+        "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
+        "select '2a000001-0000-4000-8000-000000000001'::uuid,'2a000013-0000-4000-8000-0000000000c1'::uuid,id " +
+        "from public.permissions where key in " +
+        "('orders.create','orders.fulfill','orders.read','payments.capture','inventory.issue');" +
         account(
           "2a000012-0000-4000-8000-000000000001",
           "2a000010-0000-4000-8000-000000000001",
@@ -467,36 +473,17 @@ try {
   if (supaUrl.port !== String(apiPort))
     throw new Error("Isolated Supabase returned unexpected API routing");
 
-  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  // Every fixture is loaded by now.
+  sql(BIND_FIXTURE_IDENTITIES_SQL);
+  const sessions = createTestSessions();
   const baseUrl = `http://127.0.0.1:${nextPort}`;
-  const now = Math.floor(Date.now() / 1000);
-  const part = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const issueToken = (subject) => {
-    const content =
-      part({ alg: "RS256", typ: "JWT", kid: "local-acceptance" }) +
-      "." +
-      part({
-        sub: subject,
-        sid: "sess_" + subject,
-        iss: "https://clerk.local.test",
-        azp: baseUrl,
-        iat: now,
-        nbf: now - 5,
-        exp: now + 3600,
-      });
-    return (
-      content + "." + sign("RSA-SHA256", Buffer.from(content), privateKey).toString("base64url")
-    );
-  };
+  const { issueToken } = sessions;
   // Strip inherited .env / SUPABASE_* / POS_TEST_* / PG* / connection-string vars, then set exactly the
   // isolated server configuration so the real Next.js API can only reach THIS run's disposable database.
   const serverEnv = sanitizedChildEnv({
     SUPABASE_URL: status.API_URL,
     SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
-    CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from("clerk.local.test$").toString("base64")}`,
-    CLERK_SECRET_KEY: "sk_test_local_acceptance_only",
-    CLERK_JWT_KEY: publicKey.export({ type: "spki", format: "pem" }).toString(),
-    CLERK_AUTHORIZED_PARTIES: baseUrl,
+    POS_AUTH_SIGNING_KEY: sessions.signingKey,
     // The retired OFFLINE_PIN_KEK is deliberately NOT provided: nothing reads it (offline PIN v2), and the
     // suites prove the server works without it. sanitizedChildEnv drops any inherited value.
     OFFLINE_PIN_KEK: undefined,
@@ -508,11 +495,6 @@ try {
       : undefined,
     // ADR-042 §13.6: default OFF everywhere; enabled ONLY on this run's disposable loopback server for the
     // cached-voucher suite (an inherited value is removed for every other suite).
-    // ADR-043: the POS-native sign-in provider is dormant without a signing key; the account suite gets a fresh
-    // random one for THIS run's loopback server only (never printed, never persisted).
-    POS_AUTH_SIGNING_KEY: process.argv.includes("tests/pos-client-auth-http")
-      ? randomBytes(32).toString("base64")
-      : undefined,
     POS_OFFLINE_CACHED_VOUCHERS: process.argv.includes("tests/pos-client-vouchers-http")
       ? "enabled"
       : undefined,

@@ -258,6 +258,35 @@ describe("development identity provisioning (local Postgres)", () => {
       .eq("access_scope_id", scope?.id)
       .is("unassigned_at", null);
     expect(posAssignmentCount).toBe(1);
+
+    // Admin Mobile full access (2026-11-28): a non-protected Dev Owner role holding EVERY active
+    // permission, assigned on the same tenant-wide scope.
+    const { data: ownerRole } = await admin
+      .from("roles")
+      .select("id,is_protected,status")
+      .eq("tenant_id", tenantId)
+      .eq("normalized_name", "dev owner")
+      .single();
+    expect(ownerRole).toMatchObject({ status: "active", is_protected: false });
+    const { count: activePermissionCount } = await admin
+      .from("permissions")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "active");
+    const { count: ownerGrantCount } = await admin
+      .from("role_permissions")
+      .select("permission_id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("role_id", ownerRole?.id);
+    expect(ownerGrantCount).toBe(activePermissionCount);
+    const { count: ownerAssignmentCount } = await admin
+      .from("membership_role_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("membership_id", membership?.id)
+      .eq("role_id", ownerRole?.id)
+      .eq("access_scope_id", scope?.id)
+      .is("unassigned_at", null);
+    expect(ownerAssignmentCount).toBe(1);
   });
 
   it("(6) second identical run is idempotent (no duplicates, same ids)", async () => {
@@ -381,7 +410,7 @@ describe("development identity provisioning (local Postgres)", () => {
     expect(grantedKeys).toEqual([...EXPECTED_PERMISSIONS].sort());
   });
 
-  it("(6b) refuses to reuse a membership carrying an extra live assignment (effective-permission exactness)", async () => {
+  it("(6b) reuses a membership carrying an extra live assignment (full access makes it harmless)", async () => {
     const tenantId = await devTenantId();
     const bindings = await bindingsFor(SUBJECT_PRIMARY);
     const identityId = bindings[0].user_identity_id;
@@ -416,9 +445,10 @@ describe("development identity provisioning (local Postgres)", () => {
       .select("id")
       .single();
 
+    // The membership already holds every permission through Dev Owner, so an extra assignment cannot
+    // widen access and the run succeeds (the former refusal was retired on 2026-11-28).
     const result = provision(SUBJECT_PRIMARY);
-    expect(result.status).not.toBe(0);
-    expect(result.stderr).toMatch(/other live role assignment/i);
+    expect(result.status).toBe(0);
 
     // Clean up so later cases see the canonical single-assignment graph.
     await admin.from("membership_role_assignments").delete().eq("id", extraAssignment?.id);

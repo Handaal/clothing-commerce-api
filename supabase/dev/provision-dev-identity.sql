@@ -27,6 +27,15 @@
 -- inventory.read/issue, orders.read/create/fulfill, and payments.capture. The existing management role
 -- is not widened; both assignments use the deterministic tenant-wide development scope.
 --
+-- Admin Mobile full access (owner decision 2026-11-28): Admin Mobile is used only by the business's
+-- owners/managers, and they must be able to do everything (e.g. upload product photos needs
+-- catalog.author). The script therefore also assigns a non-protected `Dev Owner` role that grants EVERY
+-- active permission in the canonical catalog. It is still an ordinary Role -> RolePermission -> Scope ->
+-- Assignment grant (no bypass, no role-name check in the API); a re-run reconciles it up to any
+-- permission a later migration adds. Because the membership's effective access is then already the full
+-- catalog, the former "refuse a membership with any other live assignment" guard is retired: an extra
+-- assignment can no longer widen access.
+--
 -- The Clerk subject is supplied by the caller through the psql variable :clerk_subject. It is copied once
 -- into a transaction-local GUC via psql's safe quoting (:'clerk_subject') and read inside the DO block
 -- with current_setting(); it is never concatenated into SQL text.
@@ -76,6 +85,12 @@ declare
   v_pos_role_created boolean := false;
   v_pos_assignment_id uuid;
   v_pos_assignment_created boolean := false;
+  v_owner_role_id uuid;
+  v_owner_role_created boolean := false;
+  v_owner_assignment_id uuid;
+  v_owner_assignment_created boolean := false;
+  v_active_perm_count integer;
+  v_owner_perm_count integer;
 begin
   v_subject := btrim(current_setting('dev_provisioning.clerk_subject', true));
   if v_subject is null or v_subject = '' then
@@ -253,6 +268,37 @@ begin
       v_pos_role_perm_count;
   end if;
 
+  -- 5b. Dev Owner: every ACTIVE canonical permission (Admin Mobile users get full access). The insert
+  --     reconciles the role up to the current catalog; the assertion checks it holds all of them.
+  select id, status into v_owner_role_id, v_status from public.roles
+  where tenant_id = v_tenant_id and normalized_name = 'dev owner';
+  if found then
+    if v_status <> 'active' then
+      raise exception 'DEV_PROVISIONING: role "Dev Owner" is not active.';
+    end if;
+  else
+    insert into public.roles (tenant_id, name, status, is_protected)
+    values (v_tenant_id, 'Dev Owner', 'active', false)
+    returning id into v_owner_role_id;
+    v_owner_role_created := true;
+  end if;
+
+  insert into public.role_permissions (tenant_id, role_id, permission_id)
+  select v_tenant_id, v_owner_role_id, p.id from public.permissions p
+  where p.status = 'active'
+  on conflict (tenant_id, role_id, permission_id) do nothing;
+
+  select count(*) into v_active_perm_count from public.permissions where status = 'active';
+  select count(*) into v_owner_perm_count
+  from public.role_permissions rp
+  join public.permissions p on p.id = rp.permission_id and p.status = 'active'
+  where rp.tenant_id = v_tenant_id and rp.role_id = v_owner_role_id;
+  if v_owner_perm_count <> v_active_perm_count then
+    raise exception
+      'DEV_PROVISIONING: role "Dev Owner" must grant all % active permissions but grants %.',
+      v_active_perm_count, v_owner_perm_count;
+  end if;
+
   -- 6. Tenant-wide AccessScope so all three read domains are exercisable. Tenant scopes carry no targets.
   select id, status, scope_mode into v_scope_id, v_status, v_scope_mode
   from public.access_scopes
@@ -295,23 +341,20 @@ begin
     v_pos_assignment_created := true;
   end if;
 
-  -- 8. Effective-permission exactness: the membership's EFFECTIVE permissions come from ALL its live
-  --    assignments, not just this role. Refuse to reuse a membership that already carries any other live
-  --    assignment (which could grant extra or mutation permissions) rather than silently inheriting it.
-  select count(*) into v_other_assignments
-  from public.membership_role_assignments
-  where tenant_id = v_tenant_id
-    and membership_id = v_membership_id
-    and unassigned_at is null
-    and not (
-      (role_id = v_role_id and access_scope_id = v_scope_id)
-      or (role_id = v_pos_role_id and access_scope_id = v_scope_id)
-    );
-  if v_other_assignments > 0 then
-    raise exception
-      'DEV_PROVISIONING: membership already has % other live role assignment(s); refusing to reuse a membership with unexpected access.',
-      v_other_assignments;
+  select id into v_owner_assignment_id from public.membership_role_assignments
+  where tenant_id = v_tenant_id and membership_id = v_membership_id
+    and role_id = v_owner_role_id and access_scope_id = v_scope_id and unassigned_at is null;
+  if not found then
+    insert into public.membership_role_assignments
+      (tenant_id, membership_id, role_id, access_scope_id, assigned_at)
+    values (v_tenant_id, v_membership_id, v_owner_role_id, v_scope_id, now())
+    returning id into v_owner_assignment_id;
+    v_owner_assignment_created := true;
   end if;
+
+  -- 8. (Retired 2026-11-28) The membership now holds the full permission catalog through Dev Owner, so
+  --    other live assignments (e.g. an owner role assigned from the Staff desk) cannot widen access and
+  --    are no longer refused.
 
   insert into dev_provision_result (sort_key, entity, id, created)
   values
@@ -323,7 +366,9 @@ begin
     (6, 'access_scope', v_scope_id, v_scope_created),
     (7, 'assignment', v_assignment_id, v_assignment_created),
     (8, 'pos_cashier_role', v_pos_role_id, v_pos_role_created),
-    (9, 'pos_cashier_assignment', v_pos_assignment_id, v_pos_assignment_created);
+    (9, 'pos_cashier_assignment', v_pos_assignment_id, v_pos_assignment_created),
+    (10, 'owner_role', v_owner_role_id, v_owner_role_created),
+    (11, 'owner_assignment', v_owner_assignment_id, v_owner_assignment_created);
 end
 $$;
 
@@ -339,8 +384,10 @@ select
 from dev_provision_result
 order by sort_key;
 
-\pset title 'Granted permissions'
-select string_agg(p.key, ', ' order by p.key) as "Permissions"
-from public.role_permissions rp
+\pset title 'Effective permissions (all live assignments)'
+select string_agg(distinct p.key, ', ' order by p.key) as "Permissions"
+from dev_provision_result m
+join public.membership_role_assignments a on a.membership_id = m.id and a.unassigned_at is null
+join public.role_permissions rp on rp.role_id = a.role_id and rp.tenant_id = a.tenant_id
 join public.permissions p on p.id = rp.permission_id
-join dev_provision_result r on r.entity = 'role' and r.id = rp.role_id;
+where m.entity = 'membership';

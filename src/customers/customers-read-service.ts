@@ -129,7 +129,8 @@ export class CustomersReadService {
     if (customer === null) throw new ManagementNotFoundError();
     const rows = await this.repository.listCustomerOrders({
       tenantId: context.tenant.id,
-      customerId,
+      // The resolved (surviving) id: a merged alias id still lists the person's orders.
+      customerId: customer.id,
       fetchLimit: params.limit + 1,
       cursor: params.cursor !== null ? decodeOrderCursor(params.cursor) : null,
     });

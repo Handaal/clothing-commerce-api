@@ -20,7 +20,8 @@ Migration `20261119200000_storefront_tracking_and_return_requests`:
   handle the pickup/exchange themselves and mark the request completed. A completed request counts as
   returned (the larger of recorded returns and completed requests, so an item is never counted twice).
 - Requests are accepted only when the tenant's `return_settings.enabled` is true, within
-  `window_days` of `placed_at` (same rule as staff returns), for handed-over (fulfilled) units minus
+  `window_days` of delivery — the latest fulfilment time, else `placed_at` (same rule as staff
+  returns since migration `20261207120000`), for handed-over (fulfilled) units minus
   returned units minus units in open requests.
 
 Functions (`online_private`, SECURITY DEFINER, `search_path = ''`):
@@ -74,3 +75,24 @@ Mobile or POS → Settings → Returns. `GET /api/v1/storefront/returns-policy?t
 (`getStorefrontReturnPolicy`, migration `20261119210000_storefront_return_policy`) returns
 `{ acceptingReturns, windowDays }`, and the website's policy page, trust strip and tracking page use it,
 so no number is hard-coded.
+
+## Home hero layout — SDK 0.59, migration `20261129130000`
+
+`storefront_content.hero_layout` (`split` default | `full_image`) and an optional portrait
+`hero_mobile_image_*` (same `<tenant>/storefront/` scope as the hero image). The full-image layout fills the
+first screen with the picture and lays the copy/button over it; the Storefront falls back to the split
+layout when no image is set, and uses the phone picture below 720 px when present. `upsert_storefront_content`
+keeps the saved layout / phone image when an older client omits the fields. Edited from Admin Mobile
+(Home page) and the POS Website desk (Home page).
+
+## Hero featured product — SDK 0.60, migration `20261129150000`
+
+The product beside the copy in the split hero used to be picked automatically (a best seller with a
+photo). The admin now picks it from Admin Mobile (Home page) or the POS Website desk (Home page):
+`hero_featured_product_id` (null = automatic pick), `hero_featured_media_id` (one of that product's
+active photos; null = its main photo), `hero_featured_label` (name-tag text, ≤ 80; null = product
+name) and `hero_featured_show_price` (default true). `upsert_storefront_content` validates the product
+belongs to the tenant, drops a photo that is not that product's, and keeps every saved value an older
+client omits. The public read returns `hero.featuredProduct` only while the product is publicly visible
+(otherwise null, and the Storefront falls back to its automatic pick). An uploaded hero image still
+replaces the product photo, but the card keeps linking to the picked product with its name tag.

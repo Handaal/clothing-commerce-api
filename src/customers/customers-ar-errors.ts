@@ -5,6 +5,7 @@ const errors = {
   CUSTOMER_NOT_FOUND: [404, "The requested customer does not exist."],
   PAYMENT_EXCEEDS_OUTSTANDING: [409, "The payment exceeds the customer's outstanding balance."],
   INVALID_CUSTOMER_PAYMENT: [422, "The customer payment request is not valid."],
+  CUSTOMER_REMINDER_NOT_FOUND: [404, "The requested customer reminder does not exist."],
   IDEMPOTENCY_CONFLICT: [409, "The idempotency key was reused with a different payload."],
 } as const;
 
@@ -21,6 +22,8 @@ export function customerArDatabaseError(error: { code?: string }) {
   switch (error.code) {
     case "CA404":
       return new CustomerArError("CUSTOMER_NOT_FOUND");
+    case "CR404":
+      return new CustomerArError("CUSTOMER_REMINDER_NOT_FOUND");
     case "CA409":
       return new CustomerArError("PAYMENT_EXCEEDS_OUTSTANDING");
     case "ID409":

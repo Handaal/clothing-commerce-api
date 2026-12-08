@@ -487,3 +487,179 @@ describe("website management reaches the public storefront", () => {
     expect(content.hero?.title).toBe("Linen season");
   });
 });
+
+// 2026-12-07 storefront-control audit fixes (migration 20261207120000, SDK 0.68).
+//   A1 product list/detail say whether the product is on the website
+//   A2 a sale never makes an item free (fixed amount above the price skips it; 100% is refused)
+//   A3 a brand-scoped "whole order" offer discounts only that brand's lines in a mixed cart
+//   A4 a real code that does not apply says why (minimum not met, by how much)
+//   A5 a home-page save made from an older copy is refused (409) instead of overwriting
+//   A6 a website sign-up can be removed (settings.manage)
+describe("storefront-control audit fixes", () => {
+  const B2 = "2a000002-0000-4000-8000-000000000002";
+  const TEE_V = "2a000007-0000-4000-8000-000000000001";
+  let capVariant = "";
+  const teeSlug = async () =>
+    (await pub.listPublishedProducts({ tenantId: T, limit: 100 })).products.find((p) => p.id === P)!
+      .slug;
+  const teePrice = async () => {
+    const product = await pub.getPublishedProduct({ tenantId: T, slug: await teeSlug() });
+    return product.variants[0]!.prices.find((price) => price.currency === "USD")!.amountMinor;
+  };
+
+  it("A1: list and detail carry the website state", async () => {
+    const list = await staff.listProducts({ limit: 100 });
+    expect(list.items.find((item) => item.id === P)?.storefrontStatus).toBe("published");
+    const detail = await staff.getProduct(P);
+    expect(detail.product.storefrontStatus).toBe("published");
+    const settings = await staff.listStorefrontSettings();
+    expect(settings.items.every((item) => typeof item.isWebsiteBrand === "boolean")).toBe(true);
+  });
+
+  it("A2: a sale never takes an item to zero", async () => {
+    const listPrice = await teePrice();
+    const sale = await staff.createSale({
+      idempotencyKey: key("free"),
+      name: "Bigger than the price",
+      benefitType: "fixed_amount",
+      benefitAmountMinor: listPrice + 100,
+      benefitCurrency: "USD",
+      scope: "all",
+      status: "active",
+    });
+    expect(await teePrice()).toBe(listPrice);
+    const quote = await pub.quote({
+      tenantId: T,
+      brandId: B,
+      lines: [{ variantId: TEE_V, quantity: 2 }],
+    });
+    expect(quote.grossSubtotalMinor).toBe(listPrice * 2);
+    await staff.deleteSale(sale.id);
+    await expectApiError(
+      staff.createSale({
+        idempotencyKey: key("100"),
+        name: "Everything free",
+        benefitType: "percentage",
+        benefitPercentBp: 10000,
+        scope: "all",
+      }),
+      400,
+    );
+  });
+
+  it("A3 + A4: brand offers stay on their brand; a code below its minimum says why", async () => {
+    const created = await staff.createProduct({
+      idempotencyKey: key("cap"),
+      brandId: B2,
+      name: "Audit Cap",
+      slug: `audit-cap-${randomUUID().slice(0, 8)}`,
+    });
+    const variant = await staff.createVariant({
+      idempotencyKey: key("capv"),
+      productId: created.productId,
+      sku: `AUDIT-CAP-${randomUUID().slice(0, 6)}`,
+    });
+    capVariant = variant.variantId;
+    await staff.setVariantPrice({
+      idempotencyKey: key("capp"),
+      variantId: capVariant,
+      currency: "USD",
+      amountMinor: 3000,
+    });
+    await staff.setProductStatus({
+      idempotencyKey: key("caps"),
+      productId: created.productId,
+      status: "active",
+    });
+    await staff.publishProduct({ idempotencyKey: key("cappub"), productId: created.productId });
+
+    const offer = await staff.createPromotion({
+      idempotencyKey: key("brand"),
+      name: "Other brand half off",
+      benefitType: "percentage",
+      benefitPercentBp: 5000,
+      targetType: "order",
+      activationType: "automatic",
+      brandId: B2,
+      status: "active",
+    });
+    const mixed = await pub.quote({
+      tenantId: T,
+      brandId: B,
+      lines: [
+        { variantId: TEE_V, quantity: 1 },
+        { variantId: capVariant, quantity: 1 },
+      ],
+    });
+    expect(mixed.discountTotalMinor).toBe(1500); // half of the cap only, not of the whole cart
+    await staff.setPromotionStatus({
+      idempotencyKey: key("off"),
+      promotionId: offer.id,
+      status: "inactive",
+    });
+
+    const code = `MIN${randomUUID().slice(0, 6).toUpperCase()}`;
+    const minimum = await staff.createPromotion({
+      idempotencyKey: key("min"),
+      name: "Spend more",
+      benefitType: "percentage",
+      benefitPercentBp: 1000,
+      targetType: "order",
+      activationType: "code",
+      minSubtotalMinor: 100000,
+      status: "active",
+      codes: [{ code, maxRedemptions: null }],
+    });
+    const short = await pub.quote({
+      tenantId: T,
+      brandId: B,
+      lines: [{ variantId: capVariant, quantity: 1 }],
+      promotionCode: code,
+    });
+    expect(short.promotion).toBeNull();
+    expect(short.codeHint).toEqual({
+      reason: "minimum_not_met",
+      minSubtotalMinor: 100000,
+      shortByMinor: 97000,
+    });
+    await staff.setPromotionStatus({
+      idempotencyKey: key("off2"),
+      promotionId: minimum.id,
+      status: "inactive",
+    });
+  });
+
+  it("A5: a stale home-page save is refused", async () => {
+    const loaded = await staff.getStorefrontContent();
+    const body = {
+      hero: { title: loaded.hero.title, subtitle: "Saved from the POS" },
+      featuredHeading: loaded.featuredHeading,
+      featuredProductIds: loaded.featuredProductIds,
+      featuredCollectionIds: loaded.featuredCollectionIds,
+      expectedUpdatedAt: loaded.updatedAt,
+    };
+    const first = await staff.updateStorefrontContent({ idempotencyKey: key("a"), ...body });
+    expect(first.hero.subtitle).toBe("Saved from the POS");
+    const error = await staff
+      .updateStorefrontContent({
+        idempotencyKey: key("b"),
+        ...body,
+        hero: { ...body.hero, subtitle: "Stale" },
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiHttpError);
+    expect((error as ApiHttpError).status).toBe(409);
+    expect((error as ApiHttpError).code).toBe("STOREFRONT_CONTENT_CHANGED");
+    expect((await staff.getStorefrontContent()).hero.subtitle).toBe("Saved from the POS");
+  });
+
+  it("A6: a sign-up can be removed", async () => {
+    const email = `audit-${randomUUID().slice(0, 8)}@example.com`;
+    await pub.subscribeToStorefront({ tenantId: T, email });
+    const row = (await staff.listSubscribers()).subscribers.find((s) => s.email === email)!;
+    await expectApiError(restricted.removeSubscriber(row.id), 403);
+    await expect(staff.removeSubscriber(row.id)).resolves.toEqual({ id: row.id, removed: true });
+    expect((await staff.listSubscribers()).subscribers.some((s) => s.email === email)).toBe(false);
+    await expectApiError(staff.removeSubscriber(row.id), 404);
+  });
+});

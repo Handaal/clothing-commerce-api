@@ -28,6 +28,8 @@ export type FormIssueCode =
   | "too_long"
   | "too_many"
   | "percent_range"
+  /** SDK 0.68: an item sale must stay below 100% (a sale never makes an item free). */
+  | "percent_below_full"
   | "amount_format"
   | "amount_too_large"
   | "amount_positive"
@@ -545,6 +547,7 @@ export function validateSaleForm(state: SaleFormState): SaleFormIssues {
   if (state.benefitType === "percentage") {
     const value = parsePercentInput(state.value);
     if (isFormIssue(value)) issues.value = value;
+    else if (value >= 10_000) issues.value = { code: "percent_below_full" };
   } else {
     const value = parseMoneyInput(state.value, false);
     if (value === null) issues.value = { code: "required" };
@@ -625,16 +628,27 @@ export function saleToForm(sale: Sale, options: ToFormOptions = {}): SaleFormSta
 
 /**
  * The price a shopper would see for a list price, mirroring the server rule (percentage floors the
- * discount; fixed never goes below zero). Display only — the API is authoritative.
+ * discount; a sale that would take the price to 0 or below does not apply, so the item keeps its list
+ * price). Display only — the API is authoritative.
  */
 export function previewSalePrice(state: SaleFormState, listPriceMinor: number): number | null {
+  let price: number;
   if (state.benefitType === "percentage") {
     const bp = parsePercentInput(state.value);
     if (isFormIssue(bp)) return null;
-    return listPriceMinor - Math.floor((listPriceMinor * bp) / 10_000);
+    price = listPriceMinor - Math.floor((listPriceMinor * bp) / 10_000);
+  } else {
+    const amount = num(parseMoneyInput(state.value, false));
+    if (amount === null) return null;
+    price = listPriceMinor - amount;
   }
-  const amount = num(parseMoneyInput(state.value, false));
-  return amount === null ? null : Math.max(0, listPriceMinor - amount);
+  return price > 0 ? price : listPriceMinor;
+}
+
+/** SDK 0.68: a fixed-amount sale skips items priced at or below its amount (they keep their price). */
+export function saleSkipsPricesBelow(state: SaleFormState): number | null {
+  if (state.benefitType !== "fixed_amount") return null;
+  return num(parseMoneyInput(state.value, false));
 }
 
 export type SaleLiveState = "live" | "scheduled" | "ended" | "paused";
@@ -654,6 +668,8 @@ export function saleLiveState(
 // ============================================================================================
 
 export interface StorefrontContentForm {
+  /** SDK 0.59: "split" = copy + featured product; "full_image" = one full-screen picture. */
+  layout: "split" | "full_image";
   eyebrow: string;
   title: string;
   subtitle: string;
@@ -661,6 +677,15 @@ export interface StorefrontContentForm {
   ctaHref: string;
   image: { bucket: string; path: string } | null;
   imageAlt: string;
+  /** Optional portrait picture used on phones for the full-screen layout. */
+  mobileImage: { bucket: string; path: string } | null;
+  /** SDK 0.60: the hero's featured product ("" = picked automatically). */
+  heroProductId: string;
+  /** Which of that product's photos ("" = its main photo). */
+  heroProductMediaId: string;
+  /** Name-tag text ("" = the product name). */
+  heroProductLabel: string;
+  heroProductShowPrice: boolean;
   featuredHeading: string;
   featuredProductIds: string[];
   featuredCollectionIds: string[];
@@ -678,11 +703,13 @@ export const STOREFRONT_CONTENT_LIMITS = {
   ctaLabel: 40,
   ctaHref: 300,
   imageAlt: 300,
+  heroProductLabel: 80,
   featuredHeading: 120,
 } as const satisfies Partial<Record<keyof StorefrontContentForm, number>>;
 
 export function contentToForm(content: StorefrontContent): StorefrontContentForm {
   return {
+    layout: content.hero.layout ?? "split",
     eyebrow: content.hero.eyebrow ?? "",
     title: content.hero.title ?? "",
     subtitle: content.hero.subtitle ?? "",
@@ -692,6 +719,13 @@ export function contentToForm(content: StorefrontContent): StorefrontContentForm
       ? { bucket: content.hero.image.bucket, path: content.hero.image.path }
       : null,
     imageAlt: content.hero.image?.altText ?? "",
+    mobileImage: content.hero.mobileImage
+      ? { bucket: content.hero.mobileImage.bucket, path: content.hero.mobileImage.path }
+      : null,
+    heroProductId: content.hero.featuredProductId ?? "",
+    heroProductMediaId: content.hero.featuredMediaId ?? "",
+    heroProductLabel: content.hero.featuredLabel ?? "",
+    heroProductShowPrice: content.hero.featuredShowPrice ?? true,
     featuredHeading: content.featuredHeading ?? "",
     featuredProductIds: [...content.featuredProductIds],
     featuredCollectionIds: [...content.featuredCollectionIds],
@@ -709,11 +743,13 @@ export function validateContentForm(form: StorefrontContentForm): StorefrontCont
     keyof typeof STOREFRONT_CONTENT_LIMITS,
     number,
   ][]) {
-    if (form[key].trim().length > max) issues[key] = { code: "too_long", max };
+    if ((form[key] ?? "").trim().length > max) issues[key] = { code: "too_long", max };
   }
   const href = form.ctaHref.trim();
   if (href && !isSafeCtaHref(href)) issues.ctaHref = { code: "unsafe_link" };
   if (form.ctaLabel.trim() && !href) issues.ctaHref = { code: "link_required" };
+  // The full-screen layout is a picture: it needs one.
+  if (form.layout === "full_image" && !form.image) issues.image = { code: "required" };
   if (form.featuredProductIds.length > MAX_FEATURED_PRODUCTS) {
     issues.featuredProductIds = { code: "too_many", max: MAX_FEATURED_PRODUCTS };
   }
@@ -725,8 +761,16 @@ export function validateContentForm(form: StorefrontContentForm): StorefrontCont
 
 const text = (value: string) => value.trim() || null;
 
-export function buildContentRequest(form: StorefrontContentForm): UpdateStorefrontContentRequest {
+/**
+ * `loadedUpdatedAt` (SDK 0.68): the `updatedAt` of the content the editor loaded. When given, the API
+ * refuses the save (409 STOREFRONT_CONTENT_CHANGED) if another app saved in the meantime.
+ */
+export function buildContentRequest(
+  form: StorefrontContentForm,
+  loadedUpdatedAt?: string | null,
+): UpdateStorefrontContentRequest {
   return {
+    ...(loadedUpdatedAt === undefined ? {} : { expectedUpdatedAt: loadedUpdatedAt }),
     hero: {
       eyebrow: text(form.eyebrow),
       title: text(form.title),
@@ -734,6 +778,17 @@ export function buildContentRequest(form: StorefrontContentForm): UpdateStorefro
       ctaLabel: text(form.ctaLabel),
       ctaHref: text(form.ctaHref),
       image: form.image ? { ...form.image, altText: text(form.imageAlt) } : null,
+      layout: form.layout,
+      mobileImage: form.mobileImage ? { ...form.mobileImage, altText: text(form.imageAlt) } : null,
+      // Sent only by editors that know the SDK 0.60 fields; otherwise the saved values are kept.
+      ...(form.heroProductId === undefined
+        ? {}
+        : {
+            featuredProductId: form.heroProductId || null,
+            featuredMediaId: (form.heroProductId && form.heroProductMediaId) || null,
+            featuredLabel: text(form.heroProductLabel ?? ""),
+            featuredShowPrice: form.heroProductShowPrice ?? true,
+          }),
     },
     featuredHeading: text(form.featuredHeading),
     featuredProductIds: [...form.featuredProductIds],

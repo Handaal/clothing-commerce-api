@@ -1,4 +1,58 @@
 import {
+  AccountDoneSchema,
+  AccountLoginResponseSchema,
+  RecoveryCodeSchema,
+  type AccountDone,
+  type AccountLoginRequest,
+  type AccountLoginResponse,
+  type AccountRecoverRequest,
+  type ChangePasswordRequest,
+  type CreateRecoveryCodeRequest,
+  type RecoveryCode,
+  type SetMemberPasswordRequest,
+} from "../../../src/contracts/accounts";
+export {
+  ACCOUNT_PASSWORD_MIN_LENGTH,
+  AccountPasswordSchema,
+  AccountUsernameSchema,
+} from "../../../src/contracts/accounts";
+export type {
+  AccountDone,
+  AccountLoginRequest,
+  AccountLoginResponse,
+  AccountRecoverRequest,
+  ChangePasswordRequest,
+  CreateRecoveryCodeRequest,
+  RecoveryCode,
+  SetMemberPasswordRequest,
+} from "../../../src/contracts/accounts";
+import {
+  InstallationSetupSchema,
+  CreateBusinessRequestSchema,
+  CreateBusinessResponseSchema,
+  type InstallationSetup,
+  type CreateBusinessRequest,
+  type CreateBusinessResponse,
+} from "../../../src/contracts/management/onboarding";
+import {
+  ShopSetupSchema,
+  type ShopSetup,
+  type SaveShopSetupStepRequest,
+} from "../../../src/contracts/management/shop-setup";
+export type {
+  ShopSetup,
+  SaveShopSetupStepRequest,
+  ShopSetupStepId,
+} from "../../../src/contracts/management/shop-setup";
+export { CreateBusinessRequestSchema };
+export type {
+  InstallationSetup,
+  InstallationPhase,
+  CreateBusinessRequest,
+  CreateBusinessResponse,
+} from "../../../src/contracts/management/onboarding";
+export type CreateBusinessInput = CreateBusinessRequest & IdempotentWrite;
+import {
   SupplierSchema,
   SupplierListResponseSchema,
   SupplierReceiptsResponseSchema,
@@ -97,7 +151,6 @@ import {
   type AssignableStaffScopesResponse,
   type CreateStaffRequest,
   type CreateStaffWithoutLoginRequest,
-  type CreateStaffLoginRequest,
   type UpdateStaffStatusRequest,
   type UpdateStaffProfileRequest,
   type AssignStaffRoleRequest,
@@ -120,7 +173,6 @@ export type {
   AssignableStaffScopesResponse,
   CreateStaffRequest,
   CreateStaffWithoutLoginRequest,
-  CreateStaffLoginRequest,
   UpdateStaffStatusRequest,
   UpdateStaffProfileRequest,
   AssignStaffRoleRequest,
@@ -154,8 +206,7 @@ export interface AssignmentCatalogQuery {
 export type CreateStaffInput = CreateStaffRequest & IdempotentWrite;
 export type CreateStaffWithoutLoginInput = CreateStaffWithoutLoginRequest & IdempotentWrite;
 /** Provision an email-less staff login (external account + identity + membership + initial assignment). */
-export type CreateStaffLoginInput = CreateStaffLoginRequest & IdempotentWrite;
-/** Set or rotate a staff member's offline-unlock PIN (independent of their Clerk online password). */
+/** Set or rotate a staff member's offline-unlock PIN (independent of their online PIN). */
 export type SetStaffOfflinePinInput = SetStaffOfflinePinRequest &
   IdempotentWrite & { membershipId: string };
 export type UpdateStaffStatusInput = UpdateStaffStatusRequest &
@@ -303,6 +354,7 @@ import {
   type StorefrontQuoteResponse,
   type PosQuoteRequest,
   type PosQuoteResponse,
+  type ManualDiscountInput,
   type PromotionDetail,
   type PromotionListResponse,
   type CreatePromotionRequest,
@@ -315,6 +367,7 @@ export type {
   StorefrontQuoteResponse,
   PosQuoteRequest,
   PosQuoteResponse,
+  ManualDiscountInput,
   PricingBreakdown,
   AppliedPromotion,
   PromotionDetail,
@@ -398,6 +451,7 @@ export type {
   UpdateSaleRequest,
   StorefrontContent,
   StorefrontHero,
+  StorefrontHeroLayout,
   StorefrontHeroImage,
   UpdateStorefrontContentRequest,
   CreateStorefrontHeroImageIntentRequest,
@@ -520,6 +574,16 @@ import {
   ReturnsReportResponseSchema,
   PromotionsReportResponseSchema,
   SuppliersReportResponseSchema,
+  ProfitabilityReportResponseSchema,
+  ReportInsightsResponseSchema,
+  type ReportInsightsResponse,
+  DailySalesReportResponseSchema,
+  type DailySalesReportResponse,
+  ProductLifecycleListResponseSchema,
+  ProductLifecycleResponseSchema,
+  type ProductLifecycleListResponse,
+  type ProductLifecycleResponse,
+  type ProfitabilityReportResponse,
   type ReportSummaryResponse,
   type SalesReportResponse,
   type ProductsReportResponse,
@@ -549,6 +613,22 @@ export type {
   PromotionsReportItem,
   SuppliersReportResponse,
   SuppliersReportItem,
+  ProfitabilityReportResponse,
+  ProfitabilityReportItem,
+  ReportInsightsResponse,
+  DailySalesReportResponse,
+  DailySalesDay,
+  DailySalesTopItem,
+  ProductLifecycleListResponse,
+  ProductLifecycleListItem,
+  ProductLifecycleResponse,
+  ProductLifecycleEvent,
+  ProductLifecycleEventKind,
+  ProductLifecycleVariant,
+  InsightsSales,
+  InsightsPaymentMethod,
+  InsightsCategory,
+  InsightsTopCustomer,
   SalesView,
   SalesBucket,
   ProductLevel,
@@ -586,6 +666,22 @@ export interface ReturnsReportQuery extends ReportPeriodQuery {
 }
 export type PromotionsReportQuery = ReportPeriodQuery;
 export interface SuppliersReportQuery extends ReportPeriodQuery {
+  limit?: number;
+  cursor?: string;
+}
+/** Business insights over a period; running low = 1…lowStockThreshold units on hand (default: the business setting). */
+export interface InsightsReportQuery extends ReportPeriodQuery {
+  lowStockThreshold?: number;
+}
+/** SDK 0.67: product lifecycle list. status defaults to "active" (not archived). */
+export interface ProductLifecycleListQuery {
+  search?: string;
+  status?: "active" | "archived" | "all";
+  limit?: number;
+  cursor?: string;
+}
+/** Current catalogue state: no period, forward-paginated. */
+export interface ProfitabilityReportQuery {
   limit?: number;
   cursor?: string;
 }
@@ -772,6 +868,9 @@ import {
   RecordCustomerPaymentResponseSchema,
   CustomerPaymentsResponseSchema,
   CustomerDuesResponseSchema,
+  CustomerReminderSchema,
+  CustomerRemindersResponseSchema,
+  DeleteCustomerReminderResponseSchema,
   ProductDetailResponseSchema,
   ProductListResponseSchema,
   PosContextResponseSchema,
@@ -827,9 +926,12 @@ import {
   PublicBestSellersResponseSchema,
   StorefrontSubscribeResponseSchema,
   SubscriberListResponseSchema,
+  RemoveSubscriberResponseSchema,
   StorefrontTrackedOrderSchema,
   StorefrontReturnPolicySchema,
+  StorefrontSiteSchema,
   type StorefrontReturnPolicy,
+  type StorefrontSite,
   StorefrontReturnRequestResponseSchema,
   ReturnRequestSchema,
   ReturnRequestListResponseSchema,
@@ -839,6 +941,7 @@ import {
   type ReturnRequestListResponse,
   type StorefrontSubscribeResponse,
   type SubscriberListResponse,
+  type RemoveSubscriberResponse,
   type SetCategorySizeGuideResponse,
   type VendorListResponse,
   type VendorWriteResponse,
@@ -910,6 +1013,13 @@ import {
   type CustomerPaymentsResponse,
   type CustomerDue,
   type CustomerDuesResponse,
+  type CustomerPaymentMethod,
+  type CustomerReminder,
+  type CustomerReminderStatus,
+  type CustomerRemindersResponse,
+  type CreateCustomerReminderRequest,
+  type UpdateCustomerReminderRequest,
+  type DeleteCustomerReminderResponse,
   type OrderStatus,
   type ProductDetailResponse,
   type ProductListResponse,
@@ -1023,6 +1133,7 @@ export type {
   StorefrontTrackOrderRequest,
   StorefrontTrackedOrder,
   StorefrontReturnPolicy,
+  StorefrontSite,
   StorefrontReturnRequest,
   StorefrontReturnRequestResponse,
   TrackingStage,
@@ -1036,6 +1147,7 @@ export type {
   UpdateReturnRequestStatus,
   SubscriberSummary,
   SubscriberListResponse,
+  RemoveSubscriberResponse,
   PublicProductOption,
   PublicProductCategory,
   PublicVariantOptionValue,
@@ -1059,7 +1171,7 @@ export interface ClientMetadata {
   version: string;
 }
 
-/** Injection seam for the Clerk user/session token. The SDK never owns Clerk UI or session state. */
+/** Injection seam for the bearer token of `login` or `posPinLogin`. The SDK never stores a session. */
 export type TokenProvider = () => Promise<string | null | undefined> | string | null | undefined;
 
 export interface CommerceClientOptions {
@@ -1097,6 +1209,16 @@ export interface CustomerListQuery {
   limit?: number;
   cursor?: string;
 }
+
+/** SDK 0.57: filter customer payment reminders. dueOnly = pending reminders whose lead window opened. */
+export interface CustomerRemindersQuery {
+  customerId?: string;
+  status?: CustomerReminderStatus;
+  dueOnly?: boolean;
+}
+export type CreateCustomerReminderInput = CreateCustomerReminderRequest & IdempotentWrite;
+export type UpdateCustomerReminderInput = UpdateCustomerReminderRequest &
+  IdempotentWrite & { reminderId: string };
 
 /**
  * Idempotency is a required, explicit part of every inventory write. The caller supplies a stable key
@@ -1169,6 +1291,8 @@ export interface CreatePosSaleInput extends IdempotentWrite {
   // Installment deposit. Omit to settle in full. When below expectedTotalMinor the remainder becomes a
   // customer debt, so a positive deposit and a customer are required.
   amountPaidMinor?: number;
+  // SDK 0.59: cashier (instant) discount applied after any promotion; the server derives the amount.
+  manualDiscount?: ManualDiscountInput;
 }
 
 export interface EnrollPosDeviceInput extends EnrollPosDeviceRequest, IdempotentWrite {}
@@ -1416,6 +1540,8 @@ export interface TenantCommerceClient {
   setCategorySizeGuide(input: SetCategorySizeGuideInput): Promise<SetCategorySizeGuideResponse>;
   /** SDK 0.47: storefront email sign-ups, newest first (orders.read). */
   listSubscribers(query?: { limit?: number }): Promise<SubscriberListResponse>;
+  /** SDK 0.68: remove one website sign-up (settings.manage). */
+  removeSubscriber(subscriberId: string): Promise<RemoveSubscriberResponse>;
   /** SDK 0.48: customer return requests from the Storefront (returns.read). Default: open ones. */
   listReturnRequests(query?: ReturnRequestListInput): Promise<ReturnRequestListResponse>;
   /** SDK 0.48: approve / decline / complete a return request (returns.create). */
@@ -1467,14 +1593,13 @@ export interface TenantCommerceClient {
    * mints the external account; the caller supplies only the display name, username, PIN, and the initial
    * role + scope.
    */
-  createStaffLogin(input: CreateStaffLoginInput): Promise<StaffDetail>;
   /** Admin "Team" surface for pos_pin accounts (the POS-native login the floor uses). */
   listPosLogins(): Promise<PosLoginListResponse>;
   createPosLogin(input: CreatePosLoginInput): Promise<StaffDetail>;
   updatePosLogin(input: UpdatePosLoginInput): Promise<StaffDetail>;
   setPosLoginPin(input: SetPosLoginPinInput): Promise<SetPosLoginPinResponse>;
   /**
-   * Set or rotate a staff member's OFFLINE-unlock PIN — a credential independent of their Clerk online
+   * Set or rotate a staff member's OFFLINE-unlock PIN — a credential independent of their online
    * password, used by the POS offline cashier. The server seals the PIN; the offline bootstrap later emits
    * a device-bound verifier derived from it.
    */
@@ -1537,6 +1662,11 @@ export interface TenantCommerceClient {
    * location the order's reservations hold; returns the refreshed order detail. Idempotent per key.
    */
   fulfillOrder(input: FulfillOrderInput): Promise<OrderDetailResponse>;
+  /**
+   * SDK 0.66: staff confirmed an ONLINE order with the customer (orders.fulfill). Nothing ships before
+   * this (ORDER_NOT_CONFIRMED). Idempotent.
+   */
+  confirmOrder(input: ConfirmOrderInput): Promise<OrderDetailResponse>;
   /** Cancel an unfulfilled ONLINE order (orders.cancel); releases its reservations. Idempotent. */
   cancelOrder(input: CancelOrderInput): Promise<OrderDetailResponse>;
   /**
@@ -1558,6 +1688,14 @@ export interface TenantCommerceClient {
   recordCustomerPayment(input: RecordCustomerPaymentInput): Promise<RecordCustomerPaymentResponse>;
   listCustomerPayments(customerId: string): Promise<CustomerPaymentsResponse>;
   listCustomerDues(): Promise<CustomerDuesResponse>;
+  /** SDK 0.57: "promised to pay by" reminders for customer balances (read: orders.read; write: payments.capture). */
+  listCustomerReminders(query?: CustomerRemindersQuery): Promise<CustomerRemindersResponse>;
+  createCustomerReminder(input: CreateCustomerReminderInput): Promise<CustomerReminder>;
+  updateCustomerReminder(input: UpdateCustomerReminderInput): Promise<CustomerReminder>;
+  deleteCustomerReminder(input: {
+    reminderId: string;
+    idempotencyKey: string;
+  }): Promise<DeleteCustomerReminderResponse>;
   getReturnEligibility(orderId: string): Promise<ReturnEligibilityResponse>;
   listReturns(
     orderId: string,
@@ -1644,6 +1782,27 @@ export interface TenantCommerceClient {
   getReturnsReport(query: ReturnsReportQuery): Promise<ReturnsReportResponse>;
   getPromotionsReport(query: PromotionsReportQuery): Promise<PromotionsReportResponse>;
   getSuppliersReport(query: SuppliersReportQuery): Promise<SuppliersReportResponse>;
+  /** Per-item selling price, unit cost, profit per unit and margin (reports.read). */
+  getProfitabilityReport(query?: ProfitabilityReportQuery): Promise<ProfitabilityReportResponse>;
+  /**
+   * Business insights for a period (reports.read): payment methods, busy hours/weekdays, categories,
+   * estimated gross profit, new vs returning and top customers, website order progress, cancellations,
+   * stock health and value, and money owed by customers / to suppliers.
+   */
+  getInsightsReport(query: InsightsReportQuery): Promise<ReportInsightsResponse>;
+  /** SDK 0.59: one row per tenant-local day (max 366 days). */
+  getDailySalesReport(query: ReportPeriodQuery): Promise<DailySalesReportResponse>;
+  /** SDK 0.67: every product with stock on hand and units sold (product lifecycle list). */
+  listProductLifecycle(query?: ProductLifecycleListQuery): Promise<ProductLifecycleListResponse>;
+  /**
+   * SDK 0.67: everything that happened to one product, newest first (added, prices, stock in/out with
+   * who and where, sales, cancellations, shipping, returns, offers, website, archive), plus its sizes and
+   * totals. `limit` = newest events (1-1000, default 300).
+   */
+  getProductLifecycle(
+    productId: string,
+    query?: { limit?: number },
+  ): Promise<ProductLifecycleResponse>;
   /**
    * Downloads a bounded CSV export of one canonical dataset (reports.read). Returns the CSV body plus its
    * media type and filename; the caller saves it directly and never constructs a URL or parses the body.
@@ -1651,6 +1810,17 @@ export interface TenantCommerceClient {
   exportReport(query: ReportExportQuery): Promise<ReportExportResult>;
   /** Operational settings (tenant-wide; reads require settings.read, writes settings.manage). */
   getBusinessSettings(): Promise<BusinessSettings>;
+  /** SDK 0.65: change the caller's own password (other phones are signed out). */
+  changePassword(input: ChangePasswordRequest): Promise<AccountDone>;
+  /** SDK 0.65: new single-use recovery code, shown once. */
+  createRecoveryCode(input: CreateRecoveryCodeRequest): Promise<RecoveryCode>;
+  /** SDK 0.65: give, reset or (null) remove a team member's Admin Mobile password. */
+  setStaffPassword(
+    input: SetMemberPasswordRequest & { membershipId: string },
+  ): Promise<AccountDone>;
+  getShopSetup(): Promise<ShopSetup>;
+  saveShopSetupStep(input: SaveShopSetupStepRequest & IdempotentWrite): Promise<ShopSetup>;
+  completeShopSetup(input: IdempotentWrite): Promise<ShopSetup>;
   updateBusinessSettings(input: UpdateBusinessInput): Promise<BusinessSettings>;
   listBrands(query?: LifecycleListQuery): Promise<BrandListResponse>;
   getBrand(brandId: string): Promise<Brand>;
@@ -1724,6 +1894,16 @@ export interface CommerceClient {
   getHealth(): Promise<HealthResponse>;
   /** Identity bootstrap: the caller's own selectable tenants (no tenant context required). */
   getMyTenants(): Promise<MeTenantsResponse>;
+  /** SDK 0.65: public. Whether this installation still needs its one-time setup. */
+  getInstallationSetup(): Promise<InstallationSetup>;
+  /** SDK 0.65: create the installation's only business and its owner, authorized by the setup code. */
+  createBusiness(input: CreateBusinessInput): Promise<CreateBusinessResponse>;
+  /** SDK 0.65: Admin Mobile sign-in with username + password. */
+  login(input: AccountLoginRequest): Promise<AccountLoginResponse>;
+  /** SDK 0.65: end the session `getToken` returns. */
+  logout(): Promise<AccountDone>;
+  /** SDK 0.65: forgotten password; the recovery code works once. */
+  recoverAccount(input: AccountRecoverRequest): Promise<AccountDone>;
   /** Returns an immutable client bound to a tenant; the original is unchanged. */
   withTenant(tenantId: string): TenantCommerceClient;
   /**
@@ -1746,6 +1926,8 @@ export interface CommerceClient {
   subscribeToStorefront(input: StorefrontSubscribeInput): Promise<StorefrontSubscribeResponse>;
   /** SDK 0.48: public order tracking by number + checkout phone (404 ORDER_NOT_FOUND / 429). */
   trackStorefrontOrder(input: StorefrontOrderLookup): Promise<StorefrontTrackedOrder>;
+  /** SDK 0.64: which shop this installation's website serves; null until shop setup is completed. */
+  getStorefrontSite(): Promise<StorefrontSite>;
   /** SDK 0.49: whether the store accepts returns and its admin-editable window (days). */
   getStorefrontReturnPolicy(query: { tenantId: string }): Promise<StorefrontReturnPolicy>;
   /** SDK 0.48: public return request for delivered items; staff decide. */
@@ -2111,6 +2293,12 @@ export function createCommerceClient({
           SubscriberListResponseSchema,
           { tenantId },
         ),
+      removeSubscriber: (subscriberId: string) =>
+        request(
+          `/api/v1/subscribers/${encodeURIComponent(subscriberId)}`,
+          RemoveSubscriberResponseSchema,
+          { tenantId, method: "DELETE" },
+        ),
       listReturnRequests: (query: ReturnRequestListInput = {}) =>
         request(
           `/api/v1/return-requests${buildQuery({
@@ -2324,13 +2512,6 @@ export function createCommerceClient({
         }),
       createStaffWithoutLogin: ({ idempotencyKey, ...body }: CreateStaffWithoutLoginInput) =>
         request("/api/v1/staff/without-login", StaffDetailSchema, {
-          tenantId,
-          method: "POST",
-          body,
-          idempotencyKey,
-        }),
-      createStaffLogin: ({ idempotencyKey, ...body }: CreateStaffLoginInput) =>
-        request("/api/v1/staff/logins", StaffDetailSchema, {
           tenantId,
           method: "POST",
           body,
@@ -2586,6 +2767,12 @@ export function createCommerceClient({
           OrderDetailResponseSchema,
           { tenantId, method: "POST", body, idempotencyKey },
         ),
+      confirmOrder: ({ orderId, idempotencyKey }: ConfirmOrderInput) =>
+        request(
+          `/api/v1/orders/${encodeURIComponent(orderId)}/confirm`,
+          OrderDetailResponseSchema,
+          { tenantId, method: "POST", body: {}, idempotencyKey },
+        ),
       cancelOrder: ({ orderId, idempotencyKey, ...body }: CancelOrderInput) =>
         request(`/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, OrderDetailResponseSchema, {
           tenantId,
@@ -2648,6 +2835,41 @@ export function createCommerceClient({
         ),
       listCustomerDues: () =>
         request("/api/v1/customers/dues", CustomerDuesResponseSchema, { tenantId }),
+      listCustomerReminders: (query: CustomerRemindersQuery = {}) =>
+        request(
+          `/api/v1/customers/reminders${buildQuery({ customerId: query.customerId, status: query.status, dueOnly: query.dueOnly === undefined ? undefined : query.dueOnly ? "true" : "false" })}`,
+          CustomerRemindersResponseSchema,
+          { tenantId },
+        ),
+      createCustomerReminder: ({ idempotencyKey, ...body }: CreateCustomerReminderInput) =>
+        request("/api/v1/customers/reminders", CustomerReminderSchema, {
+          tenantId,
+          method: "POST",
+          body,
+          idempotencyKey,
+        }),
+      updateCustomerReminder: ({
+        reminderId,
+        idempotencyKey,
+        ...body
+      }: UpdateCustomerReminderInput) =>
+        request(
+          `/api/v1/customers/reminders/${encodeURIComponent(reminderId)}`,
+          CustomerReminderSchema,
+          { tenantId, method: "PATCH", body, idempotencyKey },
+        ),
+      deleteCustomerReminder: ({
+        reminderId,
+        idempotencyKey,
+      }: {
+        reminderId: string;
+        idempotencyKey: string;
+      }) =>
+        request(
+          `/api/v1/customers/reminders/${encodeURIComponent(reminderId)}`,
+          DeleteCustomerReminderResponseSchema,
+          { tenantId, method: "DELETE", body: {}, idempotencyKey },
+        ),
       getPosContext: () => request("/api/v1/pos/context", PosContextResponseSchema, { tenantId }),
       listPosSyncConflicts: (query: ListPosSyncConflictsInput = {}) =>
         request(
@@ -2977,6 +3199,50 @@ export function createCommerceClient({
           SuppliersReportResponseSchema,
           { tenantId },
         ),
+      getProfitabilityReport: (query: ProfitabilityReportQuery = {}) =>
+        request(
+          `/api/v1/reports/profitability${buildQuery({ limit: query.limit, cursor: query.cursor })}`,
+          ProfitabilityReportResponseSchema,
+          { tenantId },
+        ),
+      getInsightsReport: (query: InsightsReportQuery) =>
+        request(
+          `/api/v1/reports/insights${buildQuery({
+            startDate: query.startDate,
+            endDate: query.endDate,
+            lowStockThreshold: query.lowStockThreshold,
+          })}`,
+          ReportInsightsResponseSchema,
+          { tenantId },
+        ),
+      getDailySalesReport: (query: ReportPeriodQuery) =>
+        request(
+          `/api/v1/reports/daily-sales${buildQuery({
+            startDate: query.startDate,
+            endDate: query.endDate,
+          })}`,
+          DailySalesReportResponseSchema,
+          { tenantId },
+        ),
+      listProductLifecycle: (query: ProductLifecycleListQuery = {}) =>
+        request(
+          `/api/v1/reports/product-lifecycle${buildQuery({
+            search: query.search,
+            status: query.status,
+            limit: query.limit,
+            cursor: query.cursor,
+          })}`,
+          ProductLifecycleListResponseSchema,
+          { tenantId },
+        ),
+      getProductLifecycle: (productId: string, query: { limit?: number } = {}) =>
+        request(
+          `/api/v1/reports/product-lifecycle/${encodeURIComponent(productId)}${buildQuery({
+            limit: query.limit,
+          })}`,
+          ProductLifecycleResponseSchema,
+          { tenantId },
+        ),
       exportReport: (query: ReportExportQuery) =>
         requestDocument(
           `/api/v1/reports/export${buildQuery({
@@ -2988,6 +3254,31 @@ export function createCommerceClient({
           tenantId,
           "text/csv",
         ),
+      changePassword: (body) =>
+        request("/api/v1/me/password", AccountDoneSchema, { tenantId, method: "POST", body }),
+      createRecoveryCode: (body) =>
+        request("/api/v1/me/recovery-code", RecoveryCodeSchema, { tenantId, method: "POST", body }),
+      setStaffPassword: ({ membershipId, ...body }) =>
+        request(`/api/v1/staff/${encodeURIComponent(membershipId)}/password`, AccountDoneSchema, {
+          tenantId,
+          method: "PUT",
+          body,
+        }),
+      getShopSetup: () => request("/api/v1/settings/setup", ShopSetupSchema, { tenantId }),
+      saveShopSetupStep: ({ idempotencyKey, ...body }) =>
+        request("/api/v1/settings/setup/steps", ShopSetupSchema, {
+          tenantId,
+          method: "POST",
+          idempotencyKey,
+          body,
+        }),
+      completeShopSetup: ({ idempotencyKey }) =>
+        request("/api/v1/settings/setup/complete", ShopSetupSchema, {
+          tenantId,
+          method: "POST",
+          idempotencyKey,
+          body: {},
+        }),
       getBusinessSettings: () =>
         request("/api/v1/settings/business", BusinessSettingsSchema, { tenantId }),
       updateBusinessSettings: ({ idempotencyKey, ...body }: UpdateBusinessInput) =>
@@ -3305,6 +3596,18 @@ export function createCommerceClient({
       }),
     getHealth: () => request("/api/v1/health", HealthResponseSchema),
     getMyTenants: () => request("/api/v1/me/tenants", MeTenantsResponseSchema),
+    getInstallationSetup: () => request("/api/v1/setup", InstallationSetupSchema),
+    login: (body) =>
+      request("/api/v1/auth/login", AccountLoginResponseSchema, { method: "POST", body }),
+    logout: () => request("/api/v1/auth/logout", AccountDoneSchema, { method: "POST" }),
+    recoverAccount: (body) =>
+      request("/api/v1/auth/recover", AccountDoneSchema, { method: "POST", body }),
+    createBusiness: ({ idempotencyKey, ...body }) =>
+      request("/api/v1/setup", CreateBusinessResponseSchema, {
+        method: "POST",
+        idempotencyKey,
+        body: CreateBusinessRequestSchema.parse(body),
+      }),
     withTenant,
     listPublishedProducts: (query: PublicCatalogListQuery) =>
       request(
@@ -3367,6 +3670,7 @@ export function createCommerceClient({
         method: "POST",
         body: input,
       }),
+    getStorefrontSite: () => request("/api/v1/storefront/site", StorefrontSiteSchema),
     getStorefrontReturnPolicy: (query: { tenantId: string }) =>
       request(
         `/api/v1/storefront/returns-policy${buildQuery({ tenantId: query.tenantId })}`,
@@ -3427,6 +3731,13 @@ export type {
   CustomerPaymentsResponse,
   CustomerDue,
   CustomerDuesResponse,
+  CustomerPaymentMethod,
+  CustomerReminder,
+  CustomerReminderStatus,
+  CustomerRemindersResponse,
+  CreateCustomerReminderRequest,
+  UpdateCustomerReminderRequest,
+  DeleteCustomerReminderResponse,
   PosContextResponse,
   PosAvailabilityResponse,
   PosSyncConflict,
@@ -3506,8 +3817,16 @@ export type {
 export type CreateReturnInput = CreateReturnRequest & { orderId: string; idempotencyKey: string };
 export type FulfillOrderInput = FulfillOrderRequest & { orderId: string; idempotencyKey: string };
 export type CancelOrderInput = CancelOrderRequest & { orderId: string; idempotencyKey: string };
+export type ConfirmOrderInput = { orderId: string; idempotencyKey: string };
 export type CollectOrderPaymentInput = { orderId: string; idempotencyKey: string };
 export type SettleRefundInput = SettleRefundRequest & { returnId: string; idempotencyKey: string };
 export * from "./forms";
 export * from "./site-text";
 export * from "./messages";
+
+/** SDK 0.66: printed receipt design; `ReceiptDesignSchema.parse({})` is the default design. */
+export {
+  ReceiptDesignSchema,
+  type ReceiptDesign,
+} from "../../../src/contracts/common/receipt-design";
+export type { OrderSaleReceipt } from "../../../src/contracts/management/orders";

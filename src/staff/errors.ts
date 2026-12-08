@@ -16,6 +16,8 @@ const errors = {
     403,
     "The assignment would grant authority the caller does not hold.",
   ],
+  OWNER_REQUIRED: [403, "Only an owner can do this."],
+  LAST_OWNER: [409, "The operation would leave the business without an active owner."],
   IDENTITY_INACTIVE: [409, "The linked identity is not active."],
   INVALID_STAFF: [422, "The staff request is not valid."],
   IDEMPOTENCY_CONFLICT: [409, "The idempotency key was reused with a different payload."],
@@ -42,6 +44,10 @@ export function staffDatabaseError(error: { code?: string }) {
       return new StaffError("LAST_POS_ADMIN");
     case "ST403":
       return new StaffError("STAFF_PRIVILEGE_ESCALATION");
+    case "ST416":
+      return new StaffError("OWNER_REQUIRED");
+    case "ST417":
+      return new StaffError("LAST_OWNER");
     case "ST423":
       return new StaffError("IDENTITY_INACTIVE");
     case "ID409":

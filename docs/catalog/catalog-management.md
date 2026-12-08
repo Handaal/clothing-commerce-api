@@ -63,18 +63,13 @@ Historical Orders are never affected: all catalog FKs remain `ON DELETE RESTRICT
 never mutate the immutable order pricing snapshots. There is **no hard delete**; lifecycle uses
 draft/active/archived.
 
-### Categories / Collections — deliberately deferred for this vertical
+### Categories, collections, options, and public taxonomy
 
-The canonical model contains `categories`, `collections`, and their product join tables (Phase 2A),
-but Phase 2A documented them as foundational-and-unwired: "no [category] path is used yet",
-"Rule-driven collections are deferred", membership is "manual". They are **intentionally deferred**
-from this vertical rather than silently omitted. The storefront's first vertical
-(catalog → product detail → variant selection → cart) functions without taxonomy: the public read
-lists all published products and returns full detail. Taxonomy management (create/update/archive
-category & collection, product↔category / product↔collection assignment) plus its public projection is
-the immediate additive follow-up — it needs its own `catalog_private` RPCs and a public-projection
-extension, and is scoped as the next thin increment. Likewise explicit variant option combinations
-(`defineOption` / `addOptionValue`) reuse the existing Phase 2A option tables and are additive.
+The original Phase 2J slice deferred taxonomy; later SDK/contracts implemented category trees,
+collections, product assignment, structured variant options/swatches and their public projection.
+Treat that deferral as historical. See [options and categories](options-and-categories.md) and
+[website images/photos](website-images-and-photos.md) for current commands and storage rules.
+Collections are manually curated; a rule-driven collection engine is not implied.
 
 ## Product lifecycle vs. Storefront publication (the critical distinction)
 
@@ -90,8 +85,10 @@ without being online, and vice-versa is impossible-by-rule (you cannot publish a
 - **Publish gate** (enforced in the RPC, not the client): a product may become `published` only if it
   is `status = 'active'` **and** has at least one `active` variant that has an `active` price. This
   makes "publication of a structurally invalid product" impossible (`PRODUCT_NOT_PUBLISHABLE`).
-- Archiving a product force-unpublishes it in the same transaction. Deactivating a published product
-  is rejected (`PRODUCT_PUBLISHED`) — you unpublish first.
+- Archiving a product force-unpublishes it in the same transaction. Reactivation to active/draft
+  clears archive metadata and leaves it unpublished (migration `20261202120000`).
+  Deactivating a published product is rejected (`PRODUCT_PUBLISHED`): unpublish first.
+  See [product lifecycle](product-lifecycle.md) for the amended restoration behavior.
 - **Public variant visibility is derived, not a second flag**: a published product exposes exactly its
   `active` variants that have an `active` price. This satisfies "published variants" without a
   parallel variant-publication lifecycle to keep in sync.

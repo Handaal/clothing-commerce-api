@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
 const testFile = join(repositoryRoot, "supabase", "tests", "phase_2d_orders_persistence.sql");
-const expectedAssertionCount = 40;
+const expectedAssertionCount = 41;
 // Unique disposable rt-<32hex> container owned by this run (tmpfs, no published port).
 const containerName = `rt-${randomBytes(16).toString("hex")}`;
 const postgresImage = "postgres:17.6-alpine";

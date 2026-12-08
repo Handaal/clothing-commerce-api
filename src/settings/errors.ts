@@ -1,4 +1,9 @@
 const errors = {
+  SHOP_SETUP_INCOMPLETE: [
+    409,
+    "Complete the required setup steps and check account access before continuing.",
+  ],
+  SHOP_SETUP_COMPLETED: [409, "Setup is already finished. Change this in Settings instead."],
   SETTINGS_NOT_FOUND: [404, "The requested settings resource does not exist."],
   INVALID_SETTINGS: [422, "The settings request is not valid."],
   SETTINGS_CODE_CONFLICT: [409, "The code is already in use."],
@@ -36,6 +41,10 @@ export class SettingsError extends Error {
 /** Maps a Postgres/RPC error code to the frozen settings error taxonomy. */
 export function settingsDatabaseError(error: { code?: string }) {
   switch (error.code) {
+    case "SU409":
+      return new SettingsError("SHOP_SETUP_INCOMPLETE");
+    case "SU410":
+      return new SettingsError("SHOP_SETUP_COMPLETED");
     case "ST404":
       return new SettingsError("SETTINGS_NOT_FOUND");
     case "SC409":

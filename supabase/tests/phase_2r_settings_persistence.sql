@@ -50,6 +50,13 @@ begin
   perform pg_temp.assert_true(
     settings_private.write_business(t, actor, 'biz-2', '{"defaultCurrency":"USD"}')->>'defaultCurrency' = 'USD',
     'default_currency no-op allowed before commercial history');
+  -- Low-stock threshold: defaults to 5, editable (1..1000), serialized as lowStockThreshold.
+  perform pg_temp.assert_true((v_json->>'lowStockThreshold')::int = 5, 'low stock threshold defaults to 5');
+  perform pg_temp.assert_true(
+    (settings_private.write_business(t, actor, 'biz-low', '{"lowStockThreshold":8}')->>'lowStockThreshold')::int = 8,
+    'low stock threshold editable');
+  perform pg_temp.assert_true(
+    (select low_stock_threshold from public.tenants where id = t) = 8, 'low stock threshold persisted');
 
   -- Brand: create, mutable names, lifecycle archive, not hard-deleted.
   v_brand := (settings_private.write_brand(t, null, actor, 'br-1', '{"code":"A1","displayName":"Brand A1"}')->>'id')::uuid;
@@ -180,6 +187,17 @@ end $$;
 select pg_temp.assert_raises(
   $$ select settings_private.write_business('2a000000-0000-4000-8000-000000000001','2c000000-0000-4000-8000-000000000001','n-slug','{"slug":"hacked"}') $$,
   '22023', 'tenant slug is immutable');
+
+-- Low-stock threshold must be a whole number 1..1000.
+select pg_temp.assert_raises(
+  $$ select settings_private.write_business('2a000000-0000-4000-8000-000000000001','2c000000-0000-4000-8000-000000000001','n-low0','{"lowStockThreshold":0}') $$,
+  '22023', 'low stock threshold below 1 rejected');
+select pg_temp.assert_raises(
+  $$ select settings_private.write_business('2a000000-0000-4000-8000-000000000001','2c000000-0000-4000-8000-000000000001','n-lowtxt','{"lowStockThreshold":"7"}') $$,
+  '22023', 'low stock threshold must be a number');
+select pg_temp.assert_raises(
+  $$ select settings_private.write_business('2a000000-0000-4000-8000-000000000001','2c000000-0000-4000-8000-000000000001','n-lowfrac','{"lowStockThreshold":2.5}') $$,
+  '22023', 'low stock threshold must be whole');
 
 -- Brand code is immutable after creation (absent from the update allowlist).
 select pg_temp.assert_raises(

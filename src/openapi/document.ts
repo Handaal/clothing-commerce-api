@@ -1,4 +1,24 @@
 import {
+  AccountDoneSchema,
+  AccountLoginRequestSchema,
+  AccountLoginResponseSchema,
+  AccountRecoverRequestSchema,
+  ChangePasswordRequestSchema,
+  CreateRecoveryCodeRequestSchema,
+  RecoveryCodeSchema,
+  SetMemberPasswordRequestSchema,
+} from "../contracts/accounts";
+import {
+  InstallationSetupSchema,
+  CreateBusinessRequestSchema,
+  CreateBusinessResponseSchema,
+} from "../contracts/management/onboarding";
+import {
+  ShopSetupSchema,
+  SaveShopSetupStepRequestSchema,
+  CompleteShopSetupRequestSchema,
+} from "../contracts/management/shop-setup";
+import {
   SupplierSchema,
   SupplierSummarySchema,
   CreateSupplierRequestSchema,
@@ -33,7 +53,6 @@ import {
   AssignableStaffScopesResponseSchema,
   CreateStaffRequestSchema,
   CreateStaffWithoutLoginRequestSchema,
-  CreateStaffLoginRequestSchema,
   UpdateStaffStatusRequestSchema,
   UpdateStaffProfileRequestSchema,
   AssignStaffRoleRequestSchema,
@@ -77,6 +96,11 @@ import {
   ReturnsReportResponseSchema,
   PromotionsReportResponseSchema,
   SuppliersReportResponseSchema,
+  ProfitabilityReportResponseSchema,
+  ReportInsightsResponseSchema,
+  DailySalesReportResponseSchema,
+  ProductLifecycleListResponseSchema,
+  ProductLifecycleResponseSchema,
 } from "../contracts/management/reporting";
 import { z } from "zod";
 
@@ -99,6 +123,7 @@ import {
   FulfillOrderRequestSchema,
   CancelOrderRequestSchema,
   CollectOrderPaymentRequestSchema,
+  ConfirmOrderRequestSchema,
   OrderListResponseSchema,
   OrderSummarySchema,
   PageInfoSchema,
@@ -180,9 +205,11 @@ import {
   StorefrontSubscribeRequestSchema,
   StorefrontSubscribeResponseSchema,
   SubscriberListResponseSchema,
+  RemoveSubscriberResponseSchema,
   StorefrontTrackOrderRequestSchema,
   StorefrontTrackedOrderSchema,
   StorefrontReturnPolicySchema,
+  StorefrontSiteSchema,
   StorefrontReturnRequestSchema,
   StorefrontReturnRequestResponseSchema,
   ReturnRequestSchema,
@@ -289,7 +316,38 @@ function jsonSchema(schema: z.ZodTypeAny) {
   return z.toJSONSchema(schema, { target: "draft-7" });
 }
 
-const clerkSecurity = [{ clerkSessionToken: [] as string[] }];
+/** A JSON command that carries a credential; bodies above 16 KiB are refused with 413. */
+function credentialOperation(
+  operationId: string,
+  tag: string,
+  description: string,
+  requestRef: string | null,
+  responseRef: string,
+  options: { parameters?: unknown[]; security?: typeof accountSecurity; statuses: number[] },
+) {
+  return {
+    operationId,
+    tags: [tag],
+    summary: operationId,
+    description,
+    security: options.security ?? [],
+    ...(options.parameters ? { parameters: options.parameters } : {}),
+    ...(requestRef
+      ? {
+          requestBody: jsonRequestBody(
+            "Maximum 16 KiB. Secrets are never echoed or logged.",
+            `#/components/schemas/${requestRef}`,
+          ),
+        }
+      : {}),
+    responses: {
+      "200": jsonResponse("Success", `#/components/schemas/${responseRef}`),
+      ...errorResponses(...options.statuses),
+    },
+  };
+}
+
+const accountSecurity = [{ accountToken: [] as string[] }];
 
 const tenantHeaderParameter = { $ref: "#/components/parameters/TenantIdHeader" };
 
@@ -385,7 +443,7 @@ function reportGet(
       tags: ["reports"],
       summary: operationId,
       description,
-      security: clerkSecurity,
+      security: accountSecurity,
       parameters: [tenantHeaderParameter, ...parameters],
       responses: {
         "200": jsonResponse("Success", schemaRef),
@@ -430,7 +488,7 @@ function settingsRead(operationId: string, schemaRef: string, parameters: unknow
     tags: ["settings"],
     summary: operationId,
     description: "Requires a tenant-wide settings.read grant.",
-    security: clerkSecurity,
+    security: accountSecurity,
     parameters: [tenantHeaderParameter, ...parameters],
     responses: {
       "200": jsonResponse("Success", schemaRef),
@@ -452,7 +510,7 @@ function settingsWrite(
     tags: ["settings"],
     summary: operationId,
     description,
-    security: clerkSecurity,
+    security: accountSecurity,
     parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter, ...parameters],
     requestBody: jsonRequestBody("Settings mutation payload", requestRef),
     responses: {
@@ -468,7 +526,7 @@ function supplierRead(operationId: string, responseRef: string, parameters: unkn
     tags: ["suppliers"],
     summary: operationId,
     description: "Requires a tenant-wide suppliers.read grant.",
-    security: clerkSecurity,
+    security: accountSecurity,
     parameters: [tenantHeaderParameter, ...parameters],
     responses: {
       "200": jsonResponse("Success", responseRef),
@@ -489,7 +547,7 @@ function supplierWrite(
     summary: operationId,
     description:
       "Requires a tenant-wide suppliers.manage grant and Idempotency-Key. Exact replay returns the original response; changed intent conflicts.",
-    security: clerkSecurity,
+    security: accountSecurity,
     parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter, ...parameters],
     requestBody: jsonRequestBody("Supplier money mutation payload.", requestRef),
     responses: {
@@ -559,6 +617,66 @@ export function generateOpenApiDocument() {
       },
     ],
     paths: {
+      "/api/v1/settings/setup": {
+        get: {
+          operationId: "getShopSetup",
+          tags: ["settings"],
+          summary: "Read saved shop setup and actual POS readiness.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          description:
+            "Requires tenant-wide settings.read/manage, staff.read/manage, catalog.read and inventory.read. Includes no PIN, verifier, device key or token material.",
+          responses: {
+            "200": jsonResponse(
+              "Saved setup choices and server-checked readiness.",
+              "#/components/schemas/ShopSetup",
+            ),
+            ...errorResponses(400, 401, 403, 500),
+          },
+        },
+      },
+      "/api/v1/settings/setup/steps": {
+        post: {
+          operationId: "saveShopSetupStep",
+          tags: ["settings"],
+          summary: "Save an operational setup step atomically.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
+          description:
+            "Same setup grants as getShopSetup. Reuses canonical settings mutation rules; exact replay cannot create duplicate resources.",
+          requestBody: jsonRequestBody(
+            "Setup step details.",
+            "#/components/schemas/SaveShopSetupStepRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "Refreshed actual setup readiness.",
+              "#/components/schemas/ShopSetup",
+            ),
+            ...errorResponses(400, 401, 403, 404, 409, 413, 422, 500),
+          },
+        },
+      },
+      "/api/v1/settings/setup/complete": {
+        post: {
+          operationId: "completeShopSetup",
+          tags: ["settings"],
+          summary: "Complete setup after checking all required resources and account access.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
+          requestBody: jsonRequestBody(
+            "Empty completion command.",
+            "#/components/schemas/CompleteShopSetupRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "Completed setup or current readiness on replay.",
+              "#/components/schemas/ShopSetup",
+            ),
+            ...errorResponses(400, 401, 403, 409, 500),
+          },
+        },
+      },
       "/api/v1/settings/business": {
         get: settingsRead("getBusinessSettings", "#/components/schemas/BusinessSettings"),
         patch: settingsWrite(
@@ -566,7 +684,7 @@ export function generateOpenApiDocument() {
           "#/components/schemas/BusinessSettings",
           "#/components/schemas/UpdateBusinessRequest",
           [],
-          "Requires settings.manage and Idempotency-Key. slug/status are read-only; defaultCurrency is rejected once the tenant has any order (same value is a no-op).",
+          "Requires settings.manage and Idempotency-Key. slug/status are read-only; defaultCurrency is rejected once the tenant has any order (same value is a no-op). lowStockThreshold (1-1000, default 5) is the tenant-wide running-low threshold used by inventory screens and the insights report.",
         ),
       },
       "/api/v1/settings/brands": {
@@ -813,7 +931,7 @@ export function generateOpenApiDocument() {
           description:
             "Resolves the register selling context and evaluates the best-eligible promotion over the same engine as the sale. Never consumes a redemption. No Idempotency-Key (no durable state change).",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           requestBody: jsonRequestBody(
             "Register, basket lines and optional promotion code",
@@ -834,7 +952,7 @@ export function generateOpenApiDocument() {
           summary: "listPromotions",
           description: "Requires a tenant-wide promotions.read grant.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -855,7 +973,7 @@ export function generateOpenApiDocument() {
           description:
             "Requires a tenant-wide promotions.manage grant and Idempotency-Key. Exact replay returns the original promotion.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Promotion configuration (optionally with targets and codes)",
@@ -873,7 +991,7 @@ export function generateOpenApiDocument() {
           summary: "getPromotion",
           description: "Requires a tenant-wide promotions.read grant.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -894,7 +1012,7 @@ export function generateOpenApiDocument() {
           description:
             "Requires a tenant-wide promotions.manage grant and Idempotency-Key. Every setting is editable, including after redemption; past orders keep the discount they were granted. Sending targets replaces the selection.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -920,7 +1038,7 @@ export function generateOpenApiDocument() {
           description:
             "Requires a tenant-wide promotions.manage grant. A never-used promotion is deleted with its codes and targets; one with sale-time history is archived (permanently inactive, codes disabled, hidden from management) so past orders keep their records.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -945,7 +1063,7 @@ export function generateOpenApiDocument() {
           summary: "setPromotionStatus",
           description: "Requires a tenant-wide promotions.manage grant and Idempotency-Key.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -972,7 +1090,7 @@ export function generateOpenApiDocument() {
           summary: "createPromotionCode",
           description: "Requires a tenant-wide promotions.manage grant and Idempotency-Key.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -999,7 +1117,7 @@ export function generateOpenApiDocument() {
           summary: "setPromotionCodeStatus",
           description: "Requires a tenant-wide promotions.manage grant and Idempotency-Key.",
           tags: ["promotions"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -1116,6 +1234,74 @@ export function generateOpenApiDocument() {
         ],
         "#/components/schemas/SuppliersReportResponse",
       ),
+      "/api/v1/reports/profitability": reportGet(
+        "getProfitabilityReport",
+        "Current per-item (variant) selling price, unit cost, profit per unit and margin (basis points) for every non-archived item, one row per active price currency. Cost/profit/margin are null when no unit cost is recorded. No period. Requires a tenant-wide reports.read grant.",
+        [reportLimitParameter(), cursorParameter()],
+        "#/components/schemas/ProfitabilityReportResponse",
+      ),
+      "/api/v1/reports/insights": reportGet(
+        "getInsightsReport",
+        "Business insights for the period: payments by method, sales by tenant-local hour and weekday, sales by category, estimated gross profit (current unit costs), new/returning/walk-in customers and top customers, website order progress and cash awaiting collection, cancellations, current stock health and value, and current customer/supplier balances. Money grouped by currency. Requires a tenant-wide reports.read grant.",
+        [
+          calendarDateParameter("startDate", true),
+          calendarDateParameter("endDate", true),
+          {
+            name: "lowStockThreshold",
+            in: "query",
+            required: false,
+            description:
+              "Items with 1..N units on hand in total count as running low (1-1000). Defaults to the business's saved lowStockThreshold (business settings).",
+            schema: { type: "integer", minimum: 1, maximum: 1000 },
+          },
+        ],
+        "#/components/schemas/ReportInsightsResponse",
+      ),
+      "/api/v1/reports/daily-sales": reportGet(
+        "getDailySalesReport",
+        "One row per tenant-local day of the period (every day present, max 366): orders (till vs website), units sold, gross/discounts/net, delivery fees, average order, estimated gross profit (current unit costs), returns and refunds booked that day, distinct customers, busiest hour, first/last sale time, payments by method and the top 5 items. Money grouped by currency. Requires a tenant-wide reports.read grant.",
+        [calendarDateParameter("startDate", true), calendarDateParameter("endDate", true)],
+        "#/components/schemas/DailySalesReportResponse",
+      ),
+      "/api/v1/reports/product-lifecycle": reportGet(
+        "listProductLifecycle",
+        "Product lifecycle list: every product, sorted by name, with brand, number of sizes, units on hand now, units sold ever (placed orders), last sale and last activity. Search matches the name, style code or any SKU. Requires a tenant-wide reports.read grant.",
+        [
+          {
+            name: "search",
+            in: "query",
+            required: false,
+            description:
+              "Text to find in the product name, style code or a SKU (max 100 characters).",
+            schema: { type: "string", maxLength: 100 },
+          },
+          enumQueryParameter(
+            "status",
+            ["active", "archived", "all"],
+            "active",
+            "Which products: not archived (default), archived only, or all.",
+          ),
+          reportLimitParameter(),
+          cursorParameter(),
+        ],
+        "#/components/schemas/ProductLifecycleListResponse",
+      ),
+      "/api/v1/reports/product-lifecycle/{productId}": reportGet(
+        "getProductLifecycle",
+        "Everything that happened to one product, newest first: added, sizes added, price history, opening stock, receipts (supplier, reference, unit cost), adjustments, corrections, transfers, stock issues, sales (order, till or website, cashier, customer, quantity, net), cancellations, website orders shipped, returns (reason, restocked, refund), sales/offers, published on the website and archived — with who and where. Also the product, its sizes (price, cost, on hand, sold) and totals; money grouped by currency, profit from current unit costs. 404 when the product is not this business's. Requires a tenant-wide reports.read grant.",
+        [
+          settingsPathParameter("productId"),
+          {
+            name: "limit",
+            in: "query",
+            required: false,
+            description:
+              "Newest events to return (1-1000, default 300). truncated=true when older ones were left out.",
+            schema: { type: "integer", minimum: 1, maximum: 1000, default: 300 },
+          },
+        ],
+        "#/components/schemas/ProductLifecycleResponse",
+      ),
       "/api/v1/reports/export": {
         get: {
           operationId: "exportReport",
@@ -1128,7 +1314,7 @@ export function generateOpenApiDocument() {
             "with spreadsheet formula-injection neutralization. Bounded to at most 366 days and 50000 " +
             "rows; exceeding the row bound returns 413 and the date bound 422 — never a silent truncation. " +
             "No PDF/XLSX and no generic/scheduled export.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1167,7 +1353,7 @@ export function generateOpenApiDocument() {
           description: "Requires a tenant-wide suppliers.read grant.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -1255,7 +1441,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide suppliers.manage grant and Idempotency-Key. Exact replay returns the original response; changed intent conflicts.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -1319,7 +1505,7 @@ export function generateOpenApiDocument() {
           description: "Requires a tenant-wide suppliers.read grant.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -1378,7 +1564,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide suppliers.manage grant and Idempotency-Key. Exact replay returns the original response; changed intent conflicts. PATCH status active/inactive implements activation/deactivation. Nullable optional fields may be cleared with null. No DELETE exists.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -1452,7 +1638,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide suppliers.read grant. Also requires inventory.read; results include only operations entirely within the caller's inventory location visibility. Supplier name/code are immutable receipt snapshots; product/location display names are current.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -1606,7 +1792,7 @@ export function generateOpenApiDocument() {
           tags: ["staff"],
           summary: "listStaff",
           description: "Requires a tenant-wide staff.read grant.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             limitParameter(),
@@ -1642,36 +1828,11 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Creates an active " +
             "membership for an already-provisioned identity; there is no invitation delivery. Exact " +
             "replay returns the original response; changed intent conflicts.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Identity to link.",
             "#/components/schemas/CreateStaffRequest",
-          ),
-          responses: {
-            "200": jsonResponse("Success", "#/components/schemas/StaffDetail"),
-            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
-          },
-        },
-      },
-      "/api/v1/staff/logins": {
-        post: {
-          operationId: "createStaffLogin",
-          tags: ["staff"],
-          summary: "createStaffLogin",
-          description:
-            "Requires a tenant-wide staff.manage grant and Idempotency-Key. Provisions a brand-new, " +
-            "EMAIL-LESS staff login (external account + platform identity + provider binding + active " +
-            "membership + initial role+scope assignment) in one step — the onboarding path for POS floor " +
-            "staff who have no email. The provider subject is minted by the server and never accepted " +
-            "from the client. The assigned role must be a subset of the caller's own tenant-wide " +
-            "permissions (anti-escalation). Exact replay returns the original response; changed intent " +
-            "conflicts.",
-          security: clerkSecurity,
-          parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
-          requestBody: jsonRequestBody(
-            "New login to provision and link.",
-            "#/components/schemas/CreateStaffLoginRequest",
           ),
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/StaffDetail"),
@@ -1686,7 +1847,7 @@ export function generateOpenApiDocument() {
           summary: "Create a team member without system access",
           description:
             "Requires tenant-wide staff.manage and Idempotency-Key. Creates an active staff membership for attendance and payroll with no login credential or role assignment.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Team member name.",
@@ -1703,7 +1864,7 @@ export function generateOpenApiDocument() {
           operationId: "getPayrollCycleSettings",
           tags: ["attendance"],
           summary: "Get monthly payroll cycle settings",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/PayrollCycleSettings"),
@@ -1714,7 +1875,7 @@ export function generateOpenApiDocument() {
           operationId: "updatePayrollCycleSettings",
           tags: ["attendance"],
           summary: "Update monthly payroll cycle settings",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           requestBody: jsonRequestBody(
             "Cycle settings.",
@@ -1731,7 +1892,7 @@ export function generateOpenApiDocument() {
           operationId: "getPayrollDue",
           tags: ["attendance"],
           summary: "Get previous cycle payroll due",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/PayrollDue"),
@@ -1744,7 +1905,7 @@ export function generateOpenApiDocument() {
           operationId: "markPayrollPaid",
           tags: ["attendance"],
           summary: "Mark previous payroll cycle paid",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           requestBody: jsonRequestBody(
             "Optional payment note.",
@@ -1774,7 +1935,7 @@ export function generateOpenApiDocument() {
             "unambiguous account; more than 1 = multiple provisioned identities share the exact email, " +
             "and the client MUST require explicit selection and MUST NOT silently choose one (the " +
             "server never collapses or prefers a match). Does not create identities or send invitations.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1807,7 +1968,7 @@ export function generateOpenApiDocument() {
             "rule the assignment write enforces. The filter is a convenience, NOT the authorization " +
             "boundary: POST /role-assignments re-runs the check independently, so knowing a role id " +
             "grants nothing and no role name is ever interpreted. Ordered by role name ascending.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, limitParameter(), cursorParameter()],
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/AssignableStaffRolesResponse"),
@@ -1830,7 +1991,7 @@ export function generateOpenApiDocument() {
             "with the display name read from the referenced record; no label is invented and every " +
             "target is tenant-bound by composite foreign key. Tenant-mode scopes have no targets. " +
             "Ordered by scope name ascending.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, limitParameter(), cursorParameter()],
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/AssignableStaffScopesResponse"),
@@ -1844,7 +2005,7 @@ export function generateOpenApiDocument() {
           tags: ["staff"],
           summary: "getStaffMember",
           description: "Requires a tenant-wide staff.read grant.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1867,7 +2028,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Transitions membership " +
             "lifecycle (activate/suspend/revoke). Revoked (deactivated) is terminal. The last active " +
             "staff.manage membership cannot be suspended or revoked.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1895,7 +2056,7 @@ export function generateOpenApiDocument() {
           summary: "updateStaffProfile",
           description:
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Edits the tenant-scoped staff display name, position, and phone without changing a linked login identity.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1925,7 +2086,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Assigns an existing tenant " +
             "role + access scope to the membership. Anti-escalation: the role's permission set must be a " +
             "subset of the caller's own current tenant-wide permissions.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1953,13 +2114,13 @@ export function generateOpenApiDocument() {
           summary: "setStaffOfflinePin",
           description:
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Sets or rotates the staff " +
-            "member's OFFLINE-unlock PIN — a credential independent of their Clerk online password — used " +
+            "member's OFFLINE-unlock PIN — a credential independent of their online PIN — used " +
             "by the POS offline cashier when the device has no connection. The PIN is sealed server-side " +
             "(AES-256-GCM) and never stored or returned in plaintext; the offline bootstrap later emits a " +
             "device-bound scrypt verifier derived from it. Anti-escalation: the target's held permissions " +
             "must be a subset of the caller's own tenant-wide permissions. Returns 503 when the server has " +
             "no offline-PIN key configured.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -1989,7 +2150,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Revokes an active " +
             "assignment (history-preserving; never deleted). Cannot strand the tenant's last active " +
             "staff.manage membership.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -2023,7 +2184,7 @@ export function generateOpenApiDocument() {
           summary: "getReturnEligibility",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -2082,7 +2243,7 @@ export function generateOpenApiDocument() {
           summary: "listReturns",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -2157,7 +2318,7 @@ export function generateOpenApiDocument() {
           summary: "Accept received merchandise and initiate its server-calculated refund.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -2229,7 +2390,7 @@ export function generateOpenApiDocument() {
           summary: "getReturn",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -2288,7 +2449,7 @@ export function generateOpenApiDocument() {
           summary: "Attest an actual manual cash refund. Electronic settlement is not supported.",
           security: [
             {
-              clerkSessionToken: [],
+              accountToken: [],
             },
           ],
           parameters: [
@@ -2390,6 +2551,103 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/setup": {
+        get: {
+          operationId: "getInstallationSetup",
+          tags: ["setup"],
+          summary: "Whether this installation still needs its one-time setup.",
+          description:
+            "Public. Returns only the phase, so either app knows what to show before anybody is signed in.",
+          security: [],
+          responses: {
+            "200": jsonResponse("Setup phase.", "#/components/schemas/InstallationSetup"),
+            ...errorResponses(500),
+          },
+        },
+        post: credentialOperation(
+          "createBusiness",
+          "setup",
+          "Creates the installation's single business and its owner account atomically, authorized by the one-time setup code. 409 once a business exists; exact replay returns the original result. The owner then signs in normally.",
+          "CreateBusinessRequest",
+          "CreateBusinessResponse",
+          {
+            parameters: [idempotencyKeyHeaderParameter],
+            statuses: [400, 403, 409, 413, 422, 500, 503],
+          },
+        ),
+      },
+      "/api/v1/auth/login": {
+        post: credentialOperation(
+          "login",
+          "auth",
+          "Admin Mobile sign-in with username and password. Unknown usernames and wrong passwords are indistinguishable; repeated failures lock the username for a growing delay.",
+          "AccountLoginRequest",
+          "AccountLoginResponse",
+          { statuses: [400, 401, 413, 429, 500] },
+        ),
+      },
+      "/api/v1/auth/recover": {
+        post: credentialOperation(
+          "recoverAccount",
+          "auth",
+          "Sets a new password with the account's single-use recovery code and signs every phone out.",
+          "AccountRecoverRequest",
+          "AccountDone",
+          { statuses: [400, 401, 413, 422, 429, 500] },
+        ),
+      },
+      "/api/v1/auth/logout": {
+        post: credentialOperation(
+          "logout",
+          "auth",
+          "Ends the Admin Mobile session the request carries. Safe to repeat.",
+          null,
+          "AccountDone",
+          { security: accountSecurity, statuses: [500] },
+        ),
+      },
+      "/api/v1/me/password": {
+        post: credentialOperation(
+          "changePassword",
+          "me",
+          "Changes the caller's own password. Their other phones are signed out; this session stays.",
+          "ChangePasswordRequest",
+          "AccountDone",
+          {
+            parameters: [tenantHeaderParameter],
+            security: accountSecurity,
+            statuses: [400, 401, 403, 413, 422, 429, 500],
+          },
+        ),
+      },
+      "/api/v1/me/recovery-code": {
+        post: credentialOperation(
+          "createRecoveryCode",
+          "me",
+          "Issues a new single-use recovery code, shown once, and cancels the previous one.",
+          "CreateRecoveryCodeRequest",
+          "RecoveryCode",
+          {
+            parameters: [tenantHeaderParameter],
+            security: accountSecurity,
+            statuses: [400, 401, 403, 413, 422, 429, 500],
+          },
+        ),
+      },
+      "/api/v1/staff/{membershipId}/password": {
+        put: credentialOperation(
+          "setStaffPassword",
+          "staff",
+          "Gives, resets or (null) removes a team member's Admin Mobile password and signs their phones out. Requires tenant-wide staff.manage and authority over everything the person can do.",
+          "SetMemberPasswordRequest",
+          "AccountDone",
+          {
+            parameters: [tenantHeaderParameter, settingsPathParameter("membershipId")],
+            security: accountSecurity,
+            statuses: [400, 401, 403, 404, 409, 413, 422, 500],
+          },
+        ),
+      },
       "/api/v1/me/tenants": {
         get: {
           operationId: "getMyTenants",
@@ -2398,7 +2656,7 @@ export function generateOpenApiDocument() {
           description:
             "Identity-scoped bootstrap. Requires only a valid session (no X-Tenant-Id) and returns " +
             "solely the verified caller's own active memberships against active tenants.",
-          security: clerkSecurity,
+          security: accountSecurity,
           responses: {
             "200": jsonResponse(
               "The caller's active memberships and selectable tenants.",
@@ -2413,7 +2671,7 @@ export function generateOpenApiDocument() {
           operationId: "getMyContext",
           tags: ["me"],
           summary: "Read the caller's effective read capability for a tenant.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse(
@@ -2429,7 +2687,7 @@ export function generateOpenApiDocument() {
           operationId: "listProducts",
           tags: ["catalog"],
           summary: "List products in the caller's catalog read scope.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             uuidQueryParameter("brandId", "Restrict to a single in-tenant brand."),
@@ -2459,7 +2717,7 @@ export function generateOpenApiDocument() {
             "Creates a draft product in the target brand. Requires catalog.author over the brand and a " +
             "required Idempotency-Key header; a replay with the same key and body returns the original " +
             "product, and the same key with a different body is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The product to create.",
@@ -2479,7 +2737,7 @@ export function generateOpenApiDocument() {
           operationId: "getProduct",
           tags: ["catalog"],
           summary: "Read a single product's detail.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -2504,7 +2762,7 @@ export function generateOpenApiDocument() {
           description:
             "Replaces the product's name, slug, style code, and description. Requires catalog.author " +
             "over the product's brand and a required Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2537,7 +2795,7 @@ export function generateOpenApiDocument() {
             "Activates, deactivates (active to draft), or archives a product. A published product " +
             "cannot be deactivated (unpublish first); archiving force-unpublishes. Requires " +
             "catalog.author over the product's brand and a required Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2570,7 +2828,7 @@ export function generateOpenApiDocument() {
             "Publishes an active product that has at least one active, priced variant. Requires the " +
             "distinct catalog.publish permission over the product's brand and a required " +
             "Idempotency-Key header. A structurally unsellable product is a 422.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2598,7 +2856,7 @@ export function generateOpenApiDocument() {
             "Removes a product from the public Storefront while leaving its canonical catalog state " +
             "intact. Requires catalog.publish over the product's brand and a required Idempotency-Key " +
             "header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2627,7 +2885,7 @@ export function generateOpenApiDocument() {
           description:
             "Creates an active variant with a unique SKU. Requires catalog.author over the product's " +
             "brand and a required Idempotency-Key header; a duplicate SKU is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2660,7 +2918,7 @@ export function generateOpenApiDocument() {
             "Writes a new active price in minor units and archives the prior active price for that " +
             "currency (history retained). Requires catalog.author over the variant's brand and a " +
             "required Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2693,7 +2951,7 @@ export function generateOpenApiDocument() {
             "Overwrites the variant's current unit cost in minor units (the merchant cost basis used " +
             "for inventory valuation). Requires catalog.author over the variant's brand and a " +
             "required Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2724,7 +2982,7 @@ export function generateOpenApiDocument() {
             "object storage is reachable). The client can never choose an arbitrary destination. " +
             "Requires catalog.author over the product's brand. This is not a durable mutation and " +
             "requires no Idempotency-Key.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -2754,7 +3012,7 @@ export function generateOpenApiDocument() {
           description:
             "SDK 0.53: the product's active photos in display order (main photo first). catalog.author on its brand.",
           tags: ["catalog"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -2778,7 +3036,7 @@ export function generateOpenApiDocument() {
             "Records an object-storage reference (never a binary) for a product, optionally scoped to " +
             "a variant, optionally marked primary. Requires catalog.author over the product's brand " +
             "and a required Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2808,7 +3066,7 @@ export function generateOpenApiDocument() {
           summary: "updateProductMedia",
           description: "SDK 0.53: change the photo's description and/or make it the main photo.",
           tags: ["catalog"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2838,7 +3096,7 @@ export function generateOpenApiDocument() {
           description:
             "Soft-archives a media reference (never a hard delete). Requires catalog.author over the " +
             "media's brand and a required Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -2935,7 +3193,7 @@ export function generateOpenApiDocument() {
           description:
             "Lists all collections (any status) for the tenant with product counts. Requires " +
             "catalog.author tenant-wide.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse(
@@ -2953,7 +3211,7 @@ export function generateOpenApiDocument() {
             "Creates a draft collection. Requires catalog.author tenant-wide and an Idempotency-Key " +
             "header; a replay with the same key and body returns the original collection, and the same " +
             "key with a different body is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The collection to create.",
@@ -2973,7 +3231,7 @@ export function generateOpenApiDocument() {
           operationId: "getCollection",
           tags: ["catalog-management"],
           summary: "Read a collection with its ordered product membership.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -2995,7 +3253,7 @@ export function generateOpenApiDocument() {
           operationId: "updateCollection",
           tags: ["catalog-management"],
           summary: "Update a collection's name, slug and description.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The collection fields to update.",
@@ -3015,7 +3273,7 @@ export function generateOpenApiDocument() {
           operationId: "setCollectionStatus",
           tags: ["catalog-management"],
           summary: "Publish, unpublish (draft) or archive a collection.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The target collection status.",
@@ -3038,7 +3296,7 @@ export function generateOpenApiDocument() {
           description:
             "Sets the authoritative, position-ordered product list for the collection in one atomic " +
             "command. An empty array clears the collection.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The ordered product ids.",
@@ -3061,7 +3319,7 @@ export function generateOpenApiDocument() {
           description:
             "Lists every category (any status) with its parent and direct product count. Requires " +
             "catalog.author tenant-wide, or catalog.read over any brand (selling channels group by it).",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("All categories.", "#/components/schemas/CategoryListResponse"),
@@ -3074,7 +3332,7 @@ export function generateOpenApiDocument() {
           summary: "Create a category.",
           description:
             "Creates an active category, optionally under a parent (e.g. Men → T-Shirts). Requires catalog.author tenant-wide and an Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Create a category.",
@@ -3096,7 +3354,7 @@ export function generateOpenApiDocument() {
           summary: "Update a category.",
           description:
             "Updates name, slug, description, parent and position. Moving a category inside itself or a descendant is rejected (409 CATEGORY_CYCLE).",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3127,7 +3385,7 @@ export function generateOpenApiDocument() {
           summary: "Archive or restore a category.",
           description:
             "Archived categories, and their descendants, are hidden from the Storefront.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3159,7 +3417,7 @@ export function generateOpenApiDocument() {
           description:
             "Sets the size chart shown on the Storefront for products in this category and its " +
             "descendants (a product uses its nearest category with a guide). Send null to remove it.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3192,7 +3450,7 @@ export function generateOpenApiDocument() {
             "Lists every vendor (the labels the tenant sells, e.g. Zara; shown as Brand in the apps) of " +
             "any status with its product count. Requires catalog.author tenant-wide, or catalog.read " +
             "over any brand (selling channels search by it).",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("All vendors.", "#/components/schemas/VendorListResponse"),
@@ -3205,7 +3463,7 @@ export function generateOpenApiDocument() {
           summary: "Create a brand (vendor).",
           description:
             "Creates an active vendor. Requires catalog.author tenant-wide and an Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Create a vendor.",
@@ -3227,7 +3485,7 @@ export function generateOpenApiDocument() {
           summary: "Update a brand (vendor).",
           description:
             "Updates name, slug and position. A duplicate slug is rejected (409 SLUG_CONFLICT).",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3258,7 +3516,7 @@ export function generateOpenApiDocument() {
           summary: "Archive or restore a brand (vendor).",
           description:
             "An archived vendor is hidden from the Storefront; its products stay listed without a brand.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3288,7 +3546,7 @@ export function generateOpenApiDocument() {
           tags: ["catalog-management"],
           summary: "Set or clear a product's brand (vendor).",
           description: "Sets the label the product is made by; send vendorId null to clear it.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3319,7 +3577,7 @@ export function generateOpenApiDocument() {
           summary: "Replace a product's category membership.",
           description:
             "Sets the product's complete list of categories in one atomic command. An empty array removes the product from every category.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3350,7 +3608,7 @@ export function generateOpenApiDocument() {
           summary: "Replace a variant's option values.",
           description:
             "Sets the variant's complete option selection (e.g. Size M, Colour Black). Options and values are product-local, matched case-insensitively and created on first use. Two variants of one product cannot share the same selection (409 VARIANT_OPTIONS_CONFLICT).",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3387,7 +3645,7 @@ export function generateOpenApiDocument() {
           summary: "Set swatch colours and order of option values.",
           description:
             "Updates the swatch colour (#rrggbb, null clears) and display position of existing option values of the product.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3418,7 +3676,7 @@ export function generateOpenApiDocument() {
           description:
             "Catalog sales (per-unit online price reductions). Requires a tenant-wide promotions.read grant.",
           tags: ["sales"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/SaleListResponse"),
@@ -3432,7 +3690,7 @@ export function generateOpenApiDocument() {
             "Requires a tenant-wide promotions.manage grant and Idempotency-Key. Exact replay returns the original sale. " +
             "A sale reduces the online unit price of every product, one collection, or selected products; the lowest matching sale price wins.",
           tags: ["sales"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Sale configuration",
@@ -3450,7 +3708,7 @@ export function generateOpenApiDocument() {
           summary: "getSale",
           description: "Requires a tenant-wide promotions.read grant.",
           tags: ["sales"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -3471,7 +3729,7 @@ export function generateOpenApiDocument() {
           description:
             "Requires a tenant-wide promotions.manage grant and Idempotency-Key. Every field is editable.",
           tags: ["sales"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3497,7 +3755,7 @@ export function generateOpenApiDocument() {
           description:
             "Requires a tenant-wide promotions.manage grant. Past orders keep their charged price.",
           tags: ["sales"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -3519,7 +3777,7 @@ export function generateOpenApiDocument() {
           summary: "setSaleStatus",
           description: "Requires a tenant-wide promotions.manage grant and Idempotency-Key.",
           tags: ["sales"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3547,7 +3805,7 @@ export function generateOpenApiDocument() {
           description:
             "Storefront home-page hero + featured picks. Requires a tenant-wide catalog.author grant.",
           tags: ["storefront-content"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("Storefront content", "#/components/schemas/StorefrontContent"),
@@ -3561,7 +3819,7 @@ export function generateOpenApiDocument() {
             "Replaces the whole content document. Requires a tenant-wide catalog.author grant and Idempotency-Key. " +
             "Featured ids must belong to the tenant; the hero image must come from the hero-image intent.",
           tags: ["storefront-content"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Full content document",
@@ -3581,7 +3839,7 @@ export function generateOpenApiDocument() {
             "Mints a server-chosen, tenant-scoped hero image destination and (when Storage is reachable) a signed upload URL. " +
             "Requires a tenant-wide catalog.author grant.",
           tags: ["storefront-content"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           requestBody: jsonRequestBody(
             "Image content type",
@@ -3600,7 +3858,7 @@ export function generateOpenApiDocument() {
           description:
             "SDK 0.53: server-chosen destination for a collection cover or category image. catalog.author tenant-wide.",
           tags: ["catalog"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           requestBody: jsonRequestBody(
             "Request",
@@ -3619,7 +3877,7 @@ export function generateOpenApiDocument() {
           description:
             "SDK 0.53: set or clear (null) the collection's custom cover. catalog.author tenant-wide.",
           tags: ["catalog"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3644,7 +3902,7 @@ export function generateOpenApiDocument() {
           description:
             "SDK 0.53: set or clear (null) the category's website image. catalog.author tenant-wide.",
           tags: ["catalog"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3669,7 +3927,7 @@ export function generateOpenApiDocument() {
           description:
             "SDK 0.53: the complete order of the product's active photos; the first becomes the main photo.",
           tags: ["catalog"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -3698,7 +3956,7 @@ export function generateOpenApiDocument() {
             "Storefront site text (promo bar, home section titles, brand note, sign-up box, footer, SEO, contact, " +
             "FAQ / Terms / Shipping & returns pages). Requires a tenant-wide catalog.author grant.",
           tags: ["storefront-content"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse("Site text", "#/components/schemas/StorefrontSiteText"),
@@ -3712,7 +3970,7 @@ export function generateOpenApiDocument() {
             "Replaces the whole site text document; null or missing keys mean the website's built-in text. " +
             "Requires a tenant-wide catalog.author grant and Idempotency-Key.",
           tags: ["storefront-content"],
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Full site text document",
@@ -3951,6 +4209,20 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/storefront/site": {
+        get: {
+          operationId: "getStorefrontSite",
+          tags: ["storefront"],
+          summary: "Which shop this installation's website serves.",
+          description:
+            "Public, unauthenticated. site is null until the first business completes guided shop " +
+            "setup. Later businesses never replace the linked one.",
+          responses: {
+            "200": jsonResponse("The linked shop.", "#/components/schemas/StorefrontSite"),
+            ...errorResponses(500),
+          },
+        },
+      },
       "/api/v1/storefront/returns-policy": {
         get: {
           operationId: "getStorefrontReturnPolicy",
@@ -4008,7 +4280,7 @@ export function generateOpenApiDocument() {
           description:
             "Newest first. status defaults to open (requested + approved). Requires returns.read. " +
             "awaitingDecision counts every request still waiting for a first decision.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4051,7 +4323,7 @@ export function generateOpenApiDocument() {
           description:
             "Requires returns.create on the order brand and Idempotency-Key. requested -> approved | " +
             "declined; approved -> completed | declined. Repeating the current status is a no-op.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4078,7 +4350,7 @@ export function generateOpenApiDocument() {
           tags: ["customers"],
           summary: "List storefront email sign-ups.",
           description: "Newest first, with the tenant's total. Requires orders.read.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4094,6 +4366,29 @@ export function generateOpenApiDocument() {
               "#/components/schemas/SubscriberListResponse",
             ),
             ...errorResponses(400, 401, 403, 500),
+          },
+        },
+      },
+      "/api/v1/subscribers/{subscriberId}": {
+        delete: {
+          operationId: "removeSubscriber",
+          tags: ["customers"],
+          summary: "Remove one storefront email sign-up.",
+          description:
+            "Deletes the sign-up (for example on the person's request). Requires settings.manage.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "subscriberId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          responses: {
+            "200": jsonResponse("Removed.", "#/components/schemas/RemoveSubscriberResponse"),
+            ...errorResponses(400, 401, 403, 404, 500),
           },
         },
       },
@@ -4161,8 +4456,9 @@ export function generateOpenApiDocument() {
         get: {
           operationId: "listInventory",
           tags: ["inventory"],
-          summary: "List inventory balances in the caller's inventory read scope.",
-          security: clerkSecurity,
+          summary:
+            "List inventory balances in the caller's inventory read scope, plus the tenant-wide lowStockThreshold.",
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             uuidQueryParameter(
@@ -4191,7 +4487,7 @@ export function generateOpenApiDocument() {
             "Returns the location's channel stock mode and, unless it is legacy, the website / pos / " +
             "unallocated buckets per variant with derived reserved and available quantities. Requires " +
             "inventory.read over the location.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4218,7 +4514,7 @@ export function generateOpenApiDocument() {
             "unallocated bucket (no split is guessed). Customer-facing stock is unchanged. Calling it again " +
             "is a no-op that returns initialized=false. Requires inventory.adjust over the location and an " +
             "Idempotency-Key header.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The location to set up.",
@@ -4245,7 +4541,7 @@ export function generateOpenApiDocument() {
             "built from stale numbers a 409. Locations that are still legacy are a 409. Requires " +
             "inventory.adjust over the location and an Idempotency-Key header; an exact replay returns the " +
             "same run and a same-key/different-body request is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The split to apply.",
@@ -4270,7 +4566,7 @@ export function generateOpenApiDocument() {
             "inventory.receive permission over the target location and a required Idempotency-Key " +
             "header; a replay with the same key and body is not applied twice, and the same key with a " +
             "different body is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The receipt to record.",
@@ -4295,7 +4591,7 @@ export function generateOpenApiDocument() {
             "guarded by the version it was counted against (optimistic concurrency). Requires the " +
             "inventory.adjust permission over the target location and a required Idempotency-Key " +
             "header. A stale expectedVersion is a 409; a same-key/different-body replay is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The physical count to reconcile.",
@@ -4320,7 +4616,7 @@ export function generateOpenApiDocument() {
             "inventory.transfer permission over BOTH the source and the destination location and a " +
             "required Idempotency-Key header. Insufficient source stock is a 409; a same-key/" +
             "different-body replay is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "The transfer to record.",
@@ -4340,7 +4636,7 @@ export function generateOpenApiDocument() {
           operationId: "listOrders",
           tags: ["orders"],
           summary: "List orders in the caller's orders read scope.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4376,7 +4672,7 @@ export function generateOpenApiDocument() {
           operationId: "getOrder",
           tags: ["orders"],
           summary: "Read a single order's detail and fulfillment progress.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4402,7 +4698,7 @@ export function generateOpenApiDocument() {
           summary: "Fulfil lines of an online order from its reserved stock location.",
           description:
             "Online orders only. Requires orders.fulfill on the order brand and inventory.issue on the reserved location, plus Idempotency-Key. The server resolves the location from the order reservations. Exact replay returns the original fulfillment; changed intent conflicts.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4426,6 +4722,37 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/orders/{orderId}/confirm": {
+        post: {
+          operationId: "confirmOrder",
+          tags: ["orders"],
+          summary: "Record that staff confirmed an online order with the customer.",
+          description:
+            "Online orders only. Requires orders.fulfill on the order brand and Idempotency-Key. Required before anything ships (fulfillment is refused with ORDER_NOT_CONFIRMED until then). Refused (409) for a cancelled order; confirming again replays.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            idempotencyKeyHeaderParameter,
+            {
+              name: "orderId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          requestBody: jsonRequestBody(
+            "Empty object; the actor and time are server-derived.",
+            "#/components/schemas/ConfirmOrderRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "The refreshed order detail.",
+              "#/components/schemas/OrderDetailResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
       "/api/v1/orders/{orderId}/cancel": {
         post: {
           operationId: "cancelOrder",
@@ -4433,7 +4760,7 @@ export function generateOpenApiDocument() {
           summary: "Cancel an unfulfilled online order and release its stock reservations.",
           description:
             "Online orders only. Requires orders.cancel on the order brand and Idempotency-Key. Refused (409) once any fulfillment exists; cancelling an already-cancelled order replays.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4465,7 +4792,7 @@ export function generateOpenApiDocument() {
             "Mark a fully shipped online cash-on-delivery order delivered and its cash collected.",
           description:
             "Online cash-on-delivery orders only. Requires orders.fulfill on the order brand and Idempotency-Key. Captures the payment's own checkout amount and records who collected it, so tracking shows Delivered and returns become refundable. Refused (409) until every line has shipped (ORDER_NOT_FULLY_SHIPPED), for a cancelled order (ORDER_CANCELLED) and for POS orders (ORDER_CHANNEL_UNSUPPORTED); collecting again replays.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4494,7 +4821,7 @@ export function generateOpenApiDocument() {
           operationId: "getPosContext",
           tags: ["pos"],
           summary: "List active registers the caller is fully authorized to sell from.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter],
           responses: {
             "200": jsonResponse(
@@ -4510,7 +4837,7 @@ export function generateOpenApiDocument() {
           operationId: "getPosAvailability",
           tags: ["pos"],
           summary: "Read on-hand stock for a register the caller is authorized to sell from.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4536,7 +4863,7 @@ export function generateOpenApiDocument() {
           summary: "Read the post-sync conflict report of emergency offline POS operation.",
           description:
             "ADR-042 §13.5. Read-only report of business conflicts the server detected while syncing offline commands (shared-stock shortfall after a Website sale, voucher, possible duplicate customer, stale debt/excess paydown, attendance, rejected dependency, integrity). It is not an approval queue and never changes the original record. With registerId the caller needs that register's POS permissions; without it tenant-wide orders.read. No customer name or phone is included.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             uuidQueryParameter("registerId", "Restrict to one register (POS till view)."),
@@ -4586,7 +4913,7 @@ export function generateOpenApiDocument() {
             "issue in one transaction. Currency, branch, and location are derived from the Register. " +
             "A stale expectedTotalMinor returns PRICE_CHANGED before mutation. One Idempotency-Key " +
             "protects the complete sale intent.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Register, expected total, received cash, and variant quantities.",
@@ -4608,7 +4935,7 @@ export function generateOpenApiDocument() {
           summary: "Enroll and activate an offline-capable POS device.",
           description:
             "An authorized human binds a locally generated Ed25519 public key and installation to one tenant register. Private keys are never accepted.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Device identity and public key.",
@@ -4628,7 +4955,7 @@ export function generateOpenApiDocument() {
           operationId: "rotatePosDeviceCredential",
           tags: ["pos"],
           summary: "Rotate an active POS device public key.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4657,7 +4984,7 @@ export function generateOpenApiDocument() {
           operationId: "revokePosDevice",
           tags: ["pos"],
           summary: "Revoke a POS device and its current credential.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4685,7 +5012,7 @@ export function generateOpenApiDocument() {
           summary: "Issue a bounded immutable offline grant and complete catalog snapshot.",
           description:
             "Requires a normal authorized human session. No policy means offline selling is disabled. At most one device may hold active authority per inventory location.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Enrolled device and register.",
@@ -4751,7 +5078,7 @@ export function generateOpenApiDocument() {
           summary: "Set or change your own POS override password.",
           description:
             "ADR-042 D-6. Only accounts holding promotions.manage or payments.refund. The caller re-enters their POS username and PIN (same lockout as sign-in). At least 10 characters, must not contain the username or PIN, and not a common password (422). Sealed server-side; never returned.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Re-authentication and the new password.",
@@ -4773,7 +5100,7 @@ export function generateOpenApiDocument() {
           summary: "Enrol your own offline PIN on one POS device (no PIN is sent).",
           description:
             "Offline PIN v2. The authenticated caller enrols themselves on an active device assigned to the register; requires the register's seller permissions. The request carries no PIN: the till derives and seals the device-bound verifier in its main process. Supersedes the caller's previous enrollment on that device (new verifierVersion). Idempotent per Idempotency-Key.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Device and register.",
@@ -4795,7 +5122,7 @@ export function generateOpenApiDocument() {
           summary: "Revoke offline PIN enrollments.",
           description:
             "Your own with seller access; anyone's or a whole device's with tenant-wide staff.manage. Effective at the device's next online bootstrap and at the latest when its current lease ends.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Filter and reason.",
@@ -4817,7 +5144,7 @@ export function generateOpenApiDocument() {
           summary: "Clear a staff member's POS override password.",
           description:
             "Requires tenant-wide staff.manage and Idempotency-Key. The password is never read or set by an admin.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4844,7 +5171,7 @@ export function generateOpenApiDocument() {
           tags: ["promotions"],
           summary: "Per-channel limits and POS offline terms of a voucher.",
           description: "Requires a tenant-wide promotions.read grant.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -4870,7 +5197,7 @@ export function generateOpenApiDocument() {
           summary: "Set a voucher's limit and (POS only) offline terms for one channel.",
           description:
             "ADR-042 §5. Website and POS counters are independent. Offline is offered only with a finite usage limit, a per-grant quota and both owner discount caps (D-7). Narrowing offline authority bumps the policy version so outstanding till grants become exceptions. A limit below redeemed + reserved is a 409.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4906,7 +5233,7 @@ export function generateOpenApiDocument() {
           tags: ["promotions"],
           summary: "Set a code's own usage limit for one channel.",
           description: "Requires tenant-wide promotions.manage and Idempotency-Key.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             idempotencyKeyHeaderParameter,
@@ -4943,7 +5270,7 @@ export function generateOpenApiDocument() {
           summary: "Offline voucher discounts honoured without a valid reservation.",
           description:
             "ADR-042 D-2 report. The sale stood at the price paid; no task or approval is created. Requires promotions.read.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
             {
@@ -5063,7 +5390,7 @@ export function generateOpenApiDocument() {
           summary: "Issue a bounded per-order offline return grant.",
           description:
             "Requires a normal authorized human session. Freezes server-authoritative return eligibility (per-line eligible quantities and the net-basis refund ceiling) into an immutable, device/register-bound, short-window grant so the till can offer only pre-authorized return lines/amounts while offline. Refusing a non-returnable order.",
-          security: clerkSecurity,
+          security: accountSecurity,
           parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
           requestBody: jsonRequestBody(
             "Enrolled device, register, and the original order.",
@@ -5103,11 +5430,11 @@ export function generateOpenApiDocument() {
     },
     components: {
       securitySchemes: {
-        clerkSessionToken: {
+        accountToken: {
           type: "http",
           scheme: "bearer",
-          bearerFormat: "JWT",
-          description: "Clerk session token presented as a Bearer credential.",
+          description:
+            "Bearer credential from POST /api/v1/auth/login (Admin Mobile) or POST /api/v1/pos/auth/login (tills).",
         },
       },
       parameters: {
@@ -5188,7 +5515,6 @@ export function generateOpenApiDocument() {
         PayrollCycleSettings: jsonSchema(PayrollCycleSettingsSchema),
         PayrollDue: jsonSchema(PayrollDueSchema),
         MarkPayrollPaidRequest: jsonSchema(MarkPayrollPaidRequestSchema),
-        CreateStaffLoginRequest: jsonSchema(CreateStaffLoginRequestSchema),
         UpdateStaffStatusRequest: jsonSchema(UpdateStaffStatusRequestSchema),
         UpdateStaffProfileRequest: jsonSchema(UpdateStaffProfileRequestSchema),
         AssignStaffRoleRequest: jsonSchema(AssignStaffRoleRequestSchema),
@@ -5220,10 +5546,29 @@ export function generateOpenApiDocument() {
         ReturnsReportResponse: jsonSchema(ReturnsReportResponseSchema),
         PromotionsReportResponse: jsonSchema(PromotionsReportResponseSchema),
         SuppliersReportResponse: jsonSchema(SuppliersReportResponseSchema),
+        ProfitabilityReportResponse: jsonSchema(ProfitabilityReportResponseSchema),
+        ReportInsightsResponse: jsonSchema(ReportInsightsResponseSchema),
+        DailySalesReportResponse: jsonSchema(DailySalesReportResponseSchema),
+        ProductLifecycleListResponse: jsonSchema(ProductLifecycleListResponseSchema),
+        ProductLifecycleResponse: jsonSchema(ProductLifecycleResponseSchema),
         HealthResponse: jsonSchema(HealthResponseSchema),
         ApiError: jsonSchema(ApiErrorSchema),
         PageInfo: jsonSchema(PageInfoSchema),
         MeTenants: jsonSchema(z.array(MeTenantSchema)),
+        InstallationSetup: jsonSchema(InstallationSetupSchema),
+        AccountLoginRequest: jsonSchema(AccountLoginRequestSchema),
+        AccountLoginResponse: jsonSchema(AccountLoginResponseSchema),
+        AccountRecoverRequest: jsonSchema(AccountRecoverRequestSchema),
+        ChangePasswordRequest: jsonSchema(ChangePasswordRequestSchema),
+        CreateRecoveryCodeRequest: jsonSchema(CreateRecoveryCodeRequestSchema),
+        RecoveryCode: jsonSchema(RecoveryCodeSchema),
+        SetMemberPasswordRequest: jsonSchema(SetMemberPasswordRequestSchema),
+        AccountDone: jsonSchema(AccountDoneSchema),
+        ShopSetup: jsonSchema(ShopSetupSchema),
+        SaveShopSetupStepRequest: jsonSchema(SaveShopSetupStepRequestSchema),
+        CompleteShopSetupRequest: jsonSchema(CompleteShopSetupRequestSchema),
+        CreateBusinessRequest: jsonSchema(CreateBusinessRequestSchema),
+        CreateBusinessResponse: jsonSchema(CreateBusinessResponseSchema),
         MeContextResponse: jsonSchema(MeContextResponseSchema),
         ProductSummary: jsonSchema(ProductSummarySchema),
         ProductListResponse: jsonSchema(ProductListResponseSchema),
@@ -5278,9 +5623,11 @@ export function generateOpenApiDocument() {
         StorefrontSubscribeRequest: jsonSchema(StorefrontSubscribeRequestSchema),
         StorefrontSubscribeResponse: jsonSchema(StorefrontSubscribeResponseSchema),
         SubscriberListResponse: jsonSchema(SubscriberListResponseSchema),
+        RemoveSubscriberResponse: jsonSchema(RemoveSubscriberResponseSchema),
         StorefrontTrackOrderRequest: jsonSchema(StorefrontTrackOrderRequestSchema),
         StorefrontTrackedOrder: jsonSchema(StorefrontTrackedOrderSchema),
         StorefrontReturnPolicy: jsonSchema(StorefrontReturnPolicySchema),
+        StorefrontSite: jsonSchema(StorefrontSiteSchema),
         StorefrontReturnRequest: jsonSchema(StorefrontReturnRequestSchema),
         StorefrontReturnRequestResponse: jsonSchema(StorefrontReturnRequestResponseSchema),
         ReturnRequest: jsonSchema(ReturnRequestSchema),
@@ -5341,6 +5688,7 @@ export function generateOpenApiDocument() {
         FulfillOrderRequest: jsonSchema(FulfillOrderRequestSchema),
         CancelOrderRequest: jsonSchema(CancelOrderRequestSchema),
         CollectOrderPaymentRequest: jsonSchema(CollectOrderPaymentRequestSchema),
+        ConfirmOrderRequest: jsonSchema(ConfirmOrderRequestSchema),
         PosContextResponse: jsonSchema(PosContextResponseSchema),
         PosAvailabilityResponse: jsonSchema(PosAvailabilityResponseSchema),
         ListPosSyncConflictsResponse: jsonSchema(ListPosSyncConflictsResponseSchema),

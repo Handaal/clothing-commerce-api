@@ -43,15 +43,17 @@ POS                           ONLINE
 
 - **Single tenant** — every `orders`/`order_lines` row carries a direct `tenant_id` and tenant-safe
   composite FKs.
-- **Single brand** — enforced declaratively (no trigger): a line's `(tenant_id, order_id, brand_id)`
-  references the order, and `(tenant_id, brand_id, product_id)` references `products`, so every line's
-  variant must belong to the order's brand.
+- **Brand per line (mixed-brand orders)** — since 2026-11-28 (ADR-024 amendment) an order may mix
+  brands. Each line's `brand_id` is its product's brand (`(tenant_id, brand_id, product_id)` references
+  `products`); `orders.brand_id` is the order's _home_ brand (storefront brand / first POS line).
+  Brand is a reporting dimension (items sold per brand), not an ownership boundary.
 - **Single currency** — one `currency` on the order; all line prices are resolved in it. No multi-
   currency lines, no FX.
 - **Immutable commercial snapshot** — `unit_price_minor`, `line_total_minor`, and the product/variant
   name, SKU, and option-summary snapshots are frozen at placement and survive later catalog edits or
   archival (all catalog FKs are `ON DELETE RESTRICT`).
-- **No side effects** — Order creation and cancellation never touch inventory or payments.
+- **Core primitive versus orchestration** — the core order primitive does not issue stock or
+  capture payment by itself. POS/online orchestration coordinates those separate domains.
 
 ## Channels
 
@@ -64,10 +66,15 @@ are not implemented.
 
 `actor_membership_id` is the staff Membership that created the order, derived from the verified
 authorization context (never from caller input). It is `NULL` for system/ONLINE origin. Customer
-identity is a **separate future domain**; ONLINE customer order creation will use a dedicated public
-orchestration layer and is not implemented in Phase 2D.
+identity is a separate domain. The later public checkout orchestration binds guest customers and
+immutable delivery/contact snapshots; management/POS customer workflows also exist. See
+[customer balances](../customers/customer-balances.md) and [online commerce](online-commerce-core.md).
 
-## Future integration seams (documented, not built)
+## Original Phase 2D integration seams
+
+The table below records the original order foundation. Payment, fulfillment, customers, returns,
+inventory orchestration and reporting were subsequently implemented; read
+[current platform state](../platform/current-v1-state.md) for present scope.
 
 | Future domain                 | References                                                                | Phase 2D preparation                       |
 | ----------------------------- | ------------------------------------------------------------------------- | ------------------------------------------ |

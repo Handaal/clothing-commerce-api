@@ -4,7 +4,7 @@
 
 1. This file.
 2. The canonical platform state: [`docs/platform/current-v1-state.md`](docs/platform/current-v1-state.md)
-   (verified merged state, completed phases, invariants, deferred decisions, roadmap).
+   (reviewed local state and historical context, completed phases, invariants, deferred decisions, roadmap).
 3. Relevant architecture docs (`docs/architecture/*`, `docs/decisions/ADR-*`) and the preceding phase doc.
 4. The current SDK contract (`packages/sdk/README.md`).
 

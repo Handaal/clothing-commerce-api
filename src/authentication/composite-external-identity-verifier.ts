@@ -3,22 +3,17 @@ import type { ExternalIdentityVerifier } from "./external-identity";
 import { NotAPosToken, PosTokenVerifier } from "./pos-token";
 
 /**
- * Dispatches a request to the right authentication provider without changing anything downstream of
- * `{ provider, subject }`:
+ * Accepts the platform's two bearer credentials (ADR-045), both resolving to a `pos_pin` identity:
  *
- *   • a bearer JWT with `iss === "pos"` → PosTokenVerifier → { provider: "pos_pin", subject }
- *   • anything else (a Clerk session token) → ClerkRequestVerifier → { provider: "clerk", subject }
+ *   • a JWT with `iss === "pos"` → till sign-in (PosTokenVerifier)
+ *   • anything else              → Admin Mobile session (AppSessionVerifier)
  *
- * The POS verifier runs first and signals `NotAPosToken` when the request is not POS-shaped; only then do
- * we fall through to Clerk. A POS-shaped but invalid token is a hard failure from the POS verifier and is
- * NOT retried against Clerk. Mobile/admin/storefront keep using Clerk, untouched.
- *
- * When the POS provider is dormant (no `POS_AUTH_SIGNING_KEY`), `posVerifier` is absent and every request
- * routes straight to Clerk — identical to today's behaviour.
+ * A POS-shaped but invalid token is a hard failure and is never retried as an app session. When
+ * `POS_AUTH_SIGNING_KEY` is unset `posVerifier` is absent and till tokens are simply not accepted.
  */
 export class CompositeExternalIdentityVerifier implements ExternalIdentityVerifier {
   constructor(
-    private readonly clerkVerifier: ExternalIdentityVerifier,
+    private readonly appSessionVerifier: ExternalIdentityVerifier,
     private readonly posVerifier: PosTokenVerifier | null,
   ) {}
 
@@ -27,10 +22,9 @@ export class CompositeExternalIdentityVerifier implements ExternalIdentityVerifi
       try {
         return await this.posVerifier.verifyRequest(request);
       } catch (error) {
-        // Not a POS token → let Clerk try. Any other error (invalid POS token) propagates unchanged.
         if (!(error instanceof NotAPosToken)) throw error;
       }
     }
-    return this.clerkVerifier.verifyRequest(request);
+    return this.appSessionVerifier.verifyRequest(request);
   }
 }

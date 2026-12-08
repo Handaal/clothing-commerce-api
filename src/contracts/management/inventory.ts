@@ -33,7 +33,11 @@ export const InventoryBalanceSchema = z.object({
 
 export type InventoryBalance = z.infer<typeof InventoryBalanceSchema>;
 
-export const InventoryListResponseSchema = paginated(InventoryBalanceSchema);
+// The list also carries the tenant-wide running-low threshold (business settings) so a stock screen can
+// highlight low rows (1…lowStockThreshold on hand) without a separate settings.read grant.
+export const InventoryListResponseSchema = paginated(InventoryBalanceSchema).extend({
+  lowStockThreshold: z.number().int().min(1).max(1000),
+});
 export type InventoryListResponse = z.infer<typeof InventoryListResponseSchema>;
 
 /**

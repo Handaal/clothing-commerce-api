@@ -76,6 +76,18 @@ function parse<T>(
   return result.data;
 }
 
+/** The DB hero carries the featured product as a raw row projection; shape it like catalog products. */
+function shapePublicHero(raw: unknown) {
+  const { featuredProduct, ...rest } = (raw ?? {}) as Record<string, unknown>;
+  return PublicStorefrontHeroSchema.parse({
+    ...rest,
+    featuredProduct:
+      featuredProduct === null || featuredProduct === undefined
+        ? null
+        : shapePublicProduct(featuredProduct),
+  });
+}
+
 const DbPublicContentSchema = z.object({
   hero: z.unknown().nullable(),
   featuredHeading: z.string().nullable(),
@@ -145,14 +157,13 @@ export class MerchandisingService {
   ) {
     const proof = await this.authorize(context, MerchandisingPermission.content);
     const body = parse(UpdateStorefrontContentRequestSchema, input, "INVALID_STOREFRONT_CONTENT");
-    const image = body.hero.image;
-    // The image must be one this tenant obtained from the hero-image intent (DB re-checks the prefix).
-    if (
-      image &&
+    // Images must be ones this tenant obtained from the hero-image intent (DB re-checks the prefix).
+    const outsideTenant = (image: { bucket: string; path: string } | null | undefined) =>
+      !!image &&
       (image.bucket !== CATALOG_MEDIA_BUCKET ||
         !image.path.startsWith(`${context.tenant.id}/storefront/`) ||
-        image.path.includes(".."))
-    ) {
+        image.path.includes(".."));
+    if (outsideTenant(body.hero.image) || outsideTenant(body.hero.mobileImage)) {
       throw new MerchandisingError(
         "INVALID_STOREFRONT_CONTENT",
         "The hero image must be uploaded through the storefront hero-image intent.",
@@ -237,7 +248,7 @@ export class MerchandisingService {
       await this.repository.getPublicStorefrontContent(tenantId, brandId),
     );
     return {
-      hero: raw.hero === null ? null : PublicStorefrontHeroSchema.parse(raw.hero),
+      hero: raw.hero === null ? null : shapePublicHero(raw.hero),
       featuredHeading: raw.featuredHeading,
       featuredProducts: raw.featuredProducts.map(shapePublicProduct),
       featuredCollections: raw.featuredCollections.map(shapeCollectionSummary),

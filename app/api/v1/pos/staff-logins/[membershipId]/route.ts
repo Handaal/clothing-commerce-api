@@ -10,7 +10,8 @@ import { StaffPathSchema } from "../../../../../../src/staff/request";
 type RouteContext = { params: Promise<{ membershipId: string }> };
 
 /**
- * Update a pos_pin account's cafe-style POS UI access (display name + posRole + posPermissions). Membership
+ * Update a pos_pin account's cafe-style POS UI access (display name + posRole + posPermissions).
+ * Changing posRole also moves the person to the matching server role in the same transaction. Membership
  * lifecycle (activate/suspend/deactivate) stays on the existing staff status path. Requires staff.manage.
  */
 export async function PATCH(request: Request, route: RouteContext) {

@@ -4,10 +4,9 @@
 // HTTP (mirrors test-offline-pos-http-isolated). Replaces the shared-CLI stub that reset + stopped the
 // shared dev project. Never touches the shared dev project; cleans up only this run's resources.
 //
-// AUTH: the server verifies Clerk RS256 JWTs using CLERK_JWT_KEY with a per-run local test key — the
-// repo's standard local-test path, NOT a verifier override or production bypass (production sets
-// CLERK_JWT_KEY to the real Clerk key). No production auth is weakened.
-import { generateKeyPairSync, sign, webcrypto as crypto } from "node:crypto";
+// AUTH: ordinary POS tokens signed with a per-run key (scripts/local-test-session.mjs). No server bypass.
+import { BIND_FIXTURE_IDENTITIES_SQL, createTestSessions } from "./local-test-session.mjs";
+import { webcrypto as crypto } from "node:crypto";
 import {
   bootIsolatedApiServer,
   createIsolatedStack,
@@ -27,34 +26,16 @@ const removeInterruptHandlers = handleInterrupts(() => {
 try {
   // phase_2l_online depends on phase_2h_pos_sale (shared tenant/brand FKs), so both are required.
   stack.applyFixtures(["phase_2h_pos_sale.setup.sql", "phase_2l_online.setup.sql"]);
+  stack.sql(BIND_FIXTURE_IDENTITIES_SQL);
   const status = stack.getStatus();
 
-  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const baseUrl = `http://127.0.0.1:${nextPort}`;
-  const now = Math.floor(Date.now() / 1000);
-  const part = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const payload =
-    part({ alg: "RS256", typ: "JWT", kid: "local-acceptance" }) +
-    "." +
-    part({
-      sub: "pos-full",
-      sid: "sess_local_acceptance",
-      iss: "https://clerk.local.test",
-      azp: baseUrl,
-      iat: now,
-      nbf: now - 5,
-      exp: now + 3600,
-    });
-  const token =
-    payload + "." + sign("RSA-SHA256", Buffer.from(payload), privateKey).toString("base64url");
+  const sessions = createTestSessions();
+  const token = sessions.issueToken("pos-full");
 
   const serverEnv = {
     SUPABASE_URL: status.API_URL,
     SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
-    CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from("clerk.local.test$").toString("base64")}`,
-    CLERK_SECRET_KEY: "sk_test_local_acceptance_only",
-    CLERK_JWT_KEY: publicKey.export({ type: "spki", format: "pem" }).toString(),
-    CLERK_AUTHORIZED_PARTIES: baseUrl,
+    POS_AUTH_SIGNING_KEY: sessions.signingKey,
     OFFLINE_PIN_KEK: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
   };
   const server = await bootIsolatedApiServer({ stack, nextPort, env: serverEnv });

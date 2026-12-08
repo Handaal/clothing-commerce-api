@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  balanceReminderMessage,
   customerOrderConfirmMessage,
   orderConfirmationMessage,
   orderShippedMessage,
@@ -82,5 +83,33 @@ describe("orderShippedMessage", () => {
     expect(
       orderShippedMessage({ storeName: "Zee", orderReference: "7", language: "ar" }),
     ).toContain("في الطريق");
+  });
+});
+
+describe("balanceReminderMessage", () => {
+  it("names the balance and the promised date", () => {
+    const text = balanceReminderMessage({
+      storeName: "Zee",
+      customerName: "Sherif Osama",
+      balanceLabel: "EGP 999",
+      dueDateLabel: "5 Dec 2026",
+    });
+    expect(text).toContain("Hi Sherif,");
+    expect(text).toContain("EGP 999");
+    expect(text).toContain("agreed payment date is 5 Dec 2026");
+  });
+
+  it("says it is due now when overdue, in Arabic too", () => {
+    expect(
+      balanceReminderMessage({
+        storeName: "Zee",
+        balanceLabel: "EGP 1",
+        dueDateLabel: "1 Dec",
+        overdue: true,
+      }),
+    ).toContain("It was due on 1 Dec");
+    expect(
+      balanceReminderMessage({ storeName: "Zee", balanceLabel: "EGP 1", language: "ar" }),
+    ).toContain("المتبقي من حسابك EGP 1");
   });
 });

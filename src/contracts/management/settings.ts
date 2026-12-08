@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { paginated } from "../common/pagination";
 import { CurrencySchema } from "../common/serialization";
+import { ReceiptDesignSchema } from "../common/receipt-design";
 
 /**
  * Operational-settings DTOs (Phase 2R-A). These expose the EXISTING organization/config tables through a
@@ -36,6 +37,10 @@ export const BusinessSettingsSchema = z.object({
   contactEmail: z.string().nullable(),
   contactPhone: z.string().nullable(),
   taxIdentifier: z.string().nullable(),
+  /** Tenant-wide running-low threshold: 1…lowStockThreshold units on hand is "low", 0 is out of stock. */
+  lowStockThreshold: z.number().int().min(1).max(1000),
+  /** Printed receipt texts and line switches, used by every till. */
+  receipt: ReceiptDesignSchema.prefault({}),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -49,6 +54,8 @@ export const UpdateBusinessRequestSchema = z
     countryCode: CountryCode.nullable().optional(),
     taxIdentifier: optText(100),
     defaultCurrency: CurrencySchema,
+    lowStockThreshold: z.number().int().min(1).max(1000),
+    receipt: ReceiptDesignSchema.strict(),
   })
   .partial()
   .strict()
@@ -321,6 +328,8 @@ export const StorefrontSettingsSchema = z.object({
   inventoryLocationId: Uuid,
   currency: CurrencySchema,
   codEnabled: z.boolean(),
+  // SDK 0.68: this brand is the one the website sells under (its checkout + delivery apply online).
+  isWebsiteBrand: z.boolean().optional(),
 });
 export const UpsertStorefrontSettingsRequestSchema = z
   .object({

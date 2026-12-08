@@ -62,43 +62,15 @@ export type PosPinReauthenticator = (
   pin: string,
 ) => Promise<{ membershipId: string } | null>;
 
-// A small built-in deny list (ADR-042 §6.3); the length and username/PIN rules do most of the work.
-const COMMON_PASSWORDS = new Set([
-  "1234567890",
-  "0123456789",
-  "0987654321",
-  "1111111111",
-  "password12",
-  "password123",
-  "password1234",
-  "qwertyuiop",
-  "qwerty1234",
-  "qwerty12345",
-  "asdfghjkl1",
-  "iloveyou12",
-  "letmein123",
-  "welcome123",
-  "admin12345",
-  "abc1234567",
-  "abcdefghij",
-  "passw0rd12",
-  "changeme12",
-  "1q2w3e4r5t",
-]);
+/** Shortest accepted POS override password (owner decision 2026-12-01: minimum 4, no maximum). */
+export const POS_OVERRIDE_PASSWORD_MIN_LENGTH = 4;
 
-/** ADR-042 §6.3 policy for the separate POS override password. Returns true when acceptable. */
-export function isAcceptableOverridePassword(
-  password: string,
-  username: string,
-  pin: string,
-): boolean {
-  if (password.length < 10 || password.length > 128) return false;
-  const lower = password.toLowerCase();
-  if (username.trim() !== "" && lower.includes(username.trim().toLowerCase())) return false;
-  if (pin !== "" && password.includes(pin)) return false;
-  if (COMMON_PASSWORDS.has(lower)) return false;
-  if (new Set(password).size < 4) return false;
-  return true;
+/**
+ * Policy for the separate POS override password: at least 4 characters, no maximum and no other rules
+ * (owner decision 2026-12-01, replacing the ADR-042 §6.3 proposal of 10+ characters with a deny list).
+ */
+export function isAcceptableOverridePassword(password: string): boolean {
+  return password.length >= POS_OVERRIDE_PASSWORD_MIN_LENGTH;
 }
 
 function branch(id: string) {
@@ -339,7 +311,7 @@ export class OfflinePosService {
     if (account === null || account.membershipId !== context.membership.id) {
       throw new OfflinePosError("OFFLINE_SIGNATURE_INVALID");
     }
-    if (!isAcceptableOverridePassword(input.password, input.username, input.pin)) {
+    if (!isAcceptableOverridePassword(input.password)) {
       throw new OfflinePosError("OVERRIDE_PASSWORD_REJECTED");
     }
     const verifier = deriveOverrideServerVerifier(input.password, OVERRIDE_VERIFIER_PARAMS);

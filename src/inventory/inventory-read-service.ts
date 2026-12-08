@@ -25,7 +25,7 @@ export class InventoryReadService {
   async listBalances(
     context: AuthorizationContext,
     params: InventoryListParams,
-  ): Promise<Paginated<InventoryBalance>> {
+  ): Promise<Paginated<InventoryBalance> & { readonly lowStockThreshold: number }> {
     const cursorKey = params.cursor !== null ? decodeInventoryCursor(params.cursor) : null;
 
     const visibility = deriveInventoryReadVisibility(context);
@@ -52,28 +52,37 @@ export class InventoryReadService {
         throw new AuthorizationError("PERMISSION_DENIED");
       }
       if (!visibility.canRead) {
-        return emptyPage();
+        return {
+          ...emptyPage(),
+          lowStockThreshold: await this.repository.lowStockThreshold(context.tenant.id),
+        };
       }
     }
 
-    const rows = await this.repository.listBalances({
-      tenantId: context.tenant.id,
-      visibility,
-      filters: {
-        ...(params.inventoryLocationId !== undefined
-          ? { inventoryLocationId: params.inventoryLocationId }
-          : {}),
-        ...(params.variantId !== undefined ? { variantId: params.variantId } : {}),
-      },
-      fetchLimit: params.limit + 1,
-      cursor: cursorKey,
-    });
+    const [rows, lowStockThreshold] = await Promise.all([
+      this.repository.listBalances({
+        tenantId: context.tenant.id,
+        visibility,
+        filters: {
+          ...(params.inventoryLocationId !== undefined
+            ? { inventoryLocationId: params.inventoryLocationId }
+            : {}),
+          ...(params.variantId !== undefined ? { variantId: params.variantId } : {}),
+        },
+        fetchLimit: params.limit + 1,
+        cursor: cursorKey,
+      }),
+      this.repository.lowStockThreshold(context.tenant.id),
+    ]);
 
-    return buildPage(
-      rows,
-      params.limit,
-      (row) => row.balance,
-      (row) => encodeInventoryCursor(row.cursor),
-    );
+    return {
+      ...buildPage(
+        rows,
+        params.limit,
+        (row) => row.balance,
+        (row) => encodeInventoryCursor(row.cursor),
+      ),
+      lowStockThreshold,
+    };
   }
 }
