@@ -36,6 +36,15 @@ export const PricingBreakdownSchema = z.object({
   totalMinor: NonNegativeIntegerSchema,
   // "none" when no code was entered, "valid" when the entered code applied, "invalid" otherwise.
   codeStatus: z.enum(["none", "valid", "invalid"]),
+  // SDK 0.68: why a real code did not apply (null/absent when it applied or none was entered).
+  codeHint: z
+    .object({
+      reason: z.enum(["minimum_not_met", "no_eligible_items"]),
+      minSubtotalMinor: NonNegativeIntegerSchema.nullable(),
+      shortByMinor: NonNegativeIntegerSchema.nullable(),
+    })
+    .nullable()
+    .optional(),
   promotion: AppliedPromotionSchema.nullable(),
 });
 export type PricingBreakdown = z.infer<typeof PricingBreakdownSchema>;

@@ -1,5 +1,5 @@
+import { BIND_FIXTURE_IDENTITIES_SQL, createTestSessions } from "./local-test-session.mjs";
 import { spawn, spawnSync } from "node:child_process";
-import { generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync, cpSync, mkdirSync, writeFileSync, symlinkSync, existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
@@ -153,46 +153,26 @@ try {
   // linkable identities, duplicate-email pair, and catalog role/scope fixtures.
   for (const file of ["phase_2h_pos_sale.setup.sql", "phase_2o_staff.setup.sql"])
     sql(readFileSync(join(root, "supabase/tests", file), "utf8"));
+  sql(BIND_FIXTURE_IDENTITIES_SQL);
 
   const local = JSON.parse(
     run(process.execPath, [supabase, "status", "--workdir", isolated, "--output", "json"], {
       redacted: true,
     }).stdout,
   );
-  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const sessions = createTestSessions();
   const baseUrl = `http://127.0.0.1:${nextPort}`;
   const apiUrl = new URL(local.API_URL);
   if (!["127.0.0.1", "localhost"].includes(apiUrl.hostname) || apiUrl.port !== String(apiPort))
     throw new Error("Isolated Supabase returned unexpected API routing");
-  const now = Math.floor(Date.now() / 1000);
-  const part = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-  const issueToken = (subject) => {
-    const content =
-      part({ alg: "RS256", typ: "JWT", kid: "local-acceptance" }) +
-      "." +
-      part({
-        sub: subject,
-        sid: "sess_" + subject,
-        iss: "https://clerk.local.test",
-        azp: baseUrl,
-        iat: now,
-        nbf: now - 5,
-        exp: now + 3600,
-      });
-    return (
-      content + "." + sign("RSA-SHA256", Buffer.from(content), privateKey).toString("base64url")
-    );
-  };
-  // The base staff actor (membership 2a…12-01, identity 2a…10-01) is bound to clerk subject "pos-full"
+  const { issueToken } = sessions;
+  // The base staff actor (membership 2a…12-01, identity 2a…10-01) is bound to subject "pos-full"
   // and is the tenant-wide staff.manage administrator seeded by phase_2o_staff.setup.sql.
   const env = {
     ...process.env,
     SUPABASE_URL: local.API_URL,
     SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY,
-    CLERK_PUBLISHABLE_KEY: `pk_test_${Buffer.from("clerk.local.test$").toString("base64")}`,
-    CLERK_SECRET_KEY: "sk_test_local_acceptance_only",
-    CLERK_JWT_KEY: publicKey.export({ type: "spki", format: "pem" }).toString(),
-    CLERK_AUTHORIZED_PARTIES: baseUrl,
+    POS_AUTH_SIGNING_KEY: sessions.signingKey,
     STAFF_TEST_URL: baseUrl,
     STAFF_TEST_CONTAINER: dbContainer,
     STAFF_TEST_TENANT_ID: "2a000001-0000-4000-8000-000000000001",
@@ -249,7 +229,7 @@ try {
   }
   if (!ready) throw new Error(`API server did not start: ${diagnostic}`);
   process.stdout.write(
-    "Real Next.js API and local Supabase ready; using locally signed Clerk-verifiable test session.\n",
+    "Real Next.js API and local Supabase ready; using locally signed test session.\n",
   );
   // Drive the REAL Admin-Mobile staff UI (scenarios A–N, incl. Admin-side H and J) over real HTTP.
   run(

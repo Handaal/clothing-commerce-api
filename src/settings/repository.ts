@@ -22,6 +22,7 @@ import {
 import { StorefrontDeliverySettingsSchema } from "../contracts/storefront/delivery";
 import { InvalidCursorError } from "../management/cursor";
 import { settingsDatabaseError } from "./errors";
+import { ShopSetupSchema, type SaveShopSetupStepRequest } from "../contracts/management/shop-setup";
 import type {
   BrandListQuery,
   BranchListQuery,
@@ -57,6 +58,29 @@ function pageInfo(ids: string[], limit: number, sort: string) {
 
 export class SettingsRepository {
   constructor(private readonly client: SupabaseClient) {}
+  async getShopSetup(proof: AuthorizedOperationContext) {
+    return this.rpc("shop_setup_status", { p_tenant: this.tenant(proof) }, ShopSetupSchema);
+  }
+  async saveShopSetupStep(
+    proof: AuthorizedOperationContext,
+    key: string,
+    input: SaveShopSetupStepRequest,
+  ) {
+    await this.rpc(
+      "save_shop_setup_step",
+      { p_tenant: this.tenant(proof), p_actor: this.actor(proof), p_key: key, p_input: input },
+      z.object({ saved: z.literal(true) }),
+    );
+    return this.getShopSetup(proof);
+  }
+  async completeShopSetup(proof: AuthorizedOperationContext, key: string) {
+    await this.rpc(
+      "complete_shop_setup",
+      { p_tenant: this.tenant(proof), p_actor: this.actor(proof), p_key: key },
+      z.object({ saved: z.literal(true) }),
+    );
+    return this.getShopSetup(proof);
+  }
 
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);

@@ -138,5 +138,19 @@ begin
   assert v_cnt = 1, 'tenant B sees only its own published product';
   reset role;
 
+  -- 18. archive is reversible (20261202120000): archiving a published product force-unpublishes it;
+  --     reactivating brings it back to active, clears the archive stamp, and leaves it unpublished.
+  set role service_role;
+  select status, storefront_status into v_status, v_sf
+    from catalog_private.set_product_status(v_other_tenant, v_other_product,'archived','Discontinued','ok-6');
+  assert v_status = 'archived' and v_sf = 'unpublished', 'archive force-unpublishes';
+  select status, storefront_status into v_status, v_sf
+    from catalog_private.set_product_status(v_other_tenant, v_other_product,'active',null,'ok-7');
+  assert v_status = 'active' and v_sf = 'unpublished', 'reactivated product is active but stays unpublished';
+  reset role;
+  select count(*) into v_cnt from public.products
+    where id = v_other_product and status = 'active' and archived_at is null and archive_reason is null;
+  assert v_cnt = 1, 'reactivation clears archived_at and archive_reason';
+
   raise notice 'ALL_CATALOG_ACCEPTANCE_ASSERTIONS_PASSED';
 end $$;

@@ -173,5 +173,6 @@ function orderOperationCapabilities(context: AuthorizationContext) {
     canFulfill: has("orders.fulfill") && has("inventory.issue"),
     canCancel: has("orders.cancel"),
     canCollect: has("orders.fulfill"),
+    canConfirm: has("orders.fulfill"),
   };
 }

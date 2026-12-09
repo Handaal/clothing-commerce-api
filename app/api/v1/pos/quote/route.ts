@@ -17,6 +17,7 @@ export async function POST(request: Request) {
         registerId: body.registerId,
         lines: body.lines,
         promotionCode: body.promotionCode ?? null,
+        manualDiscount: body.manualDiscount ?? null,
       }),
   });
 }

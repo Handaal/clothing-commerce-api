@@ -1,11 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { ReceiptDesignSchema } from "../contracts/common/receipt-design";
+
 import { SupabaseFulfillmentRepository } from "../fulfillments/supabase-fulfillment-repository";
 import { OrderPermission } from "../orders/model";
 import { SupabaseOrdersRepository } from "../orders/supabase-orders-repository";
 import { assertPosSaleExecutionProof, type PosSaleExecutionProof } from "./execution-proof";
 import { PosSaleError } from "./errors";
+import { toDbManualDiscount } from "./manual-discount";
 import type {
   PaymentResult,
   PosBusinessIdentity,
@@ -71,6 +74,7 @@ const BusinessIdentitySchema = z.object({
   display_name: z.string(),
   legal_name: z.string().nullable(),
   tax_identifier: z.string().nullable(),
+  receipt_design: ReceiptDesignSchema,
 });
 
 const LocationSchema = z.object({
@@ -167,6 +171,8 @@ function mapError(error: DatabaseErrorLike): Error {
       return new PosSaleError("CROSS_BRAND_ORDER");
     case "PS030":
       return new PosSaleError("CASH_RECEIVED_INSUFFICIENT");
+    case "PS026":
+      return new PosSaleError("MANUAL_DISCOUNT_OUT_OF_RANGE");
     case "23514":
       return new PosSaleError("INSUFFICIENT_STOCK");
     case "23503":
@@ -212,6 +218,9 @@ export class SupabasePosSaleRepository implements PosSaleRepository {
         })),
         ...(intent.tenders ? { tenders: toDbTenders(intent.tenders) } : {}),
         ...(intent.amountPaidMinor !== null ? { amount_paid_minor: intent.amountPaidMinor } : {}),
+        ...(intent.manualDiscount
+          ? { manual_discount: toDbManualDiscount(intent.manualDiscount) }
+          : {}),
       },
     });
     if (error) throw mapError(error);
@@ -255,7 +264,7 @@ export class SupabasePosSaleRepository implements PosSaleRepository {
   async getBusinessIdentity(tenantId: string): Promise<PosBusinessIdentity> {
     const { data, error } = await this.client
       .from("tenants")
-      .select("display_name,legal_name,tax_identifier")
+      .select("display_name,legal_name,tax_identifier,receipt_design")
       .eq("id", tenantId)
       .maybeSingle();
     if (error) throw mapError(error);
@@ -264,6 +273,7 @@ export class SupabasePosSaleRepository implements PosSaleRepository {
       displayName: row.display_name,
       legalName: row.legal_name,
       taxIdentifier: row.tax_identifier,
+      receipt: row.receipt_design,
     };
   }
 
@@ -318,6 +328,7 @@ export class SupabasePosSaleRepository implements PosSaleRepository {
         ? { name: command.customer.name, phone: command.customer.phone }
         : null,
       p_amount_paid_minor: command.amountPaidMinor,
+      p_manual_discount: command.manualDiscount ? toDbManualDiscount(command.manualDiscount) : null,
       p_lines: command.lines.map((line) => ({
         variant_id: line.variantId,
         product_id: line.productId,

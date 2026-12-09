@@ -40,6 +40,8 @@ export class OnlineOrderOperationsService {
     const order = await this.orderService.getOrder(context, { orderId });
     if (order.channel !== "online") throw new FulfillmentError("ORDER_CHANNEL_UNSUPPORTED");
     if (order.status === "cancelled") throw new FulfillmentError("ORDER_CANCELLED");
+    // Confirmation is write-once, so this read cannot go stale in the unsafe direction.
+    if (!order.confirmedAt) throw new FulfillmentError("ORDER_NOT_CONFIRMED");
 
     const lineIdByNumber = new Map(order.lines.map((line) => [line.lineNumber, line.id]));
     const seen = new Set<number>();
@@ -65,6 +67,14 @@ export class OnlineOrderOperationsService {
       idempotencyKey,
       lines,
     });
+    return this.ordersReadService.getOrder(context, orderId);
+  }
+
+  /** Staff confirmed the order with the customer; required before anything ships. Idempotent. */
+  async confirm(context: AuthorizationContext, orderId: string): Promise<OrderDetailResponse> {
+    const order = await this.orderService.getOrder(context, { orderId });
+    if (order.channel !== "online") throw new FulfillmentError("ORDER_CHANNEL_UNSUPPORTED");
+    await this.orderService.confirmOnlineOrder(context, { orderId });
     return this.ordersReadService.getOrder(context, orderId);
   }
 

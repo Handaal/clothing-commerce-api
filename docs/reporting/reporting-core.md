@@ -115,3 +115,23 @@ never constructs a URL or parses the payload. `getContext().access.reports?.canR
   determinism) and `tests/reporting/export.test.ts` (reports.read required, unsupported dataset rejected,
   date-range bound, per-currency projection, no supplier cost columns).
 - OpenAPI drift/structure and the SDK consumer gate cover the surface (including the `text/csv` export).
+
+## Sales per day — SDK 0.59, migration `20261129140000`
+
+`GET /api/v1/reports/daily-sales?startDate&endDate` (`getDailySalesReport`, tenant-wide `reports.read`,
+at most 366 days) → `reporting_private.report_daily_sales`. One row per tenant-local day, **every day
+present** (a day without sales is a zero row in the tenant's default currency): orders (till / website),
+units sold, gross, discounts (promotions + cashier discounts), net, delivery fees (never counted as sales),
+average order, estimated gross profit (current unit costs; `unitsWithoutCost` says how complete it is),
+returns / returned units / refunds booked that day, distinct named customers, busiest hour, first and last
+sale time, payments by method and the top 5 items. Same boundary as the other reports (SECURITY DEFINER
+owned by `reporting_reader`, EXECUTE for `service_role` only). Shown in the POS (Reports → Sales per day)
+and Admin Mobile (Reports → sales per day).
+
+## Running-low threshold — SDK 0.61, migration `20261201130000`
+
+`/reports/insights` `stock.runningLowItems` counts variants with 1…N units on hand in total. N is
+`?lowStockThreshold` when given, otherwise the business's saved `lowStockThreshold` (business settings,
+default 5; previously a fixed 3). The response's `stock.lowStockThreshold` echoes the value used. The
+same saved value drives the POS Inventory row highlighting (see
+[operational settings](../settings/operational-settings-core.md)).

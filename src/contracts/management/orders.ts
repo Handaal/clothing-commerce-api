@@ -53,6 +53,9 @@ export const OrderSummarySchema = z.object({
   // Online orders: the payment status (cash on delivery stays `pending` until staff mark it collected
   // on delivery, then `captured`). Absent for POS orders.
   paymentStatus: PaymentStatusSchema.nullable().optional(),
+  // SDK 0.66: when staff confirmed an ONLINE order with the customer; null while it awaits confirmation.
+  // An unconfirmed order cannot be shipped. Absent for POS orders.
+  confirmedAt: IsoDateTimeSchema.nullable().optional(),
 });
 
 export type OrderSummary = z.infer<typeof OrderSummarySchema>;
@@ -92,7 +95,26 @@ export const FulfillmentProgressSchema = z.object({
   lines: z.array(FulfillmentProgressLineSchema),
 });
 
+/** SDK 0.66: what an in-store sale's receipt reprint needs (POS orders only). */
+export const OrderSaleReceiptSchema = z.object({
+  cashierName: z.string().nullable(),
+  // Totals before and after discounts; customer comes from `commerce`.
+  grossSubtotalMinor: NonNegativeIntegerSchema,
+  discountTotalMinor: NonNegativeIntegerSchema,
+  // Every tender taken at the till; below the order total on a pay-in-installments sale.
+  payments: z.array(
+    z.object({
+      method: z.string(),
+      amountMinor: NonNegativeIntegerSchema,
+      cashReceivedMinor: NonNegativeIntegerSchema.nullable(),
+      changeMinor: NonNegativeIntegerSchema.nullable(),
+    }),
+  ),
+});
+export type OrderSaleReceipt = z.infer<typeof OrderSaleReceiptSchema>;
+
 export const OrderDetailResponseSchema = z.object({
+  sale: OrderSaleReceiptSchema.optional(),
   returns: OrderReturnSummarySchema.optional(),
   commerce: OrderCommerceDetailsSchema.optional(),
   header: OrderSummarySchema,
@@ -119,6 +141,13 @@ export const FulfillOrderRequestSchema = z
   })
   .strict();
 export type FulfillOrderRequest = z.infer<typeof FulfillOrderRequestSchema>;
+
+/**
+ * Confirm an ONLINE order with the customer (POST /orders/{orderId}/confirm, Idempotency-Key required).
+ * Required before anything ships; confirming again replays.
+ */
+export const ConfirmOrderRequestSchema = z.object({}).strict();
+export type ConfirmOrderRequest = z.infer<typeof ConfirmOrderRequestSchema>;
 
 /** Staff cancellation of an unfulfilled ONLINE order (POST /orders/{orderId}/cancel). */
 export const CancelOrderRequestSchema = z

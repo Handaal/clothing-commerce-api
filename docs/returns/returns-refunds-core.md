@@ -53,13 +53,13 @@ business decision, not an implicit side effect here.
 or `enabled=false`, disables new returns. Migrations enable no tenant. Integrity checks above always
 apply and cannot be disabled by policy.
 
-| Setting                   | Meaning                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `enabled`                 | Explicit tenant opt-in; default false.                                   |
-| `window_days`             | Optional age limit from placement; null adds no policy limit.            |
-| `allowed_reasons`         | Optional exact allowed reason strings; null permits any nonblank reason. |
-| `manual_refunds_enabled`  | Explicit permission to record manual cash/COD settlement; default false. |
-| `max_manual_refund_minor` | Optional per-refund manual settlement ceiling; null adds no limit.       |
+| Setting                   | Meaning                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| `enabled`                 | Explicit tenant opt-in; default false.                                                    |
+| `window_days`             | Optional age limit from delivery (latest fulfilment, else placement); null adds no limit. |
+| `allowed_reasons`         | Optional exact allowed reason strings; null permits any nonblank reason.                  |
+| `manual_refunds_enabled`  | Explicit permission to record manual cash/COD settlement; default false.                  |
+| `max_manual_refund_minor` | Optional per-refund manual settlement ceiling; null adds no limit.                        |
 
 The disposable test fixture opts into a 30-day window and manual settlement solely to exercise the
 technical behavior. It is not a recommended production policy. Final return windows, reasons,

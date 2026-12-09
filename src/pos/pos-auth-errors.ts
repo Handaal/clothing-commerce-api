@@ -8,6 +8,10 @@ export type PosAuthErrorCode =
   | "POS_LOGIN_ESCALATION_DENIED"
   // ADR-043: demoting/deactivating the last active POS admin of a tenant (SQLSTATE ST414).
   | "LAST_POS_ADMIN"
+  // Cashier/manager change with no suitable server role to move to (SQLSTATE ST415).
+  | "POS_ROLE_UNAVAILABLE"
+  // Creating an account with the Owner role without being an owner (SQLSTATE ST416).
+  | "OWNER_REQUIRED"
   | "IDEMPOTENCY_CONFLICT";
 
 const status: Record<PosAuthErrorCode, 401 | 403 | 404 | 409 | 429 | 503> = {
@@ -17,6 +21,8 @@ const status: Record<PosAuthErrorCode, 401 | 403 | 404 | 409 | 429 | 503> = {
   POS_LOGIN_NOT_FOUND: 404,
   POS_LOGIN_ESCALATION_DENIED: 403,
   LAST_POS_ADMIN: 409,
+  POS_ROLE_UNAVAILABLE: 409,
+  OWNER_REQUIRED: 403,
   IDEMPOTENCY_CONFLICT: 409,
 };
 
@@ -27,6 +33,8 @@ const message: Record<PosAuthErrorCode, string> = {
   POS_LOGIN_NOT_FOUND: "The POS login does not exist.",
   POS_LOGIN_ESCALATION_DENIED: "This change would affect permissions the caller does not hold.",
   LAST_POS_ADMIN: "The change would leave the business without an active POS administrator.",
+  POS_ROLE_UNAVAILABLE: "There is no suitable role to move this person to.",
+  OWNER_REQUIRED: "Only an owner can do this.",
   IDEMPOTENCY_CONFLICT: "The request key was reused with a different payload.",
 };
 
@@ -46,8 +54,13 @@ export function posAuthDatabaseError(error: { code?: string; message?: string })
       return new PosAuthError("POS_LOGIN_NOT_FOUND");
     case "ST403":
       return new PosAuthError("POS_LOGIN_ESCALATION_DENIED");
+    case "ST412": // The last person who can manage staff.
     case "ST414":
       return new PosAuthError("LAST_POS_ADMIN");
+    case "ST415":
+      return new PosAuthError("POS_ROLE_UNAVAILABLE");
+    case "ST416":
+      return new PosAuthError("OWNER_REQUIRED");
     case "ID409":
       // begin_command raises ID409 when a key is reused with a different intent.
       return new PosAuthError("IDEMPOTENCY_CONFLICT");

@@ -24,6 +24,7 @@ function order(overrides: Partial<OrderResult> = {}): OrderResult {
     id: orderId,
     channel: "online",
     status: "placed",
+    confirmedAt: "2026-12-03T10:00:00.000Z",
     lines: [
       { id: lineA, lineNumber: 1 },
       { id: lineB, lineNumber: 2 },
@@ -39,6 +40,7 @@ function setup(options: {
   const orderService = {
     getOrder: vi.fn().mockResolvedValue(options.order ?? order()),
     cancelOrder: vi.fn().mockResolvedValue(undefined),
+    confirmOnlineOrder: vi.fn().mockResolvedValue(undefined),
   };
   const fulfillmentService = { createFulfillment: vi.fn().mockResolvedValue({}) };
   const ordersReadService = { getOrder: vi.fn().mockResolvedValue(detail) };
@@ -93,6 +95,19 @@ describe("OnlineOrderOperationsService.fulfil", () => {
       "ORDER_CHANNEL_UNSUPPORTED",
     );
     expect(fulfillmentService.createFulfillment).not.toHaveBeenCalled();
+  });
+
+  it("refuses to ship before the order is confirmed, and confirms it", async () => {
+    const pending = setup({ order: order({ confirmedAt: null }) });
+    await expectCode(
+      pending.service.fulfil(context, orderId, "k", { lines: [{ lineNumber: 1, quantity: 1 }] }),
+      "ORDER_NOT_CONFIRMED",
+    );
+    expect(pending.fulfillmentService.createFulfillment).not.toHaveBeenCalled();
+    await pending.service.confirm(context, orderId);
+    expect(pending.orderService.confirmOnlineOrder).toHaveBeenCalledWith(context, { orderId });
+    const pos = setup({ order: order({ channel: "pos" }) });
+    await expectCode(pos.service.confirm(context, orderId), "ORDER_CHANNEL_UNSUPPORTED");
   });
 
   it("refuses cancelled orders", async () => {

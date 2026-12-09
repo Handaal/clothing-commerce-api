@@ -4,17 +4,27 @@ import { EXPORT_MAX_RANGE_DAYS, EXPORT_MAX_ROWS } from "../contracts/management/
 import { ReportingError } from "./errors";
 import { EXPORT_MEDIA_TYPE, exportFilename, renderExportCsv } from "./export";
 import {
+  DailySalesQuerySchema,
   ExportQuerySchema,
+  InsightsQuerySchema,
   InventoryQuerySchema,
   ProductsQuerySchema,
+  ProductLifecycleListQuerySchema,
+  ProductLifecycleQuerySchema,
+  ProfitabilityQuerySchema,
   PromotionsQuerySchema,
   ReturnsQuerySchema,
   SalesQuerySchema,
   SummaryQuerySchema,
   SuppliersQuerySchema,
+  type DailySalesQuery,
   type ExportQuery,
+  type InsightsQuery,
   type InventoryQuery,
   type ProductsQuery,
+  type ProductLifecycleListQuery,
+  type ProductLifecycleQuery,
+  type ProfitabilityQuery,
   type PromotionsQuery,
   type ReturnsQuery,
   type SalesQuery,
@@ -108,6 +118,45 @@ export class ReportingService {
     return this.repository.suppliers(
       await this.authorize(context),
       parse(SuppliersQuerySchema, query),
+    );
+  }
+
+  async insights(context: AuthorizationContext, query: InsightsQuery) {
+    return this.repository.insights(
+      await this.authorize(context),
+      parse(InsightsQuerySchema, query),
+    );
+  }
+
+  async dailySales(context: AuthorizationContext, query: DailySalesQuery) {
+    return this.repository.dailySales(
+      await this.authorize(context),
+      parse(DailySalesQuerySchema, query),
+    );
+  }
+
+  /** Every product with current stock and units sold (product lifecycle list). */
+  async productLifecycleList(context: AuthorizationContext, query: ProductLifecycleListQuery) {
+    return this.repository.productLifecycleList(
+      await this.authorize(context),
+      parse(ProductLifecycleListQuerySchema, query),
+    );
+  }
+
+  /** Everything that happened to one product, newest first. 404 when it is not this business's. */
+  async productLifecycle(context: AuthorizationContext, query: ProductLifecycleQuery) {
+    const result = await this.repository.productLifecycle(
+      await this.authorize(context),
+      parse(ProductLifecycleQuerySchema, query),
+    );
+    if (result === null) throw new ReportingError("PRODUCT_NOT_FOUND");
+    return result;
+  }
+
+  async profitability(context: AuthorizationContext, query: ProfitabilityQuery) {
+    return this.repository.profitability(
+      await this.authorize(context),
+      parse(ProfitabilityQuerySchema, query),
     );
   }
 

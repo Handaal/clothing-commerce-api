@@ -18,6 +18,7 @@ const CustomerRowSchema = z.object({
   phone: z.string(),
   email: z.string().nullable(),
   created_at: z.string().min(1),
+  merged_into_customer_id: z.string().uuid().nullable().optional(),
 });
 
 const OrderRowSchema = z.object({
@@ -86,7 +87,9 @@ export class SupabaseCustomersReadRepository implements CustomersReadRepository 
     let request = this.client
       .from("customers")
       .select("id,name,phone,email,created_at")
-      .eq("tenant_id", params.tenantId);
+      .eq("tenant_id", params.tenantId)
+      // Rows merged into another customer (same phone) are aliases; only the survivor is listed.
+      .is("merged_into_customer_id", null);
 
     // Emit at most ONE top-level or= param: combine search and keyset under a single and() when both
     // are present (two separate .or() calls would collide into one param and drop a predicate).
@@ -110,16 +113,20 @@ export class SupabaseCustomersReadRepository implements CustomersReadRepository 
     });
   }
 
+  // An id merged into another customer (same phone) resolves to the surviving customer, so links held
+  // by older clients or offline tills keep opening the right person.
   async getCustomer(tenantId: string, customerId: string): Promise<CustomerRow | null> {
     const { data, error } = await this.client
       .from("customers")
-      .select("id,name,phone,email,created_at")
+      .select("id,name,phone,email,created_at,merged_into_customer_id")
       .eq("tenant_id", tenantId)
       .eq("id", customerId)
       .maybeSingle();
     requireNoQueryError(error);
     if (data === null) return null;
-    return toRow(CustomerRowSchema.parse(data));
+    const raw = CustomerRowSchema.parse(data);
+    if (raw.merged_into_customer_id) return this.getCustomer(tenantId, raw.merged_into_customer_id);
+    return toRow(raw);
   }
 
   async findByNormalizedPhone(
@@ -131,6 +138,7 @@ export class SupabaseCustomersReadRepository implements CustomersReadRepository 
       .select("id,name,phone,email,created_at")
       .eq("tenant_id", tenantId)
       .eq("normalized_phone", normalizedPhone)
+      .is("merged_into_customer_id", null)
       .limit(1)
       .maybeSingle();
     requireNoQueryError(error);

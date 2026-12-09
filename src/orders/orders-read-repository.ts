@@ -40,5 +40,10 @@ export interface OrdersReadRepository {
     tenantId: string,
     orderId: string,
   ): Promise<import("../contracts").OrderCommerceDetails>;
+  /** Cashier, discount split and tenders of an in-store sale, for receipt reprints (SDK 0.66). */
+  getSaleReceipt(
+    tenantId: string,
+    orderId: string,
+  ): Promise<import("../contracts").OrderSaleReceipt>;
   listOrders(query: OrderListQuery): Promise<OrderListRow[]>;
 }

@@ -67,7 +67,7 @@ function looksLikePosToken(token: string): boolean {
 /**
  * Verifies POS-native access tokens. In the composite verifier it runs FIRST: a bearer token that is a
  * JWT with `iss === "pos"` is a POS token, so a bad one is a hard `UNAUTHENTICATED` (never falls through to
- * Clerk). Anything that is not a POS-shaped token throws `NotAPosToken` so the composite can try Clerk.
+ * an app session). Anything that is not a POS-shaped token throws `NotAPosToken` so the composite can try that.
  */
 export class NotAPosToken extends Error {
   constructor() {

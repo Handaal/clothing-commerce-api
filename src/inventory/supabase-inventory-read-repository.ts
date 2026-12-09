@@ -10,6 +10,7 @@ import type {
 
 const IdRowSchema = z.object({ id: z.string().uuid() });
 const BarcodeRowSchema = z.object({ variant_id: z.string().uuid(), value: z.string() });
+const ThresholdRowSchema = z.object({ low_stock_threshold: z.number().int() });
 
 // One joined statement: the on-hand balance plus the variant SKU/cost, the product identity (id, brand,
 // name) and the active selling price. The nested shape is PostgREST embedding across the composite FKs;
@@ -57,6 +58,20 @@ export class SupabaseInventoryReadRepository implements InventoryReadRepository 
       .limit(1);
     requireNoQueryError(error);
     return parseRows(IdRowSchema, data).length === 1;
+  }
+
+  async lowStockThreshold(tenantId: string): Promise<number> {
+    const { data, error } = await this.client
+      .from("tenants")
+      .select("low_stock_threshold")
+      .eq("id", tenantId)
+      .limit(1);
+    requireNoQueryError(error);
+    const rows = parseRows(ThresholdRowSchema, data);
+    if (rows.length !== 1) {
+      throw new Error("Inventory read tenant threshold was not found.");
+    }
+    return rows[0]!.low_stock_threshold;
   }
 
   async listBalances(query: InventoryListQuery): Promise<InventoryListRow[]> {

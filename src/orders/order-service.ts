@@ -11,6 +11,7 @@ import { OrderError } from "./errors";
 import {
   CancelOrderInputSchema,
   CollectCashOnDeliveryInputSchema,
+  ConfirmOnlineOrderInputSchema,
   CreateOrderInputSchema,
   GetOrderByNumberInputSchema,
   GetOrderInputSchema,
@@ -18,6 +19,7 @@ import {
   OrderPermission,
   type CancelOrderInput,
   type CollectCashOnDeliveryInput,
+  type ConfirmOnlineOrderInput,
   type CreateOrderInput,
   type GetOrderByNumberInput,
   type GetOrderInput,
@@ -140,22 +142,13 @@ export class OrderService {
           throw new OrderError("BRANCH_INACTIVE");
         }
 
+        // Mixed brands are allowed and branch brand carriage is not a sale gate (ADR-024 amendment).
         const { brandId, lines } = await this.resolveLines(
           proof,
           context.tenant.id,
           command.currency,
           command.lines,
         );
-
-        const carried = await this.repository.isBrandCarriedByBranch(
-          proof,
-          context.tenant.id,
-          branchId,
-          brandId,
-        );
-        if (!carried) {
-          throw new OrderError("BRAND_NOT_AVAILABLE_AT_BRANCH");
-        }
 
         const orderId = await this.repository.createOrder(proof, {
           tenantId: context.tenant.id,
@@ -179,22 +172,22 @@ export class OrderService {
     context: AuthorizationContext,
     command: CreateOrderInput,
   ): Promise<OrderResult> {
-    // BOOTSTRAP: derive the single Brand of the requested variants to know the resource to authorize
-    // against. ONLINE has no branch.
+    // BOOTSTRAP: derive the Brands of the requested variants to know the resources to authorize
+    // against (every brand in the basket). ONLINE has no branch.
     const variantIds = command.lines.map((line) => line.variantId);
     const derived = await this.repository.deriveBrandForVariants(context.tenant.id, variantIds);
-    if (derived === null) {
+    if (derived === null || derived.brandIds.length === 0) {
       throw new OrderError("VARIANT_NOT_FOUND");
     }
-    if ("crossBrand" in derived) {
-      throw new OrderError("CROSS_BRAND_ORDER");
-    }
-    const brandId = derived.brandId;
+    const derivedBrandIds = derived.brandIds;
 
     return executeAuthorizedOperation({
       authorizationService: this.authorizationService,
       context,
-      request: { permissionKey: OrderPermission.create, resources: [brandResource(brandId)] },
+      request: {
+        permissionKey: OrderPermission.create,
+        resources: derivedBrandIds.map((id) => brandResource(id)),
+      },
       operation: async (proof) => {
         const resolved = await this.resolveLines(
           proof,
@@ -202,10 +195,12 @@ export class OrderService {
           command.currency,
           command.lines,
         );
-        if (resolved.brandId !== brandId) {
-          // A concurrent catalog change between derivation and resolution; fail closed.
-          throw new OrderError("CROSS_BRAND_ORDER");
+        if (resolved.brandIds.some((id) => !derivedBrandIds.includes(id))) {
+          // A concurrent catalog change between derivation and resolution moved a line to a brand
+          // that was not authorized; fail closed.
+          throw new OrderError("VARIANT_NOT_FOUND");
         }
+        const brandId = resolved.brandId;
 
         const orderId = await this.repository.createOrder(proof, {
           tenantId: context.tenant.id,
@@ -321,6 +316,34 @@ export class OrderService {
     });
   }
 
+  /**
+   * Staff confirmed an ONLINE order with the customer (orders.fulfill on the order brand). Required
+   * before anything ships. Idempotent; refused once cancelled.
+   */
+  async confirmOnlineOrder(
+    context: AuthorizationContext,
+    input: ConfirmOnlineOrderInput,
+  ): Promise<void> {
+    const command = parseInput(ConfirmOnlineOrderInputSchema, input);
+    const routing = await this.repository.getOrderRouting(context.tenant.id, command.orderId);
+    if (routing === null) throw new OrderError("ORDER_NOT_FOUND");
+    if (routing.channel !== "online") throw new OrderError("ORDER_NOT_ONLINE");
+    await executeAuthorizedOperation({
+      authorizationService: this.authorizationService,
+      context,
+      request: {
+        permissionKey: OrderPermission.fulfill,
+        resources: [brandResource(routing.brandId)],
+      },
+      operation: (proof) =>
+        this.repository.confirmOnlineOrder(proof, {
+          tenantId: context.tenant.id,
+          orderId: routing.orderId,
+          confirmedByMembershipId: context.membership.id,
+        }),
+    });
+  }
+
   private resourceFor(
     channel: OrderChannel,
     brandId: string,
@@ -350,7 +373,8 @@ export class OrderService {
 
   /**
    * Resolves each requested line to its current catalog state, active price, and immutable snapshots,
-   * enforcing the single-brand invariant and checked (BigInt) money ranges so a persisted order stays
+   * collecting the basket's brands (the first line's brand is the order's home brand; each line keeps
+   * its own product brand) and checked (BigInt) money ranges so a persisted order stays
    * readable as JS safe integers. Called only on the NEW-command path (never on replay).
    */
   private async resolveLines(
@@ -358,9 +382,10 @@ export class OrderService {
     tenantId: string,
     currency: string,
     lines: CreateOrderInput["lines"],
-  ): Promise<{ brandId: string; lines: ResolvedOrderLine[] }> {
+  ): Promise<{ brandId: string; brandIds: readonly string[]; lines: ResolvedOrderLine[] }> {
     const resolved: ResolvedOrderLine[] = [];
     let brandId: string | null = null;
+    const brandIds = new Set<string>();
     let orderTotal = 0n;
 
     for (const line of lines) {
@@ -375,11 +400,8 @@ export class OrderService {
       if (catalog.variantStatus !== "active") {
         throw new OrderError("VARIANT_INACTIVE");
       }
-      if (brandId === null) {
-        brandId = catalog.brandId;
-      } else if (brandId !== catalog.brandId) {
-        throw new OrderError("CROSS_BRAND_ORDER");
-      }
+      brandId ??= catalog.brandId;
+      brandIds.add(catalog.brandId);
 
       const unitPriceMinor = await this.repository.getActiveUnitPrice(
         proof,
@@ -404,6 +426,7 @@ export class OrderService {
       resolved.push({
         variantId: catalog.variantId,
         productId: catalog.productId,
+        brandId: catalog.brandId,
         quantity: line.quantity,
         unitPriceMinor,
         productName: catalog.productName,
@@ -417,6 +440,6 @@ export class OrderService {
       // Unreachable: the input schema requires at least one line.
       throw new OrderError("INVALID_ORDER");
     }
-    return { brandId, lines: resolved };
+    return { brandId, brandIds: [...brandIds].sort(), lines: resolved };
   }
 }

@@ -1,7 +1,5 @@
-import { createClerkRequestVerifier } from "../authentication/clerk-request-verifier";
-import { CompositeExternalIdentityVerifier } from "../authentication/composite-external-identity-verifier";
-import { PosTokenVerifier } from "../authentication/pos-token";
-import { createClerkStaffLoginProvisioner } from "../authentication/staff-login-provisioner";
+import { createAccountRepository } from "../accounts/repository";
+import { AccountService } from "../accounts/service";
 import { createServerAuthorizationBoundary } from "../authentication/server-authorization-boundary";
 import { CatalogReadService } from "../catalog/catalog-read-service";
 import { createSupabaseCatalogReadRepository } from "../catalog/supabase-catalog-read-repository";
@@ -23,10 +21,10 @@ import {
   createSupabaseAfterPurchaseRepository,
 } from "../orders/after-purchase";
 import {
-  readClerkVerifierConfiguration,
   readOfflinePinV2Enabled,
   readOfflineCachedVouchersEnabled,
   readPosAuthSigningConfiguration,
+  readSetupCode,
   readSupabasePrivilegedConfiguration,
 } from "../config/auth-environment";
 import { FulfillmentService } from "../fulfillments";
@@ -51,6 +49,8 @@ import { createSuppliersRepository } from "../suppliers/repository";
 import { StaffService } from "../staff/service";
 import { createStaffRepository } from "../staff/repository";
 import { AttendanceService } from "../attendance/service";
+import { CashShiftService } from "../cash-shifts/service";
+import { createCashShiftRepository } from "../cash-shifts/repository";
 import { createAttendanceRepository } from "../attendance/repository";
 import { PromotionsService } from "../promotions/service";
 import { MerchandisingService } from "../merchandising/service";
@@ -60,6 +60,9 @@ import { createPromotionsRepository } from "../promotions/repository";
 import { ReportingService } from "../reporting/service";
 import { createReportingRepository } from "../reporting/repository";
 import { SettingsService } from "../settings/service";
+import { BusinessSetupService } from "../onboarding/service";
+import { ShopSetupService } from "../onboarding/shop-setup-service";
+import { createBusinessSetupRepository } from "../onboarding/repository";
 import { createSettingsRepository } from "../settings/repository";
 import { ReturnsService } from "../returns/service";
 import { createReturnsRepository } from "../returns/repository";
@@ -85,21 +88,13 @@ import { createSupabaseOrganizationReadRepository } from "./supabase-organizatio
 export function createManagementApiBoundary(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
-  const clerkConfiguration = readClerkVerifierConfiguration(environment);
   const supabaseConfiguration = readSupabasePrivilegedConfiguration(environment);
   const posAuthSigningConfiguration = readPosAuthSigningConfiguration(environment);
 
-  const { contextResolver, authorizationService } = createServerAuthorizationBoundary(environment);
-  // POS-native (pos_pin) tokens must bootstrap identity too (/me/tenants, /me/context), not just Clerk —
-  // the POS floor carries a pos token on every request. Mirror the authorization boundary's composite so
-  // the identity resolver accepts both; dormant (Clerk-only) when POS_AUTH_SIGNING_KEY is unset.
-  const posIdentityVerifier = posAuthSigningConfiguration
-    ? new PosTokenVerifier(new Uint8Array(posAuthSigningConfiguration.signingKey))
-    : null;
-  const identityVerifier = new CompositeExternalIdentityVerifier(
-    createClerkRequestVerifier(clerkConfiguration),
-    posIdentityVerifier,
-  );
+  // One verifier for tenant requests and for the identity bootstrap (/me/tenants): till tokens and app sessions.
+  const { identityVerifier, contextResolver, authorizationService } =
+    createServerAuthorizationBoundary(environment);
+  const accountRepository = createAccountRepository(supabaseConfiguration);
 
   const identityMembershipResolver = new IdentityMembershipResolver(
     identityVerifier,
@@ -211,6 +206,7 @@ export function createManagementApiBoundary(
     authorizationService,
     createPosAuthRepository(supabaseConfiguration),
     posAuthSigningConfiguration,
+    accountRepository,
   );
   const offlinePosService = new OfflinePosService(
     authorizationService,
@@ -224,6 +220,15 @@ export function createManagementApiBoundary(
 
   return {
     contextResolver,
+    shopSetupService: new ShopSetupService(
+      authorizationService,
+      createSettingsRepository(supabaseConfiguration),
+    ),
+    businessSetupService: new BusinessSetupService(
+      createBusinessSetupRepository(supabaseConfiguration),
+      readSetupCode(environment),
+    ),
+    accountService: new AccountService(authorizationService, accountRepository),
     identityMembershipResolver,
     contextService,
     catalogReadService,
@@ -258,10 +263,6 @@ export function createManagementApiBoundary(
     staffService: new StaffService(
       authorizationService,
       createStaffRepository(supabaseConfiguration),
-      createClerkStaffLoginProvisioner({
-        secretKey: clerkConfiguration.secretKey,
-        publishableKey: clerkConfiguration.publishableKey,
-      }),
     ),
     attendanceService: new AttendanceService(
       authorizationService,
@@ -287,6 +288,12 @@ export function createManagementApiBoundary(
       createSettingsRepository(supabaseConfiguration),
     ),
     posSaleService,
+    // Till cash drawer shifts: opening/closing counts and the expected-vs-counted report.
+    cashShiftService: new CashShiftService(
+      authorizationService,
+      createSupabasePosSaleRepository(supabaseConfiguration),
+      createCashShiftRepository(supabaseConfiguration),
+    ),
     offlinePosService,
     posAuthService,
   } as const;

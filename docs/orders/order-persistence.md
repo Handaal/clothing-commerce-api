@@ -2,29 +2,32 @@
 
 ## Tables and ownership
 
-| Table                    | Meaning                                       | Key ownership/integrity                                                      |
-| ------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------- |
-| `orders`                 | Canonical sales aggregate root                | Direct `tenant_id`; composite `(tenant_id,id)` and `(tenant_id,id,brand_id)` |
-| `order_lines`            | Immutable commercial snapshot lines           | Composite tenant/order/brand, product/brand, and product/variant FKs         |
-| `order_number_sequences` | Per-tenant transactional order-number counter | `tenant_id` PK; writer-internal                                              |
+| Table                            | Meaning                                                           |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `orders`                         | Tenant-owned canonical order, home brand and channel provenance   |
+| `order_lines`                    | Immutable commercial snapshots with each line's own product brand |
+| `order_channel_number_sequences` | Current transactional counter per tenant/channel                  |
+| `order_number_sequences`         | Retained historical pre-channel counter structure                 |
 
-All three tables are owned by the dedicated non-login `orders_writer` role and live behind the same
-privilege boundary as Phase 2B/2C inventory: `service_role` holds `SELECT` on `orders`/`order_lines`
-(none on the counter) and `EXECUTE` on the sanctioned functions only — it has **no direct DML**. Every
-write runs as `orders_writer` inside a `SECURITY DEFINER` function. All FKs are `ON DELETE RESTRICT`.
+The dedicated non-login `orders_writer` owns the order write boundary. `service_role` reads the
+permitted projections and invokes sanctioned functions; it has no direct commercial-history DML.
+Foreign keys preserve same-tenant product/variant/order references and prevent history deletion.
 
-## Declarative single-brand chain
+## Declarative brand and tenant chain
 
-Phase 2D adds two additive composite uniques so the single-brand invariant needs no trigger:
+`order_lines(tenant_id,brand_id,product_id) → products(tenant_id,brand_id,id)` and
+`order_lines(tenant_id,product_id,variant_id) → product_variants(tenant_id,product_id,id)`
+enforce each line's product/brand/variant identity.
 
-- `products (tenant_id, brand_id, id)` and `registers (tenant_id, branch_id, id)`
-  (`20260825180000_add_order_composite_keys.sql`).
+The Phase 2D same-brand-to-order FK was removed by `20261128170000_mixed_brand_orders.sql`:
+`order_lines(tenant_id,order_id) → orders(tenant_id,id)` retains tenant-safe ownership while
+allowing several brands. `orders.brand_id` is the home brand, not an assertion that every line
+has that brand. `create_order` callers pass each line's `brand_id`. See
+[ADR-024](../decisions/ADR-024-canonical-order-and-channel-model.md).
 
-Then `order_lines` carry `brand_id` + `product_id` and the FK chain
-`order_lines(tenant_id,order_id,brand_id) → orders(tenant_id,id,brand_id)`,
-`order_lines(tenant_id,brand_id,product_id) → products(tenant_id,brand_id,id)`,
-`order_lines(tenant_id,product_id,variant_id) → product_variants(tenant_id,product_id,id)` forces every
-line's variant to belong to the order's brand.
+Current numeric channel formatting comes from `20261201120000_channel_digit_order_numbers.sql`:
+POS uses leading 1, online leading 2, followed by that channel's counter. Existing local/demo
+orders were renumbered by that migration; numbers are not fiscal invoice sequences.
 
 ## POS provenance
 
@@ -60,8 +63,14 @@ returns zero rows. It never exposes lines/prices/totals/notes.
 
 ## Order numbers
 
-`order_number` is generated inside `create_order` by locking (or race-safely creating) the tenant's
-`order_number_sequences` row `FOR UPDATE` and incrementing it in the same transaction. A rolled-back
+`order_number` is the **channel digit followed by a per-channel counter**: POS orders are `11`, `12`, …
+`19`, `110`, … and online orders `21`, `22`, … `29`, `210`, … (migration `20261201120000`, which replaced the
+`O-n`/`P-n` format of `20261127120000` and renumbered all existing orders by placed date). The leading digit
+keeps the two channels from ever colliding.
+
+It is generated inside `create_order` by locking (or race-safely creating) the tenant's
+`order_channel_number_sequences (tenant_id, channel)` row `FOR UPDATE` and incrementing it in the same
+transaction (`order_number_sequences` is retained but unused). A rolled-back
 create — including an idempotency-race loser resolved inside the function's `BEGIN … EXCEPTION` block —
 rolls back the increment, so a failed create does not burn a number. Numbers are **not guaranteed
 gapless** and are **not** fiscal invoice numbers. `(tenant_id, normalized_order_number)` is unique.
@@ -82,7 +91,7 @@ model. Orders are never hard-deleted.
 | `orders_private.create_order(...)`                     | Sole atomic order+lines creation; authoritative idempotency; per-tenant number; money-range checks. |
 | `orders_private.cancel_order(...)`                     | Atomic write-once `placed → cancelled`.                                                             |
 
-`create_order` performs structural validation only (tenant-safe FKs, single brand/currency, channel
+`create_order` performs structural validation only (tenant-safe per-line brand FKs, one currency, channel
 provenance, positive quantities, money ranges, atomic insert, idempotency). It resolves **no** catalog
 or pricing data and authorizes **no** user — those are application responsibilities.
 

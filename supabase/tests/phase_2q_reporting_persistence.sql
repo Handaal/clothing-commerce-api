@@ -357,4 +357,72 @@ begin
 end;
 $t$;
 
+-- ============================ product lifecycle (SDK 0.67) ============================
+do $pl$
+declare
+  a uuid := 'a0000000-0000-4000-8000-000000000001';
+  tee uuid := 'c0000000-0000-4000-8000-000000000001';
+  j jsonb; ev jsonb; e jsonb;
+begin
+  j := reporting_private.report_product_lifecycle_list(a, 'tee', 'all', 50, 0);
+  perform pg_temp.assert_true(jsonb_array_length(j->'items') = 1, 'lifecycle list: search finds only Tee');
+  e := j->'items'->0;
+  perform pg_temp.assert_true((e->>'onHandQuantity')::bigint = 10 and (e->>'unitsSold')::bigint = 2,
+    'lifecycle list: Tee on hand 10, sold 2 (placed orders only)');
+  j := reporting_private.report_product_lifecycle_list(a, null, 'all', 2, 0);
+  perform pg_temp.assert_true(jsonb_array_length(j->'items') = 2 and (j->'pageInfo'->>'hasMore')::boolean
+    and j->'items'->0->>'name' = 'Cap', 'lifecycle list: sorted by name, paged');
+  perform pg_temp.assert_raises(
+    $$select reporting_private.report_product_lifecycle_list('a0000000-0000-4000-8000-000000000001', null, 'gone', 10, 0)$$,
+    '22023', 'lifecycle list: unknown status refused');
+
+  j := reporting_private.report_product_lifecycle(a, tee, 500);
+  perform pg_temp.assert_true(
+    (j->'summary'->>'unitsReceived')::bigint = 13 and (j->'summary'->>'unitsSold')::bigint = 2
+    and (j->'summary'->>'unitsReturned')::bigint = 2 and (j->'summary'->>'onHandQuantity')::bigint = 10,
+    'lifecycle: received 13, sold 2, returned 2, on hand 10');
+  perform pg_temp.assert_true(
+    (j->'summary'->'salesByCurrency'->0->>'netSalesMinor')::bigint = 4198
+    and j->'summary'->'salesByCurrency'->0->>'currency' = 'USD',
+    'lifecycle: net sales 4198 USD after the line discount');
+  ev := j->'events';
+  perform pg_temp.assert_true(
+    exists (select 1 from jsonb_array_elements(ev) x where x->>'kind' = 'stock_received'
+      and x->>'supplierName' = 'Supplier One' and (x->>'quantity')::int = 10 and x->>'actorName' = 'Olivia Operator'),
+    'lifecycle: supplier receipt with quantity and who');
+  perform pg_temp.assert_true(
+    exists (select 1 from jsonb_array_elements(ev) x where x->>'kind' = 'stock_transferred'
+      and (x->>'quantity')::int = 3 and x->>'fromLocation' = 'Sales Floor' and x->>'toLocation' = 'Back Room'),
+    'lifecycle: transfer from and to');
+  perform pg_temp.assert_true(
+    exists (select 1 from jsonb_array_elements(ev) x where x->>'kind' = 'stock_adjusted' and (x->>'quantity')::int = -2),
+    'lifecycle: adjustment keeps its sign');
+  perform pg_temp.assert_true(
+    exists (select 1 from jsonb_array_elements(ev) x where x->>'kind' = 'sold' and x->>'orderNumber' = '1001'
+      and (x->>'quantity')::int = 2 and (x->>'amountMinor')::bigint = 4198 and x->>'actorName' = 'Olivia Operator'
+      and x->>'variantLabel' = 'TEE-M'),
+    'lifecycle: sale with order, net amount, cashier and size');
+  perform pg_temp.assert_true(
+    (select count(*) from jsonb_array_elements(ev) x where x->>'kind' = 'returned') = 2
+    and exists (select 1 from jsonb_array_elements(ev) x where x->>'kind' = 'returned'
+      and x->>'reason' = 'defect' and (x->>'restocked')::boolean = false),
+    'lifecycle: both returns, with reason and restock');
+  perform pg_temp.assert_true(
+    not exists (select 1 from jsonb_array_elements(ev) x where x->>'kind' = 'stock_issued'),
+    'lifecycle: sale stock movement not listed twice');
+  perform pg_temp.assert_true(
+    (select bool_and(x.at_prev >= x.at_cur) from (
+      select lag(e2->>'at') over (order by o) at_prev, e2->>'at' at_cur
+      from jsonb_array_elements(ev) with ordinality t(e2, o)) x where x.at_prev is not null),
+    'lifecycle: newest first');
+  j := reporting_private.report_product_lifecycle(a, tee, 2);
+  perform pg_temp.assert_true(jsonb_array_length(j->'events') = 2 and (j->>'truncated')::boolean,
+    'lifecycle: event limit keeps the newest and says so');
+  perform pg_temp.assert_true(
+    reporting_private.report_product_lifecycle('a0000000-0000-4000-8000-000000000002', tee, 50) is null,
+    'lifecycle: another business cannot read the product');
+  raise notice 'product lifecycle assertions passed';
+end;
+$pl$;
+
 rollback;

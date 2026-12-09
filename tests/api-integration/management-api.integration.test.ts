@@ -332,6 +332,7 @@ describe("GET /me/context canRead semantics", () => {
       canFulfill: false,
       canCancel: false,
       canCollect: false,
+      canConfirm: false,
     });
   });
 });

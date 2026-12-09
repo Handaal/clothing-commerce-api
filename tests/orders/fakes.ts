@@ -15,6 +15,7 @@ import type {
 import type {
   CancelOrderCommand,
   CollectCashOnDeliveryCommand,
+  ConfirmOnlineOrderCommand,
   CreateOrderCommand,
   OrderRepository,
 } from "../../src/orders/repository";
@@ -157,7 +158,6 @@ function fingerprintOf(intent: {
 export class FakeOrderRepository implements OrderRepository {
   registers = new Map<string, RegisterContext>();
   branchStatuses = new Map<string, "active" | "inactive" | "archived">();
-  branchBrands = new Set<string>();
   variants = new Map<string, StoredVariant>();
   prices = new Map<string, number>();
   orders = new Map<string, StoredOrder>();
@@ -169,7 +169,6 @@ export class FakeOrderRepository implements OrderRepository {
     this.registers.set(ids.registerInactive, { branchId: ids.branch, status: "inactive" });
     this.branchStatuses.set(ids.branch, "active");
     this.branchStatuses.set(ids.branchOther, "active");
-    this.branchBrands.add(`${ids.branch}:${ids.brand}`);
     this.variants.set(ids.variantA, {
       productId: ids.productA,
       brandId: ids.brand,
@@ -252,7 +251,7 @@ export class FakeOrderRepository implements OrderRepository {
   async deriveBrandForVariants(
     tenantId: string,
     variantIds: readonly string[],
-  ): Promise<{ brandId: string } | { crossBrand: true } | null> {
+  ): Promise<{ brandIds: readonly string[] } | null> {
     if (tenantId !== ids.tenant) return null;
     const brandIds = new Set<string>();
     for (const variantId of variantIds) {
@@ -261,8 +260,7 @@ export class FakeOrderRepository implements OrderRepository {
       brandIds.add(variant.brandId);
     }
     if (brandIds.size === 0) return null;
-    if (brandIds.size > 1) return { crossBrand: true };
-    return { brandId: [...brandIds][0] as string };
+    return { brandIds: [...brandIds].sort() };
   }
 
   async getOrderRouting(tenantId: string, orderId: string): Promise<OrderRouting | null> {
@@ -303,16 +301,6 @@ export class FakeOrderRepository implements OrderRepository {
   ): Promise<"active" | "inactive" | "archived" | null> {
     assertAuthorizedOperationProof(proof);
     return this.branchStatuses.get(branchId) ?? null;
-  }
-
-  async isBrandCarriedByBranch(
-    proof: unknown,
-    _tenantId: string,
-    branchId: string,
-    brandId: string,
-  ): Promise<boolean> {
-    assertAuthorizedOperationProof(proof);
-    return this.branchBrands.has(`${branchId}:${brandId}`);
   }
 
   async getOrderLineCatalogState(
@@ -453,6 +441,15 @@ export class FakeOrderRepository implements OrderRepository {
     if (this.collected.has(order.id)) return "already_collected";
     this.collected.add(order.id);
     return "collected";
+  }
+
+  async confirmOnlineOrder(
+    proof: unknown,
+    command: ConfirmOnlineOrderCommand,
+  ): Promise<"confirmed" | "already_confirmed"> {
+    assertAuthorizedOperationProof(proof);
+    this.calls.push({ method: "confirmOnlineOrder", command });
+    return "confirmed";
   }
 
   async getOrder(proof: unknown, tenantId: string, orderId: string): Promise<OrderResult | null> {

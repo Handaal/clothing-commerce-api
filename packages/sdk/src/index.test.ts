@@ -272,7 +272,17 @@ describe("Commerce SDK", () => {
   });
 
   it("exposes semantic SDK version metadata", () => {
-    expect(SDK_VERSION).toBe("0.54.0");
+    expect(SDK_VERSION).toBe("0.69.0");
+  });
+
+  it("reads the website's linked shop publicly (no tenant header), including not linked yet", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response(JSON.stringify({ site: null })),
+    );
+    const client = createCommerceClient({ baseUrl: "https://commerce.example.test", fetch });
+    await expect(client.getStorefrontSite()).resolves.toEqual({ site: null });
+    expect(String(fetch.mock.calls[0][0])).toContain("/api/v1/storefront/site");
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).has("X-Tenant-Id")).toBe(false);
   });
 
   it("posPinLogin POSTs username+PIN publicly (no tenant header, no bearer) and returns the session", async () => {
@@ -752,7 +762,7 @@ describe("Commerce SDK Connected POS surface", () => {
     });
     const scoped = createCommerceClient({
       baseUrl: "https://api.example.test",
-      getToken: () => "clerk-token",
+      getToken: () => "app-token",
       fetch: fetchImplementation,
     }).withTenant(TENANT);
 
@@ -773,7 +783,7 @@ describe("Commerce SDK Connected POS surface", () => {
     expect(calls[1]?.url).toBe("https://api.example.test/api/v1/pos/sales");
     expect(calls[1]?.init?.method).toBe("POST");
     expect(calls[1]?.init?.headers).toMatchObject({
-      Authorization: "Bearer clerk-token",
+      Authorization: "Bearer app-token",
       "X-Tenant-Id": TENANT,
       "Idempotency-Key": "sale-1",
     });
@@ -795,6 +805,97 @@ describe("Commerce SDK Connected POS surface", () => {
     expect(calls[2]?.url).toBe("https://api.example.test/api/v1/pos/sales");
     expect(JSON.parse(calls[2]?.init?.body as string)).toMatchObject({ promotionCode: "SAVE20" });
     expect(JSON.parse(calls[2]?.init?.body as string)).not.toHaveProperty("idempotencyKey");
+  });
+});
+
+describe("Commerce SDK business insights report", () => {
+  it("requests the period insights and validates the response", async () => {
+    const body = {
+      period: {
+        timezone: "Africa/Cairo",
+        fromInclusive: "2026-05-31T21:00:00.000Z",
+        toExclusive: "2026-06-30T21:00:00.000Z",
+      },
+      sales: [
+        {
+          currency: "EGP",
+          orderCount: 4,
+          netSalesMinor: 100000,
+          deliveryFeesMinor: 5000,
+          unitsSold: 9,
+          costOfGoodsMinor: 40000,
+          estimatedGrossProfitMinor: 50000,
+          netSalesWithCostMinor: 90000,
+          unitsWithoutCost: 1,
+          netSalesWithoutCostMinor: 10000,
+        },
+      ],
+      paymentMethods: [{ currency: "EGP", method: "cash", amountMinor: 80000, paymentCount: 3 }],
+      byHour: [{ hour: 18, currency: "EGP", orderCount: 2, netSalesMinor: 60000 }],
+      byWeekday: [{ weekday: 5, currency: "EGP", orderCount: 2, netSalesMinor: 60000 }],
+      categories: [
+        {
+          categoryId: null,
+          categoryName: null,
+          currency: "EGP",
+          unitsSold: 2,
+          netSalesMinor: 10000,
+          orderCount: 1,
+        },
+      ],
+      customers: {
+        identifiedCustomers: 2,
+        newCustomers: 1,
+        returningCustomers: 1,
+        identifiedOrders: 3,
+        walkInOrders: 1,
+      },
+      topCustomers: [],
+      online: { ordersPlaced: 2, awaitingShipment: 1, shipped: 1, cashCollected: 0, cancelled: 0 },
+      onlineMoney: [],
+      cancellations: [],
+      stock: {
+        itemsInStock: 10,
+        outOfStockItems: 2,
+        runningLowItems: 1,
+        lowStockThreshold: 5,
+        unitsOnHand: 120,
+      },
+      stockValue: [
+        { currency: "EGP", retailValueMinor: 900000, costValueMinor: 400000, unitsWithoutCost: 0 },
+      ],
+      balances: {
+        currency: "EGP",
+        customersOweMinor: 0,
+        customersWithBalance: 0,
+        suppliersOwedMinor: 1000,
+        suppliersWithBalance: 1,
+        supplierPurchasesMinor: 5000,
+        supplierPurchaseCount: 1,
+        supplierPaymentsMinor: 4000,
+        customerPaymentsMinor: 0,
+      },
+      inventoryAsOf: "2026-06-30T10:00:00.000Z",
+    };
+    const fetchImplementation = vi.fn<typeof globalThis.fetch>(
+      async () => new Response(JSON.stringify(body)),
+    );
+    const client = createCommerceClient({
+      baseUrl: "https://api.example.test",
+      getToken: () => "session",
+      fetch: fetchImplementation,
+    }).withTenant(TENANT);
+
+    await expect(
+      client.getInsightsReport({
+        startDate: "2026-06-01",
+        endDate: "2026-06-30",
+        lowStockThreshold: 5,
+      }),
+    ).resolves.toMatchObject({ sales: [{ estimatedGrossProfitMinor: 50000 }] });
+    expect(fetchImplementation.mock.calls[0]![0]).toBe(
+      "https://api.example.test/api/v1/reports/insights?startDate=2026-06-01&endDate=2026-06-30&lowStockThreshold=5",
+    );
   });
 });
 
@@ -992,5 +1093,122 @@ describe("Commerce SDK Offline POS surface", () => {
     expect(url).toBe("https://api.example.test/api/v1/pos/offline-sales");
     expect((init!.headers as Record<string, string>)["Idempotency-Key"]).toBe(syncCommandId);
     expect(JSON.parse(init!.body as string).command.syncCommandId).toBe(syncCommandId);
+  });
+});
+
+describe("Commerce SDK product lifecycle (0.67)", () => {
+  const PRODUCT = "33333333-3333-4333-8333-333333333333";
+  const VARIANT = "44444444-4444-4444-8444-444444444444";
+
+  it("lists products and reads one product's history with typed events", async () => {
+    const list = {
+      items: [
+        {
+          productId: PRODUCT,
+          name: "Linen shirt",
+          styleCode: "LS-1",
+          brandName: "Zee",
+          archived: false,
+          createdAt: "2026-12-01T10:00:00.000Z",
+          variantCount: 3,
+          onHandQuantity: 12,
+          unitsSold: 4,
+          lastSoldAt: "2026-12-05T12:00:00.000Z",
+          lastActivityAt: "2026-12-05T12:00:00.000Z",
+        },
+      ],
+      pageInfo: { hasMore: false, nextCursor: null },
+    };
+    const detail = {
+      product: {
+        productId: PRODUCT,
+        name: "Linen shirt",
+        styleCode: "LS-1",
+        brandName: "Zee",
+        categoryNames: ["Shirts"],
+        archived: false,
+        archivedAt: null,
+        archiveReason: null,
+        onWebsite: true,
+        publishedAt: "2026-12-01T11:00:00.000Z",
+        createdAt: "2026-12-01T10:00:00.000Z",
+      },
+      variants: [
+        {
+          variantId: VARIANT,
+          label: "M",
+          sku: "LS-1-M",
+          archived: false,
+          priceMinor: 90000,
+          currency: "EGP",
+          unitCostMinor: 40000,
+          onHandQuantity: 4,
+          unitsSold: 4,
+          createdAt: "2026-12-01T10:00:00.000Z",
+        },
+      ],
+      summary: {
+        onHandQuantity: 12,
+        unitsReceived: 16,
+        unitsSold: 4,
+        unitsReturned: 0,
+        firstSoldAt: "2026-12-02T12:00:00.000Z",
+        lastSoldAt: "2026-12-05T12:00:00.000Z",
+        lastReceivedAt: "2026-12-01T10:05:00.000Z",
+        salesByCurrency: [
+          {
+            currency: "EGP",
+            orderCount: 3,
+            unitsSold: 4,
+            netSalesMinor: 360000,
+            estimatedProfitMinor: 200000,
+            unitsWithoutCost: 0,
+          },
+        ],
+      },
+      events: [
+        {
+          kind: "sold",
+          at: "2026-12-05T12:00:00.000Z",
+          variantId: VARIANT,
+          variantLabel: "M",
+          quantity: 1,
+          unitPriceMinor: 90000,
+          amountMinor: 90000,
+          currency: "EGP",
+          orderNumber: "1004",
+          channel: "pos",
+          actorName: "Mona",
+          customerName: null,
+          cancelledLater: false,
+        },
+        { kind: "product_created", at: "2026-12-01T10:00:00.000Z" },
+      ],
+      eventCount: 2,
+      truncated: false,
+    };
+    const fetchImplementation = vi.fn<typeof globalThis.fetch>(
+      async (url) => new Response(JSON.stringify(String(url).includes(PRODUCT) ? detail : list)),
+    );
+    const client = createCommerceClient({
+      baseUrl: "https://api.example.test",
+      getToken: () => "session",
+      fetch: fetchImplementation,
+    }).withTenant(TENANT);
+
+    await expect(
+      client.listProductLifecycle({ search: "linen", status: "all" }),
+    ).resolves.toMatchObject({
+      items: [{ name: "Linen shirt", onHandQuantity: 12 }],
+    });
+    expect(fetchImplementation.mock.calls[0]![0]).toBe(
+      "https://api.example.test/api/v1/reports/product-lifecycle?search=linen&status=all",
+    );
+    await expect(client.getProductLifecycle(PRODUCT, { limit: 50 })).resolves.toMatchObject({
+      events: [{ kind: "sold", actorName: "Mona" }, { kind: "product_created" }],
+    });
+    expect(fetchImplementation.mock.calls[1]![0]).toBe(
+      `https://api.example.test/api/v1/reports/product-lifecycle/${PRODUCT}?limit=50`,
+    );
   });
 });

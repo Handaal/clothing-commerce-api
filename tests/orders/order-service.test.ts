@@ -145,15 +145,13 @@ describe("OrderService NEW-command validation", () => {
     await expectOrderError(service.createOrder(tenantWide(), posInput()), "BRANCH_INACTIVE");
   });
 
-  it("rejects a brand the branch does not carry", async () => {
+  it("sells a brand the branch is not linked to (carriage is not a sale gate)", async () => {
     const { service } = build();
-    await expectOrderError(
-      service.createOrder(
-        tenantWide(),
-        posInput({ lines: [{ variantId: ids.variantOtherBrand, quantity: 1 }] }),
-      ),
-      "BRAND_NOT_AVAILABLE_AT_BRANCH",
+    const order = await service.createOrder(
+      tenantWide(),
+      posInput({ lines: [{ variantId: ids.variantOtherBrand, quantity: 1 }] }),
     );
+    expect(order.lines).toHaveLength(1);
   });
 
   it("rejects a draft (non-sellable) variant", async () => {
@@ -186,20 +184,25 @@ describe("OrderService NEW-command validation", () => {
     );
   });
 
-  it("rejects a cross-brand order", async () => {
-    const { service } = build();
-    await expectOrderError(
-      service.createOrder(
-        tenantWide(),
-        onlineInput({
-          lines: [
-            { variantId: ids.variantA, quantity: 1 },
-            { variantId: ids.variantOtherBrand, quantity: 1 },
-          ],
-        }),
-      ),
-      "CROSS_BRAND_ORDER",
+  it("accepts a mixed-brand order, keeping the first line's brand as the home brand", async () => {
+    const { service, repo } = build();
+    const order = await service.createOrder(
+      tenantWide(),
+      onlineInput({
+        lines: [
+          { variantId: ids.variantA, quantity: 1 },
+          { variantId: ids.variantOtherBrand, quantity: 1 },
+        ],
+      }),
     );
+    expect(order.lines).toHaveLength(2);
+    const call = repo.calls.find((entry) => entry.method === "createOrder");
+    const command = call?.command as { brandId: string; lines: { variantId: string }[] };
+    expect(command.brandId).toBe(ids.brand);
+    expect(command.lines.map((line) => line.variantId)).toEqual([
+      ids.variantA,
+      ids.variantOtherBrand,
+    ]);
   });
 
   it("rejects an order whose amount exceeds the safe integer range", async () => {

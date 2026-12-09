@@ -1,5 +1,12 @@
 # Offline POS V1 authority and ingestion
 
+> **Historical Phase 2I foundation.** For the current scope, read
+> [ADR-042 section 13](../decisions/ADR-042-PROPOSED-channel-stock-pools-and-offline-pos-scope.md)
+> and [ADR-043](../decisions/ADR-043-pos-native-accounts-no-clerk-in-pos.md).
+> Earlier exclusive stock grants/offline returns/voucher quotas are superseded. The current POS
+> has main-owned SQLite/keys and POS-native sign-in; [current state](../platform/current-v1-state.md)
+> takes precedence over this phase's original client exclusions.
+
 ## Boundary
 
 Phase 2I adds server/API/SDK support for offline cash sales. It does not add Electron key generation,
@@ -17,8 +24,8 @@ the current interval and blocks new grants. Private keys and real device keys ar
 server configuration, database data, logs, OpenAPI examples, or SDK artifacts.
 
 Enrollment, rotation, revocation, and bootstrap require the complete existing connected-sale
-permission set over the register branch and inventory location. The route resolves human identity via
-Clerk as usual. Ingestion does not require that browser session: it resolves the persisted grant and
+permission set over the register branch and inventory location. The route resolves the current authenticated human identity through the API's composite
+Clerk/POS-native verifier and authorization boundary. Ingestion does not require that browser session: it resolves the persisted grant and
 credential, verifies the device signature, then uses only grant-derived tenant/register/branch/location,
 operator, currency, policy, and price facts.
 

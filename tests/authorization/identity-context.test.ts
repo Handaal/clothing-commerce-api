@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  ClerkRequestVerifier,
-  isClerkAuthorizedPartyAllowed,
-} from "../../src/authentication/clerk-request-verifier";
 import { AuthorizationContextResolver } from "../../src/authorization/context-resolver";
 import { AuthorizationError, authorizationErrorResponse } from "../../src/authorization/errors";
 import {
@@ -28,47 +24,6 @@ function resolver(repository = new FakeAuthorizationRepository()) {
 async function expectCode(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toMatchObject({ code });
 }
-
-describe("Clerk request verification", () => {
-  it("derives the Clerk subject and session from a verified request", async () => {
-    const verifier = new ClerkRequestVerifier(async () => ({
-      isAuthenticated: true,
-      toAuth: () => ({ userId: verifiedClerkIdentity.subject, sessionId: "sess_verified" }),
-    }));
-
-    await expect(verifier.verifyRequest(request)).resolves.toEqual({
-      provider: "clerk",
-      subject: verifiedClerkIdentity.subject,
-      sessionId: "sess_verified",
-    });
-  });
-
-  it("fails closed for signed-out, subjectless, and verifier-error results", async () => {
-    const signedOut = new ClerkRequestVerifier(async () => ({
-      isAuthenticated: false,
-      toAuth: () => null,
-    }));
-    const subjectless = new ClerkRequestVerifier(async () => ({
-      isAuthenticated: true,
-      toAuth: () => ({ userId: null, sessionId: null }),
-    }));
-    const failed = new ClerkRequestVerifier(async () => Promise.reject(new Error("token detail")));
-
-    await expectCode(signedOut.verifyRequest(request), "UNAUTHENTICATED");
-    await expectCode(subjectless.verifyRequest(request), "UNAUTHENTICATED");
-    await expectCode(failed.verifyRequest(request), "UNAUTHENTICATED");
-  });
-
-  it("requires configured browser authorized parties while allowing native tokens without azp", () => {
-    const allowed = ["https://admin.example.test"];
-
-    expect(isClerkAuthorizedPartyAllowed(undefined, allowed)).toBe(true);
-    expect(isClerkAuthorizedPartyAllowed("https://admin.example.test", allowed)).toBe(true);
-    expect(isClerkAuthorizedPartyAllowed("https://attacker.example.test", allowed)).toBe(false);
-    expect(isClerkAuthorizedPartyAllowed(null, allowed)).toBe(false);
-    expect(isClerkAuthorizedPartyAllowed(["https://admin.example.test"], allowed)).toBe(false);
-  });
-});
 
 describe("identity provenance and authorization context", () => {
   it("maps verified provider plus subject to the bound internal identity", async () => {

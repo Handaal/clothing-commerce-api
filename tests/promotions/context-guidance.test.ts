@@ -113,6 +113,7 @@ describe("Promotion /me/context capability guidance", () => {
         canFulfill: false,
         canCancel: false,
         canCollect: false,
+        canConfirm: false,
       },
     });
     expect(repository.tenantIds).toEqual([ids.otherTenant]);

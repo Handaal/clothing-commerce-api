@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
 const testFile = join(repositoryRoot, "supabase", "tests", "phase_2r_settings_persistence.sql");
-const expectedAssertionCount = 76;
+const expectedAssertionCount = 82;
 // Unique disposable rt-<32hex> container owned by this run (tmpfs, no published port).
 const containerName = `rt-${randomBytes(16).toString("hex")}`;
 const postgresImage = "postgres:17.6-alpine";
@@ -185,7 +185,7 @@ try {
     if (cycle === 1) {
       runPsql(
         [
-          "drop schema if exists customers_ar_private cascade; drop schema if exists settings_private cascade; drop schema if exists reporting_private cascade; drop schema if exists promotions_private cascade; drop schema if exists staff_private cascade; drop schema if exists attendance_private cascade; drop schema if exists suppliers_private cascade; drop schema if exists returns_private cascade; drop schema if exists online_private cascade; drop schema if exists offline_pos_private cascade;",
+          "drop schema if exists customers_ar_private cascade; drop schema if exists settings_private cascade; drop schema if exists reporting_private cascade; drop schema if exists promotions_private cascade; drop schema if exists staff_private cascade; drop schema if exists cash_drawer_private cascade; drop schema if exists attendance_private cascade; drop schema if exists suppliers_private cascade; drop schema if exists returns_private cascade; drop schema if exists online_private cascade; drop schema if exists offline_pos_private cascade;",
           "drop schema if exists pos_sales_private cascade;",
           "drop schema if exists payments_private cascade;",
           "drop schema if exists fulfillments_private cascade;",

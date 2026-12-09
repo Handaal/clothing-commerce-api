@@ -17,9 +17,26 @@ function service() {
   const repository: SubscriberRepository = {
     subscribe: vi.fn(async () => undefined),
     list: vi.fn(async () => ({ subscribers: [], total: 0 })),
+    remove: vi.fn(async () => undefined),
   };
   return { repository, service: new SubscriberService(repository) };
 }
+
+describe("remove a sign-up", () => {
+  it("needs settings.manage and removes the tenant's row", async () => {
+    const { repository, service: subject } = service();
+    const id = "22222222-2222-4222-8222-222222222222";
+    await expect(subject.remove(contextWith(["orders.read"]), id)).rejects.toMatchObject({
+      code: "PERMISSION_DENIED",
+    });
+    expect(repository.remove).not.toHaveBeenCalled();
+    await expect(subject.remove(contextWith(["settings.manage"]), id)).resolves.toEqual({
+      id,
+      removed: true,
+    });
+    expect(repository.remove).toHaveBeenCalledWith(TENANT, id);
+  });
+});
 
 describe("storefront subscribe", () => {
   it("normalises the email and defaults the source", async () => {

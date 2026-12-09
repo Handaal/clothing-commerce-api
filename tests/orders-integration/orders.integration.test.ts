@@ -268,16 +268,15 @@ describe("Phase 2D orders integration", () => {
     ).rejects.toMatchObject({ name: "AuthorizationError", code: "SCOPE_DENIED" });
   });
 
-  it("rejects a brand the branch does not carry", async () => {
-    await expect(
-      service.createOrder(
-        tenantWide(),
-        pos({
-          idempotencyKey: "int-notcarried",
-          lines: [{ variantId: ids.variantOther, quantity: 1 }],
-        }),
-      ),
-    ).rejects.toMatchObject({ name: "OrderError", code: "BRAND_NOT_AVAILABLE_AT_BRANCH" });
+  it("sells a brand the branch is not linked to (carriage is not a sale gate)", async () => {
+    const order = await service.createOrder(
+      tenantWide(),
+      pos({
+        idempotencyKey: "int-notcarried",
+        lines: [{ variantId: ids.variantOther, quantity: 1 }],
+      }),
+    );
+    expect(order.lines).toHaveLength(1);
   });
 
   it("rejects an inactive register", async () => {

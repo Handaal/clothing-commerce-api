@@ -22,6 +22,7 @@ import {
   promotionTargetLabel,
   promotionToForm,
   saleLiveState,
+  saleSkipsPricesBelow,
   saleToForm,
   validateContentForm,
   validatePromotionForm,
@@ -281,6 +282,21 @@ describe("sale form", () => {
     expect(previewSalePrice({ ...emptySaleForm(), value: "10" }, 69_000)).toBe(62_100);
     expect(saleLiveState(sale, new Date("2026-12-02T00:00:00.000Z"))).toBe("ended");
   });
+
+  it("never makes an item free (2026-12-07 audit)", () => {
+    const base = { ...emptySaleForm(), name: "X" };
+    expect(validateSaleForm({ ...base, value: "100" }).value).toEqual({
+      code: "percent_below_full",
+    });
+    expect(validateSaleForm({ ...base, value: "99.99" }).value).toBeUndefined();
+    const fixed = { ...base, benefitType: "fixed_amount" as const, value: "200" };
+    // A 150.00 item would go below zero: the sale skips it and it keeps its price.
+    expect(previewSalePrice(fixed, 15_000)).toBe(15_000);
+    expect(previewSalePrice(fixed, 20_000)).toBe(20_000);
+    expect(previewSalePrice(fixed, 69_000)).toBe(49_000);
+    expect(saleSkipsPricesBelow(fixed)).toBe(20_000);
+    expect(saleSkipsPricesBelow(base)).toBeNull();
+  });
 });
 
 describe("storefront content form", () => {
@@ -290,8 +306,14 @@ describe("storefront content form", () => {
     subtitle: "",
     ctaLabel: "Shop",
     ctaHref: "",
+    layout: "split",
     image: null,
     imageAlt: "",
+    mobileImage: null,
+    heroProductId: "",
+    heroProductMediaId: "",
+    heroProductLabel: "",
+    heroProductShowPrice: true,
     featuredHeading: "",
     featuredProductIds: Array.from({ length: 25 }, (_, i) => `p${i}`),
     featuredCollectionIds: [],
@@ -310,6 +332,54 @@ describe("storefront content form", () => {
       max: 160,
     });
     expect(buildContentRequest({ ...form, ctaHref: "/catalog" }).hero.ctaHref).toBe("/catalog");
+    expect("expectedUpdatedAt" in buildContentRequest(form)).toBe(false);
+    expect(buildContentRequest(form, null).expectedUpdatedAt).toBeNull();
+    expect(buildContentRequest(form, "2026-12-07T10:00:00.000Z").expectedUpdatedAt).toBe(
+      "2026-12-07T10:00:00.000Z",
+    );
     expect(moveSelection(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
+  });
+
+  it("requires a picture for the full-screen hero and sends the layout and phone image", () => {
+    expect(validateContentForm({ ...form, layout: "full_image" }).image).toEqual({
+      code: "required",
+    });
+    const request = buildContentRequest({
+      ...form,
+      ctaLabel: "",
+      layout: "full_image",
+      image: { bucket: "b", path: "t/storefront/wide.jpg" },
+      mobileImage: { bucket: "b", path: "t/storefront/tall.jpg" },
+    });
+    expect(request.hero.layout).toBe("full_image");
+    expect(request.hero.mobileImage).toMatchObject({ path: "t/storefront/tall.jpg" });
+  });
+
+  it("sends the picked hero product, its photo, tag text and price switch", () => {
+    const picked = {
+      ...form,
+      ctaLabel: "",
+      heroProductId: "11111111-1111-4111-8111-111111111111",
+      heroProductMediaId: "22222222-2222-4222-8222-222222222222",
+      heroProductLabel: "  New tee  ",
+      heroProductShowPrice: false,
+    };
+    expect(buildContentRequest(picked).hero).toMatchObject({
+      featuredProductId: picked.heroProductId,
+      featuredMediaId: picked.heroProductMediaId,
+      featuredLabel: "New tee",
+      featuredShowPrice: false,
+    });
+    // Automatic pick: no product means no photo either.
+    expect(buildContentRequest({ ...picked, heroProductId: "" }).hero).toMatchObject({
+      featuredProductId: null,
+      featuredMediaId: null,
+    });
+    // An editor without these fields leaves the saved values alone.
+    const legacy = { ...form, heroProductId: undefined } as unknown as StorefrontContentForm;
+    expect(buildContentRequest(legacy).hero).not.toHaveProperty("featuredProductId");
+    expect(
+      validateContentForm({ ...picked, heroProductLabel: "x".repeat(81) }).heroProductLabel,
+    ).toEqual({ code: "too_long", max: 80 });
   });
 });

@@ -153,6 +153,12 @@ const suites = [
     marker: "ALL_OFFLINE_CUSTOMER_SCOPE_ASSERTIONS_PASSED",
   },
   {
+    name: "customer balances + one customer per phone",
+    testFile: "phase_3m_customer_balances_persistence.sql",
+    fixtures: ["phase_2h_pos_sale.setup.sql", "phase_2i_offline_pos.setup.sql"],
+    marker: "ALL_CUSTOMER_BALANCE_ASSERTIONS_PASSED",
+  },
+  {
     name: "offline sale reconciliation holds",
     superseded: true,
     uptoMigration: PRE_SUPERSEDE,

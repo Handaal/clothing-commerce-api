@@ -74,3 +74,33 @@ both tools remain local-only, explicitly opted in, deterministic, idempotent, an
 SDK `0.5.0` preserves the typed `getPosContext()` and `createPosSale()` methods on a tenant-bound client. The
 SDK continues to own `X-Tenant-Id`, calls the supplied `getToken`, and takes the sale idempotency key
 as an explicit method input.
+
+## Cashier ("instant") discount — SDK 0.59, migration `20261129120000`
+
+**Purpose.** At the till the cashier can take a percentage or a fixed amount off the basket, next to the
+voucher / promotion code field.
+
+**How it works.** `posQuote` and `createPosSale` accept an optional `manualDiscount`
+(`{ kind: "percentage", percentBp }` with 1..10000 basis points, or `{ kind: "fixed_amount", amountMinor }`,
+optional `reason`). The discount is applied **after** any promotion, on what is left to pay:
+percentage = `floor(basis × bp / 10000)`; fixed = the amount, which must not exceed the basis. The rule
+lives twice and must not drift: `src/pos/manual-discount.ts` (quote) and
+`promotions_private.apply_manual_discount` (sale, called by `record_sale` right after `redeem`).
+
+**Data.** `order_manual_discounts` (one immutable row per order: kind, value, basis, amount, reason,
+actor) plus per-line allocations in `order_line_adjustments` with `source = 'manual'` (largest remainder
+over each line's net value). `order_line_adjustments` now allows one row per line per source, and
+`promotion_id` is null exactly for manual rows. Because returns and reports already sum line adjustments,
+refunds use the net paid amount and every report includes the discount without other changes. Order
+totals go through the sanctioned `orders_private.apply_order_discount` writer.
+
+**Idempotency.** The discount is folded into the sale fingerprint
+(`pos_sales_private.fold_manual_discount_fingerprint`), in both `record_sale` and
+`resolve_replay_target`; sales without one keep their exact fingerprint.
+
+**Errors.** 422 `MANUAL_DISCOUNT_OUT_OF_RANGE` (DB `PS026`) when the discount is zero after rounding or
+larger than the amount due. **Limitations:** connected sales only (no offline discount); no per-role cap
+or manager override yet — any operator who can sell can discount, and the actor is recorded.
+
+**Tests.** `tests/pos/manual-discount.test.ts` (rule + contract); the POS has App tests for quoting and
+sending it.

@@ -3,7 +3,11 @@ import { z } from "zod";
 
 import type { AuthorizationContext } from "../authorization";
 import { AuthorizationError } from "../authorization/errors";
-import type { SubscriberListResponse } from "../contracts/management/subscribers";
+import type {
+  RemoveSubscriberResponse,
+  SubscriberListResponse,
+} from "../contracts/management/subscribers";
+import { SettingsError } from "../settings/errors";
 import type { StorefrontSubscribeResponse } from "../contracts/storefront/subscribers";
 import { ManagementReadPermission } from "../management/visibility";
 
@@ -25,6 +29,7 @@ export interface SubscriberRepository {
     source: string;
   }): Promise<void>;
   list(tenantId: string, limit: number): Promise<SubscriberListResponse>;
+  remove(tenantId: string, subscriberId: string): Promise<void>;
 }
 
 const RowSchema = z.object({
@@ -57,6 +62,19 @@ export class SupabaseSubscriberRepository implements SubscriberRepository {
     if (error) {
       if (error.code === "MK001") throw new SubscriberError();
       throw new Error("An unexpected sign-up error occurred.");
+    }
+  }
+
+  async remove(tenantId: string, subscriberId: string): Promise<void> {
+    const { error } = await this.client
+      .schema("online_private")
+      .rpc("remove_storefront_subscriber", {
+        p_tenant: tenantId,
+        p_subscriber: subscriberId,
+      });
+    if (error) {
+      if (error.code === "MK404") throw new SettingsError("SETTINGS_NOT_FOUND");
+      throw new Error("An unexpected sign-up removal error occurred.");
     }
   }
 
@@ -110,6 +128,19 @@ export class SubscriberService {
     );
     if (!permitted) throw new AuthorizationError("PERMISSION_DENIED");
     return this.repository.list(context.tenant.id, limit);
+  }
+
+  /** Remove one sign-up (e.g. the person asked to be forgotten). Owners/managers: settings.manage. */
+  async remove(
+    context: AuthorizationContext,
+    subscriberId: string,
+  ): Promise<RemoveSubscriberResponse> {
+    const permitted = context.assignments.some((assignment) =>
+      assignment.permissionKeys.includes("settings.manage"),
+    );
+    if (!permitted) throw new AuthorizationError("PERMISSION_DENIED");
+    await this.repository.remove(context.tenant.id, subscriberId);
+    return { id: subscriberId, removed: true };
   }
 }
 

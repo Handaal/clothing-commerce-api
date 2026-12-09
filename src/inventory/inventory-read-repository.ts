@@ -29,4 +29,6 @@ export interface InventoryListRow {
 export interface InventoryReadRepository {
   inventoryLocationExistsInTenant(tenantId: string, inventoryLocationId: string): Promise<boolean>;
   listBalances(query: InventoryListQuery): Promise<InventoryListRow[]>;
+  /** The tenant-wide running-low threshold (tenants.low_stock_threshold, business settings). */
+  lowStockThreshold(tenantId: string): Promise<number>;
 }

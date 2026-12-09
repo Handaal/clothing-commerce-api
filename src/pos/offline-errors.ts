@@ -102,8 +102,7 @@ const message: Record<OfflinePosErrorCode, string> = {
   OFFLINE_RETURN_BUDGET_MISSING:
     "Offline returns need a per-grant refund budget in the return settings before a grant can be issued.",
   OVERRIDE_PASSWORD_NOT_CONFIGURED: "POS override passwords are not configured on this server.",
-  OVERRIDE_PASSWORD_REJECTED:
-    "The override password must be at least 10 characters and must not contain your username or PIN or be a common password.",
+  OVERRIDE_PASSWORD_REJECTED: "The override password must be at least 4 characters.",
   OVERRIDE_PASSWORD_NOT_ALLOWED:
     "Only accounts whose permissions cover voucher redemption or refunds can set an override password.",
   OVERRIDE_PASSWORD_NOT_SET: "No override password is set for this staff member.",

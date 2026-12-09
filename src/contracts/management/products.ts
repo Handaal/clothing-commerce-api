@@ -20,6 +20,8 @@ export const ProductSummarySchema = z.object({
   styleCode: z.string().nullable(),
   status: ProductStatusSchema,
   brandId: UuidSchema,
+  // SDK 0.68: whether the product is on the website right now (list and detail always send it).
+  storefrontStatus: z.enum(["unpublished", "published"]).optional(),
 });
 
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;

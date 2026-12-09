@@ -91,6 +91,16 @@ eligibility); `warehouses` + `{warehouseId}`; `inventory-locations` + `{location
 keyset cursor; every mutation requires an `Idempotency-Key`. Full shapes: `openapi/openapi.json` (tag
 `settings`) and SDK `0.14.0`.
 
+**Low-stock threshold** (SDK `0.61.0`, migration `20261201130000`): `business.lowStockThreshold`
+(`tenants.low_stock_threshold`, integer 1-1000, default 5) is the one tenant-wide running-low level —
+1…threshold units on hand is "low", 0 is out of stock. Edited through `PATCH /settings/business`
+(`settings.manage`, idempotent like every business write; `write_business` rejects a non-integer or
+out-of-range value with `22023`). It is also returned on every `GET /inventory` page (so stock screens need
+only `inventory.read`) and is the default for `/reports/insights` `runningLowItems` when the caller omits
+`?lowStockThreshold`. No per-variant override exists. POS: Inventory → Stock levels header ("Change",
+shown to operators with the Settings section) and Settings → Business; Admin Mobile home uses it for the
+low-stock list.
+
 Run `pnpm test:settings:persistence` for two clean migration cycles plus the Settings mutation-safety,
 topology, reverse-dependency, idempotency, and private-schema privilege regressions. The online and
 connected-POS integration suites prove the saved configurations at their runtime boundaries.

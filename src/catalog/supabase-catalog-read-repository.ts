@@ -18,6 +18,7 @@ const ProductListRowSchema = z.object({
   status: ProductStatus,
   brand_id: z.string().uuid(),
   created_at: z.string().min(1),
+  storefront_status: z.enum(["unpublished", "published"]),
 });
 
 const IdRowSchema = z.object({ id: z.string().uuid() });
@@ -30,6 +31,7 @@ const ProductRowSchema = z.object({
   status: ProductStatus,
   brand_id: z.string().uuid(),
   vendor_id: z.string().uuid().nullable().optional(),
+  storefront_status: z.enum(["unpublished", "published"]),
 });
 
 const VariantRowSchema = z.object({
@@ -99,7 +101,7 @@ export class SupabaseCatalogReadRepository implements CatalogReadRepository {
   async listProducts(query: ProductListQuery): Promise<ProductListRow[]> {
     let request = this.client
       .from("products")
-      .select("id,name,style_code,status,brand_id,created_at")
+      .select("id,name,style_code,status,brand_id,created_at,storefront_status")
       .eq("tenant_id", query.tenantId);
 
     // Visibility predicate FIRST (before order/cursor/limit). For an explicit grant the caller may only
@@ -133,6 +135,7 @@ export class SupabaseCatalogReadRepository implements CatalogReadRepository {
         styleCode: row.style_code,
         status: row.status,
         brandId: row.brand_id,
+        storefrontStatus: row.storefront_status,
       },
       cursor: { createdAt: normalizeTimestampUtc(row.created_at), id: row.id },
     }));
@@ -156,7 +159,7 @@ export class SupabaseCatalogReadRepository implements CatalogReadRepository {
   ): Promise<ProductDetailResponse | null> {
     const { data: productData, error: productError } = await this.client
       .from("products")
-      .select("id,name,style_code,status,brand_id,vendor_id")
+      .select("id,name,style_code,status,brand_id,vendor_id,storefront_status")
       .eq("tenant_id", tenantId)
       .eq("id", productId)
       .limit(2);
@@ -261,6 +264,7 @@ export class SupabaseCatalogReadRepository implements CatalogReadRepository {
         styleCode: product.style_code,
         status: product.status,
         brandId: product.brand_id,
+        storefrontStatus: product.storefront_status,
       },
       variants: variants.map((variant) => ({
         id: variant.id,

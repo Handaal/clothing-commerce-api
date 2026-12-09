@@ -121,8 +121,8 @@ select pg_temp.assert_true(
 );
 
 select pg_temp.assert_true(
-  (select order_number = '1' from public.orders o join pos_order p on o.id = p.order_id),
-  'first order gets order_number 1'
+  (select order_number = '11' from public.orders o join pos_order p on o.id = p.order_id),
+  'first POS order gets order_number 11 (channel-digit numbering, 20261201120000)'
 );
 
 select pg_temp.assert_true(
@@ -144,8 +144,8 @@ create temp table pos_order_2 on commit drop as
   ) as order_id;
 
 select pg_temp.assert_true(
-  (select order_number = '2' from public.orders o join pos_order_2 p on o.id = p.order_id),
-  'second order gets order_number 2'
+  (select order_number = '12' from public.orders o join pos_order_2 p on o.id = p.order_id),
+  'second POS order gets order_number 12'
 );
 
 -- ============================ idempotency ============================
@@ -267,15 +267,36 @@ select pg_temp.assert_true(
   'online order carries no branch/register/actor'
 );
 
+-- mixed-brand order (20261128170000): accepted; the order keeps its home brand and each line carries
+-- its own product's brand.
+create temp table mixed_order on commit drop as
+  select orders_private.create_order(
+    '10000000-0000-4000-8000-000000000001', 'online', 'USD',
+    '20000000-0000-4000-8000-000000000001', null, null, null,
+    'online-mixed-key-1', null, null,
+    '[{"variant_id":"60000000-0000-4000-8000-000000000001","product_id":"30000000-0000-4000-8000-000000000001","brand_id":"20000000-0000-4000-8000-000000000001","quantity":1,"unit_price_minor":2599,"product_name":"Tee","sku":"TEE-M"},
+      {"variant_id":"60000000-0000-4000-8000-000000000003","product_id":"30000000-0000-4000-8000-000000000002","brand_id":"20000000-0000-4000-8000-000000000002","quantity":2,"unit_price_minor":100,"product_name":"Other","sku":"OTH-1"}]'::jsonb
+  ) as order_id;
+
+select pg_temp.assert_true(
+  (select o.brand_id = '20000000-0000-4000-8000-000000000001'
+     and (select pg_catalog.array_agg(l.brand_id::text order by l.line_number) from public.order_lines l
+          where l.tenant_id = o.tenant_id and l.order_id = o.id)
+       = array['20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002']
+   from public.orders o join mixed_order m on o.id = m.order_id),
+  'a mixed-brand order keeps its home brand and per-line product brands'
+);
+
 -- ============================ declarative brand/tenant integrity (direct DML) ============================
 
--- cross-brand line: product belongs to a different brand than the order
+-- mislabelled line: orders may mix brands (20261128170000), but a line's brand must be its product's
+-- brand (brand 1 label on a brand-2 product)
 select pg_temp.assert_raises(
   $$insert into public.order_lines (tenant_id, order_id, brand_id, product_id, variant_id, line_number, quantity, unit_price_minor, line_total_minor, product_name_snapshot, sku_snapshot)
-    select '10000000-0000-4000-8000-000000000001', order_id, '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000002', '60000000-0000-4000-8000-000000000003', 9, 1, 100, 100, 'X', 'X'
+    select '10000000-0000-4000-8000-000000000001', order_id, '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000002', '60000000-0000-4000-8000-000000000003', 9, 1, 100, 100, 'X', 'X'
     from pos_order$$,
   '23503',
-  'a line whose product belongs to another brand is rejected'
+  'a line whose brand is not its product''s brand is rejected'
 );
 
 -- cross-tenant line
@@ -305,7 +326,7 @@ select pg_temp.assert_raises(
 -- order number uniqueness within a tenant; reuse across tenants is allowed
 select pg_temp.assert_raises(
   $$insert into public.orders (tenant_id, brand_id, order_number, channel, currency, total_minor, gross_subtotal_minor)
-    values ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','1','online','USD',0,0)$$,
+    values ('10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','11','online','USD',0,0)$$,
   '23505',
   'duplicate order number within a tenant is rejected'
 );

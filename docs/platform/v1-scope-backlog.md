@@ -1,97 +1,56 @@
-# Complete V1 Scope Backlog (corrected)
+# V1 scope and remaining work
 
-This is the durable, authoritative backlog for the **nearly-complete, client-ready V1** of the
-Clothing Commerce Platform. It exists to prevent scope loss across parallel Codex/Claude batches. It
-is not an MVP-reduction list: every "required" item below is an agreed client requirement and must be
-built before formal client acceptance testing, even if no repository currently represents it.
+**Implementation review: 2026-12-02.** Use [current V1 state](current-v1-state.md) for the working
+branches/SDK pins and [recent work](recent-work.md) for dated evidence. The
+[earlier requirement/status snapshot](history/backlog-before-2026-12-02.md) preserves the original
+agreed scope; updating the inventory does not remove requirements or declare client acceptance.
+Owner decisions such as ADR-042 section 13 supersede earlier offline scope.
 
-A prior read-only audit omitted several agreed modules (Suppliers, Staff management, Vouchers). Those
-omissions are corrected here and must remain visible in every future planning pass.
+## Implementation inventory
 
-## Authoritative platform framing
+"Implemented" means represented in the reviewed local code, not fully device-tested, merged,
+deployed, or accepted by the client.
 
-- Clothing-brands commerce platform; **multi-brand, multi-branch, one shared database**.
-- POS and Storefront **share the same physical inventory truth** (one `InventoryLocation` model). No
-  channel-private stock.
-- **Storefront is a real online sales channel**, not a marketing/catalog site. It must eventually
-  support the full online-commerce journey (browse â†’ cart â†’ checkout â†’ payment â†’ order â†’ status).
-- **Admin Mobile is management-only** for the business owner / authorized managers. It is not a
-  cashier/selling/POS app and not a Shifted platform super-admin. It manages/monitors the business,
-  **including the website catalog**. It does **not** edit the Storefront's visual design/layout.
+| Area                  | Implemented locally                                                                                                                              | Remaining work or decision                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Catalog/inventory     | Authoring, media/publication, options/categories/collections/vendors, receive/adjust/transfer, barcodes, low-stock setting, archive/reactivation | Full operational/device acceptance; any new procurement scope                                       |
+| Customers             | Guest contacts, POS attachment, management/history, balances/paydowns/reminders, same-phone alias merge                                          | Verified shopper-account/authentication scope and implementation                                    |
+| Online sales          | Browse/cart/COD checkout/confirmation, delivery fees, public tracking, requests and sign-ups                                                     | Full checkout runtime acceptance and production readiness                                           |
+| Online payment        | Provider-neutral seams and manual/COD payment recording                                                                                          | Select provider/capture semantics and implement/validate processor integration                      |
+| Returns/refunds       | API, POS and management workflows, eligibility/disposition, manual settlement and public request triage                                          | Final production policy, processor refunds and current runtime acceptance                           |
+| Suppliers             | Supplier UI/API, purchase/receiving history, recorded costs, dues/payments/reminders                                                             | Procurement/Purchase Orders; historical accounting scope                                            |
+| Promotions/discounts  | Server quotes/redemption, sales/Buy-X-Get-Y, codes, connected cashier discount                                                                   | Complete current sale/refund/replay acceptance; any approval-cap rules require an explicit decision |
+| Staff                 | No-sign-in/POS accounts, membership/role-scope assignment, compensation, attendance/payroll                                                      | Refresh changed Add Staff runtime acceptance; role/permission authoring remains separate            |
+| Reporting             | Summary/domain reports, owner dashboard, CSV, profitability/insights/daily sales; POS PDF/Excel presentation exports                             | Current runtime/accuracy acceptance; scheduled/scoped reporting and historical COGS not implied     |
+| POS settings          | Register/receipt identity, device/session security, business settings and desktop controls                                                       | Cash-drawer/session configuration and fiscal hardware requirements from original scope              |
+| Business/org settings | Business/brand/branch/warehouse/location/register/device writes with immutable-history rules                                                     | Production configuration and remaining scope-specific acceptance                                    |
+| Online fulfillment    | Authorized fulfillment/cancellation, explicit COD collection/delivered state                                                                     | Carrier/shipping integration and production workflow decisions                                      |
+| Multi-brand/branch    | Shared/scoped data, selectors and mixed-brand orders with per-line attribution                                                                   | Current multi-business/device acceptance and usability review                                       |
 
-## Frozen architectural invariants (unchanged)
+## Immediate implementation follow-ups
 
-One commerce core Â· Product/Variant shared across channels Â· inventory belongs to physical
-`InventoryLocation` Â· Order is the canonical sale Â· POS and ONLINE are channels Â· Tenant != Brand Â·
-Branch != Warehouse Â· Register != InventoryLocation Â· Device != Register Â· UserIdentity != Membership
-Â· Role != Permission != Scope Â· `service_role` is DB transport only Â· server is authoritative for
-authorization Â· clients consume the packed SDK (never API source) Â· API owns OpenAPI + SDK Â· no
-role-name authorization bypasses Â· no mocks hiding failures Â· single-brand tenants are not forced
-through brand-switcher UX.
+- Mobile global search must distinguish a failed read from no matches.
+- Mobile navigation counters/seen-order isolation is fixed, including failed first loads, sign-out,
+  capability changes and late responses. Related SDK-confirmed mutations also invalidate caches
+  and immediately refresh affected badges, with sequence guards against older reads.
+- Keep the remaining search fix scoped and add its failure coverage.
 
-## Status legend
+## Validation and launch work
 
-Complete Â· Partial Â· Foundation-only Â· Missing. "Foundation exists" never means "feature works
-end-to-end."
+The December 2 review passed all four TypeScript/lint checks, 2,379 unit/authorization tests
+(with client reruns at two workers), and selected isolated catalog/settings/reporting/customer
+persistence checks. These are not a full release gate.
 
-## Backlog
+Remaining validation includes `pnpm validate:release`, the complete applicable HTTP/RLS matrix,
+actual Android/iOS/browser workflows, packaged Electron durability/crash recovery, cross-channel
+stock/order/refund behavior, and refreshed staff creation acceptance.
+Production tax/fiscal rules, payment-provider integration, deployment/backup/monitoring operations,
+and client acceptance require explicit completion/evidence before launch.
 
-### Done / backend-ready (context only â€” not this batch)
+## Scope discipline
 
-- Auth, tenant bootstrap/context, memberships/roles/permissions/scopes (backend), device trust.
-- Organization model + management reads.
-- Catalog **read** + full catalog **schema** (products/variants/options/SKU/pricing/categories/collections).
-- Inventory ledger + receive/adjust/transfer/issue + read; advisory offline snapshots.
-- Canonical Orders (placed/cancelled), channel model, fulfillment, POS connected + offline authority.
-- POS offline durability (POS repo, Codex PR2) and offline sync (Codex PR3, in progress â€” **not ours**).
-
-### Completed catalog foundation (Phase 2J â€” Catalog management + Storefront publication, API + SDK)
-
-- Catalog **write**: product create/update/lifecycle (draftâ†’activeâ†’archived), variant create/update,
-  option/value management, SKU integrity, price set/change.
-- **Storefront publication boundary**: distinguish internal catalog state from publicly sellable.
-- **Product media**: image metadata + object-storage reference (not binaries in Postgres).
-- **Public (Storefront-safe) catalog read**: published products/variants/price/media/taxonomy only.
-- OpenAPI + SDK `0.6.0`.
-
-### Current API vertical (Phase 2L)
-
-Guest Customer/address and immutable delivery snapshots, canonical online checkout, shared ATS
-reservations, pending COD Payment behind explicit server enablement, management order visibility,
-OpenAPI and SDK 0.7.0. See [online commerce core](../orders/online-commerce-core.md).
-Storefront catalog/product detail/variant selection/persistent cart, Admin catalog, and POS connected
-and offline/sync are completed client work; this phase does not modify those repositories.
-
-### Required for V1, not yet built (future batches â€” DO NOT LOSE)
-
-| Domain                                                                | State                         | Notes / unresolved decisions to freeze later                                                                                                                          |
-| --------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Customers**                                                         | Core implemented              | Guest checkout core implemented; verified accounts, customer management, order history and POS attach remain.                                                         |
-| **Storefront online sales** (cart/checkout/order/confirmation/status) | Core implemented              | API checkout core implemented; Storefront checkout UI, payment integration and safe public tracking remain.                                                           |
-| **Online payment**                                                    | Adapter boundary              | _Decision: provider + capture semantics (auth-then-capture vs capture-on-order). Not yet chosen â€” do not assume one._                                               |
-| **Returns / Refunds**                                                 | API core implemented          | Shared eligibility, returns, restock/non-restock, cash settlement and pending electronic refunds in Phase 2M; client UI and final policy/provider integration remain. |
-| **Suppliers**                                                         | API core implemented          | Phase 2N tenant-owned suppliers, lifecycle, optional canonical receiving linkage and history. Procurement/PO and unit cost deferred; Admin SDK integration remains.   |
-| **Vouchers / promotions / discounts**                                 | Missing                       | Where the pricing/order model permits. _Decision: exact voucher/discount semantics; affects immutable order pricing snapshot â€” integrity-sensitive._                |
-| **Staff management / administration**                                 | Missing (backend perms exist) | Membership/role admin UI + lifecycle. _Decision: staff-management depth._                                                                                             |
-| **Reports / Analytics**                                               | Missing                       | Sales/orders/inventory/channel/period + owner dashboard + exports. _Decision: exact report/export list._                                                              |
-| **POS Settings**                                                      | Missing                       | Register/receipt/cash-drawer/session configuration (POS repo).                                                                                                        |
-| **Admin/business settings**                                           | Missing                       | Tenant/brand/branch/tax/currency/business configuration.                                                                                                              |
-| **Delivery / fulfillment (online)**                                   | Partial                       | Delivery snapshots and reservation consumption implemented; shipping/carrier workflow remains.                                                                        |
-| **Multi-brand / multi-branch workflows**                              | Partial                       | Data model + scoping exist; single-brand UX + brand switcher + branch selectors in clients.                                                                           |
-| **Org management writes**                                             | Missing                       | Create/edit branch, warehouse, inventory location, register, device.                                                                                                  |
-
-### Explicitly out of this batch
-
-Returns/refunds client UI, Supplier client integration, Staff management, Vouchers, Reporting and Settings remain
-required complete-V1 backlog items. Phase 2M implements the returns/refunds API core only; see
-[returns and refunds](../returns/returns-refunds-core.md) for the remaining policy/provider decisions.
-
-## Preserved unresolved business decisions (do not silently invent)
-
-- Online payment provider and capture semantics.
-- Guest checkout is supported; verified customer account linkage remains future work.
-- Detailed return-policy rules.
-- Exact voucher/discount semantics.
-- Supplier V1 depth is management plus canonical receiving; procurement and acquisition-cost modeling are deferred. See [Supplier core](../suppliers/supplier-management-core.md).
-- Staff-management depth.
-- Reporting/export list.
+One commerce core, tenant isolation, server authorization, append-only inventory/financial history,
+and exact replay remain mandatory. Mobile is management-only; Storefront is the shopper channel;
+POS owns cashier/local offline operations. Preserve the current working trees and independent
+repositories. Do not revive retired offline stock partitions/returns/quotas from old roadmap notes
+or label an implemented domain "missing" merely because its first phase document predates it.

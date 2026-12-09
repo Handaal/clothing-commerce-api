@@ -51,7 +51,7 @@ describe("POS access token issue + verify", () => {
     );
   });
 
-  it("signals NotAPosToken for a non-POS bearer so the composite can try Clerk", async () => {
+  it("signals NotAPosToken for a non-POS bearer so the composite can try an app session", async () => {
     const verifier = new PosTokenVerifier(KEY);
     await expect(verifier.verifyRequest(bearer("not-a-jwt"))).rejects.toMatchObject({
       name: "NotAPosToken",
@@ -60,42 +60,42 @@ describe("POS access token issue + verify", () => {
 });
 
 describe("composite identity verifier dispatch", () => {
-  const clerk: ExternalIdentityVerifier = {
-    verifyRequest: async () => ({ provider: "clerk", subject: "clerk-user" }),
+  const appSession: ExternalIdentityVerifier = {
+    verifyRequest: async () => ({ provider: "pos_pin", subject: "app-user" }),
   };
 
   it("routes a valid POS token to the POS provider", async () => {
     const { token } = await new PosTokenIssuer(KEY).issue("cred-9", 3600);
-    const composite = new CompositeExternalIdentityVerifier(clerk, new PosTokenVerifier(KEY));
+    const composite = new CompositeExternalIdentityVerifier(appSession, new PosTokenVerifier(KEY));
     await expect(composite.verifyRequest(bearer(token))).resolves.toEqual({
       provider: "pos_pin",
       subject: "cred-9",
     });
   });
 
-  it("falls through to Clerk for a non-POS request", async () => {
-    const composite = new CompositeExternalIdentityVerifier(clerk, new PosTokenVerifier(KEY));
-    await expect(composite.verifyRequest(bearer("opaque-clerk-token"))).resolves.toEqual({
-      provider: "clerk",
-      subject: "clerk-user",
+  it("falls through to the app session for a non-POS request", async () => {
+    const composite = new CompositeExternalIdentityVerifier(appSession, new PosTokenVerifier(KEY));
+    await expect(composite.verifyRequest(bearer("opaque-token"))).resolves.toEqual({
+      provider: "pos_pin",
+      subject: "app-user",
     });
   });
 
-  it("does NOT fall through to Clerk when a POS-shaped token is invalid", async () => {
+  it("does NOT fall through to the app session when a POS-shaped token is invalid", async () => {
     const foreign = (await new PosTokenIssuer(new Uint8Array(randomBytes(32))).issue("x", 3600))
       .token;
-    const composite = new CompositeExternalIdentityVerifier(clerk, new PosTokenVerifier(KEY));
+    const composite = new CompositeExternalIdentityVerifier(appSession, new PosTokenVerifier(KEY));
     await expect(composite.verifyRequest(bearer(foreign))).rejects.toBeInstanceOf(
       AuthorizationError,
     );
   });
 
-  it("routes everything to Clerk when the POS provider is dormant", async () => {
-    const composite = new CompositeExternalIdentityVerifier(clerk, null);
+  it("routes everything to the app session when the POS provider is dormant", async () => {
+    const composite = new CompositeExternalIdentityVerifier(appSession, null);
     const { token } = await new PosTokenIssuer(KEY).issue("cred-9", 3600);
     await expect(composite.verifyRequest(bearer(token))).resolves.toEqual({
-      provider: "clerk",
-      subject: "clerk-user",
+      provider: "pos_pin",
+      subject: "app-user",
     });
   });
 });

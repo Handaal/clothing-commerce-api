@@ -93,6 +93,49 @@ export function customerOrderConfirmMessage(input: {
     : `Hi ${input.storeName}, I'm confirming my order ${ref}.`;
 }
 
+/**
+ * Staff -> customer: a polite reminder about an installment balance (SDK 0.57). dueDateLabel is the
+ * already-formatted promised date; when it has passed, the wording says the payment is due now.
+ */
+export function balanceReminderMessage(input: {
+  storeName: string;
+  customerName?: string | null;
+  /** Already formatted, e.g. "EGP 1,250". */
+  balanceLabel: string;
+  /** Already formatted promised date, e.g. "5 Dec 2026". */
+  dueDateLabel?: string | null;
+  overdue?: boolean;
+  language?: MessageLanguage;
+}): string {
+  const name = firstName(input.customerName);
+  if (input.language === "ar") {
+    return [
+      name ? `أهلاً ${name}،` : "أهلاً،",
+      `تذكير ودي من ${input.storeName}: المتبقي من حسابك ${input.balanceLabel}.`,
+      input.dueDateLabel
+        ? input.overdue
+          ? `كان ميعاد الدفع ${input.dueDateLabel}، ياريت تمر علينا أو تكلمنا قريب.`
+          : `ميعاد الدفع المتفق عليه ${input.dueDateLabel}.`
+        : null,
+      "شكراً ليك!",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  return [
+    name ? `Hi ${name},` : "Hi,",
+    `A friendly reminder from ${input.storeName}: your remaining balance is ${input.balanceLabel}.`,
+    input.dueDateLabel
+      ? input.overdue
+        ? `It was due on ${input.dueDateLabel}. Please drop by or get in touch soon.`
+        : `The agreed payment date is ${input.dueDateLabel}.`
+      : null,
+    "Thank you!",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 /** Digits only, with the country code, as wa.me expects ("+20 100-123" -> "20100123"). */
 export function whatsAppNumber(phone: string): string | null {
   const digits = phone.replace(/[^0-9]/gu, "").replace(/^00/u, "");

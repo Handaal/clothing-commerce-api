@@ -101,6 +101,8 @@ export const OrdersAccessSchema = z.object({
   canCancel: z.boolean().optional(),
   /** UX guidance: holds orders.fulfill somewhere — may mark an online COD order delivered + collected. */
   canCollect: z.boolean().optional(),
+  /** UX guidance: holds orders.fulfill somewhere — may confirm an online order with the customer. */
+  canConfirm: z.boolean().optional(),
 });
 
 export const ManagementCapabilitySchema = z.object({

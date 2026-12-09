@@ -1,3 +1,6 @@
+// RETIRED FOR SIGN-IN (ADR-045): the API no longer accepts Clerk tokens, so this binding cannot sign anybody in. It
+// only remains because the dev commerce fixture needs the tenant it creates. For a usable business, run setup.
+//
 // Development-only Clerk identity provisioning for Admin Mobile and Connected POS acceptance.
 //
 // It binds a REAL, externally-created Clerk development subject into the Commerce authorization model

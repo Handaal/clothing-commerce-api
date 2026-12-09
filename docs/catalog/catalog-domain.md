@@ -2,11 +2,11 @@
 
 ## Purpose and boundary
 
-Phase 2A establishes one tenant-owned catalog shared by online and POS consumers. It defines the
-merchandising concept, its stock-keeping variants, identifiers, classification, manual collections,
-and a minimal base-price record. It does not expose catalog HTTP endpoints and does not implement
-publication, inventory, checkout, orders, customers, purchasing, promotions, search, or media
-upload.
+The tenant-owned catalog is shared by online and POS consumers. This document retains the Phase 2A
+persistence foundations; current HTTP authoring, publication, media and taxonomy are described in
+[catalog management](catalog-management.md), [options/categories](options-and-categories.md) and
+[website imagery](website-images-and-photos.md). They are implemented, not future client-owned domains.
+[Product lifecycle](product-lifecycle.md) records the December 2 reactivation change.
 
 ## Product, Brand, and Variant
 
@@ -38,23 +38,19 @@ become misleading schema commitments.
 
 ## Lifecycle and visibility
 
-Products and variants use `draft`, `active`, and `archived`:
+Products use `draft`, `active` and `archived`. Active means internally eligible, not automatically
+published, priced or in stock. Archived products cannot be sold and retain their identity/history.
+Archiving force-unpublishes atomically without rewriting variant identities or stock movements.
 
-- `draft` may be incomplete and may have variants or option definitions while being prepared.
-- `active` means internally eligible for catalog workflows. It does **not** mean published online,
-  visible at POS, priced, or in stock.
-- `archived` is retained for history and cannot be sold. `archived_at` is mandatory in that state.
-  Normal application workflows treat archive as terminal; any exceptional restoration will need a
-  reviewed service rule later.
+Normal product archive is now reversible: `setProductStatus` may restore an archived product to
+active/draft, clearing `archived_at` and `archive_reason` while leaving publication unchanged
+(unpublished). It requires migration `20261202120000` and existing `catalog.author` authorization.
+Explicit publication still requires `catalog.publish` and eligible active variants/prices.
+A published active product cannot move to draft until unpublished.
 
-Archiving a Product does not cascade status changes or deletes to variants. The parent status makes
-the variants ineligible, while their identifiers and future transactional references remain. The
-database permits draft construction and preserves history; application activation will eventually
-check parent/variant state, price, publication, and other sales rules atomically.
-
-Storefront publication and POS availability are separate future concepts. A later publication
-model may select active products/variants per channel, locale, or market. Neither client will own a
-second authoritative product record.
+These rules amend the original Phase 2A terminal-archive description. They concern product
+lifecycle; do not infer an unrestricted variant/media restoration API from them. See
+[product lifecycle](product-lifecycle.md) for persistence, UI effects, idempotency and tests.
 
 ## SKU and barcode identity
 
@@ -131,35 +127,30 @@ price archives the old row and creates a new active row, retaining history.
 
 `amount_minor` is stored as PostgreSQL `bigint`, the authoritative representation, and currencies are
 not assumed to all use two decimal places (`amount_minor` is raw minor units for the stated
-currency). Because a JavaScript `Number` is only exact to `2^53 - 1`, a future HTTP/OpenAPI/SDK
-transport must not blindly map arbitrary `int8` amounts into a JS `Number`; it must adopt an
-explicit safe representation such as a decimal string of minor units or a deliberately bounded
-safe-integer contract. No public pricing serialization exists in this phase.
+currency). JavaScript `Number` is exact only through `2^53 - 1`. Current HTTP/OpenAPI/SDK
+schemas deliberately bound transported amounts to safe integers; never blindly convert an arbitrary
+database `int8` into a JS number. See the current contracts and serialization guide for each DTO.
 
 The currency is self-describing even when it matches Tenant default currency. The model allows a
 future second currency without reinterpreting old rows, but it does not perform FX conversion.
-Price lists, compare-at prices, tax computation, branch/channel overrides, effective scheduling,
-and promotions are deliberately deferred.
+Online sale/compare-at pricing and scheduled promotions were added after Phase 2A; their semantics
+are defined by the merchandising/promotions services. A general price-list/FX/tax engine is not
+implied by those additions.
 
-## Media boundary
+## Media and authorization boundaries
 
-No media table or storage integration is created in Phase 2A. A future model should attach ordered
-metadata references and alt text to a Product, with optional ProductVariant association for
-variant-specific imagery. Binary upload/storage, transformations, and delivery belong to a later
-approved phase and must not be encoded as ad hoc Product columns now.
+Current product media stores ordered storage references/alt text, with optional variant association;
+uploads use server-authorized destinations. See [catalog management](catalog-management.md) and
+[website images/photos](website-images-and-photos.md).
 
-## Authorization boundary
+`catalog.read`, `catalog.author` and `catalog.publish` are separate capabilities checked by the API
+against tenant/brand scope. Normal authenticated database writes remain denied; the service role is
+transport, not authorization. Public projections return only published eligible catalog data.
 
-Active tenant members may read their tenant's catalog through the database backstop. Normal
-authenticated database writes are denied. A future catalog application service will authorize
-conceptual operations such as `catalog.read`, product create/update/archive, and derive `tenant_id`
-from trusted authorization proof before using the server-only service role. Permission seeds and
-Product/Variant AccessScope kinds are not introduced: Brand- or tenant-scoped authorization is the
-current intended starting point.
+## Later capabilities and remaining limits
 
-## Deferred capabilities
-
-Inventory quantities and the movement ledger, purchasing/suppliers, orders, customers/customer
-authentication, payments, promotions/vouchers, checkout, storefront and POS APIs/UI, search,
-media upload, dynamic collections, publication, and channel-specific pricing all remain later-phase
-work.
+Inventory, orders, checkout, customers, supplier money, promotions, search, media, publication and
+online sale pricing were delivered after the foundational Phase 2A model. They are not deferred by
+this document. See [current platform state](../platform/current-v1-state.md).
+Rule-driven collections, historical cost-of-goods accounting and procurement/Purchase Orders are
+not implied by the current catalog/merchandising APIs.

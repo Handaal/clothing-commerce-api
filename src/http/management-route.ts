@@ -11,6 +11,7 @@ import { InvalidCursorError } from "../management/cursor";
 import { ManagementNotFoundError } from "../management/errors";
 import { OrderError } from "../orders/errors";
 import { PosSaleError } from "../pos/errors";
+import { CashShiftError } from "../cash-shifts/errors";
 import { OfflinePosError } from "../pos/offline-errors";
 import { PosAuthError } from "../pos/pos-auth-errors";
 import { SupplierError } from "../suppliers/errors";
@@ -23,6 +24,8 @@ import { PromotionError } from "../promotions/errors";
 import { MerchandisingError } from "../merchandising/errors";
 import { ReportingError } from "../reporting/errors";
 import { SettingsError } from "../settings/errors";
+import { AccountError } from "../accounts/errors";
+import { BusinessSetupError } from "../onboarding/errors";
 import { corsHeaders } from "./cors";
 
 /**
@@ -252,10 +255,13 @@ function mapError(error: unknown, requestId: string, request?: Request): Respons
     error instanceof CustomerArError ||
     error instanceof StaffError ||
     error instanceof AttendanceError ||
+    error instanceof CashShiftError ||
     error instanceof PromotionError ||
     error instanceof MerchandisingError ||
     error instanceof ReportingError ||
-    error instanceof SettingsError
+    error instanceof SettingsError ||
+    error instanceof BusinessSetupError ||
+    error instanceof AccountError
   ) {
     const details =
       error instanceof PosSaleError &&
@@ -455,6 +461,8 @@ export async function runTenantManagementBodyRoute<TBody, TResult>(options: {
   readonly contextResolver: AuthorizationContextResolver;
   readonly requestSchema: z.ZodType<TBody>;
   readonly responseSchema: z.ZodType<TResult>;
+  /** Optional transport ceiling for the JSON body (413 above it). */
+  readonly maxBodyBytes?: number;
   readonly handler: (input: {
     readonly context: AuthorizationContext;
     readonly body: TBody;
@@ -468,7 +476,7 @@ export async function runTenantManagementBodyRoute<TBody, TResult>(options: {
       request: options.request,
       requestedTenantId,
     });
-    const body = await parseJsonBody(options.request, options.requestSchema);
+    const body = await parseJsonBody(options.request, options.requestSchema, options.maxBodyBytes);
     const value = await options.handler({ context, body, requestId });
     return jsonResponse(
       200,

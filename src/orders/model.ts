@@ -68,6 +68,9 @@ export const CancelOrderInputSchema = z
 export const CollectCashOnDeliveryInputSchema = z.object({ orderId: UuidSchema }).strict();
 export type CollectCashOnDeliveryInput = z.infer<typeof CollectCashOnDeliveryInputSchema>;
 
+export const ConfirmOnlineOrderInputSchema = z.object({ orderId: UuidSchema }).strict();
+export type ConfirmOnlineOrderInput = z.infer<typeof ConfirmOnlineOrderInputSchema>;
+
 export const GetOrderInputSchema = z.object({ orderId: UuidSchema }).strict();
 export const GetOrderByNumberInputSchema = z
   .object({ orderNumber: z.string().trim().min(1).max(200) })
@@ -148,6 +151,8 @@ export interface OrderLineCatalogState {
 export interface ResolvedOrderLine {
   readonly variantId: string;
   readonly productId: string;
+  /** The line's own product brand (orders may mix brands; brand is a per-line reporting dimension). */
+  readonly brandId: string;
   readonly quantity: number;
   readonly unitPriceMinor: number;
   readonly productName: string;
@@ -182,6 +187,8 @@ export interface OrderResult {
   readonly actorMembershipId: string | null;
   readonly placedAt: string;
   readonly cancelledAt: string | null;
+  /** Online orders: when staff confirmed the order with the customer. */
+  readonly confirmedAt?: string | null;
   readonly cancelledByMembershipId: string | null;
   readonly cancellationReason: string | null;
   readonly notes: string | null;

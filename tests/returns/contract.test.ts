@@ -54,7 +54,7 @@ describe("return contract and failure boundary", () => {
       paths["/api/v1/orders/{orderId}/returns"].post,
       paths["/api/v1/returns/{returnId}/refund"].post,
     ]) {
-      expect(post.security).toEqual([{ clerkSessionToken: [] }]);
+      expect(post.security).toEqual([{ accountToken: [] }]);
       expect(post.parameters).toContainEqual({
         $ref: "#/components/parameters/IdempotencyKeyHeader",
       });

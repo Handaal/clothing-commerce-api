@@ -236,8 +236,8 @@ tampered or replayed command, policy version withdrawn). Then:
   - Only accounts that hold `promotions.manage` or `payments.refund` can set one. The account holder
     sets or changes it **online** in the POS (re-authenticated with their PIN first). An admin can clear
     another account's override password but never read or set it.
-  - Policy (proposed): at least 10 characters, not equal to or containing the username or PIN, and
-    checked against a small built-in deny list of common passwords.
+  - Policy: **at least 4 characters, no maximum, no other rules** (owner decision 2026-12-01; this
+    replaced the earlier proposal of 10+ characters, no username/PIN inside, and a common-password deny list).
   - **Server storage — verifier v2 (revised 2026-11-14 after security review).** The first build copied
     the PIN pattern (a KEK-sealed AES-256-GCM copy decrypted at every bootstrap). That lets anyone with the
     KEK and a database copy recover every admin's plaintext, which the owner rule forbids, so it was

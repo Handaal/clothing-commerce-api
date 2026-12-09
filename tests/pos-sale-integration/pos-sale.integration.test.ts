@@ -1,3 +1,4 @@
+import { ReceiptDesignSchema } from "../../src/contracts";
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -256,6 +257,7 @@ describe.sequential("Connected POS Sale V1 real HTTP boundary", () => {
           displayName: "POS Test",
           legalName: null,
           taxIdentifier: null,
+          receipt: ReceiptDesignSchema.parse({}),
         },
       },
       registers: [
@@ -292,6 +294,7 @@ describe.sequential("Connected POS Sale V1 real HTTP boundary", () => {
           displayName: "POS Test",
           legalName: null,
           taxIdentifier: null,
+          receipt: ReceiptDesignSchema.parse({}),
         },
       },
       registers: [],

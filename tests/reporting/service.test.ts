@@ -101,3 +101,47 @@ describe("Reporting authorization (tenant-wide reports.read)", () => {
     });
   });
 });
+
+describe("Product lifecycle report (0.67)", () => {
+  const repository = new ReportingRepository(createClient("https://example.test", "test-key"));
+  const service = new ReportingService(
+    new AuthorizationService(new StubResourceRepository(new Map())),
+    repository,
+  );
+  const PRODUCT = "33333333-3333-4333-8333-333333333333";
+
+  it("needs reports.read before reading anything", async () => {
+    const spy = vi.spyOn(repository, "productLifecycle");
+    await expect(
+      service.productLifecycle(contextWith([]), { productId: PRODUCT, limit: 300 }),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("answers 404 when the product is not this business's", async () => {
+    const spy = vi.spyOn(repository, "productLifecycle").mockResolvedValue(null);
+    await expect(
+      service.productLifecycle(contextWith([grant(["reports.read"])]), {
+        productId: PRODUCT,
+        limit: 300,
+      }),
+    ).rejects.toMatchObject({ code: "PRODUCT_NOT_FOUND", httpStatus: 404 });
+    spy.mockRestore();
+  });
+
+  it("validates the list and detail queries", async () => {
+    const { ProductLifecycleListQuerySchema, ProductLifecycleQuerySchema } =
+      await import("../../src/reporting/request");
+    expect(ProductLifecycleListQuerySchema.parse({})).toMatchObject({
+      status: "active",
+      limit: 50,
+    });
+    expect(ProductLifecycleListQuerySchema.safeParse({ status: "gone" }).success).toBe(false);
+    expect(ProductLifecycleQuerySchema.parse({ productId: PRODUCT }).limit).toBe(300);
+    expect(ProductLifecycleQuerySchema.safeParse({ productId: "x" }).success).toBe(false);
+    expect(ProductLifecycleQuerySchema.safeParse({ productId: PRODUCT, limit: 1001 }).success).toBe(
+      false,
+    );
+  });
+});

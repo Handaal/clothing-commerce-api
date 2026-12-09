@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type AuthorizationContext, type AuthorizationService } from "../authorization";
+import type { AccountRepository } from "../accounts/repository";
 import { PosTokenIssuer } from "../authentication/pos-token";
 import type { PosAuthSigningConfiguration } from "../config/auth-environment";
 import {
@@ -42,6 +43,7 @@ export class PosAuthService {
     private readonly authorization: AuthorizationService,
     private readonly repository: PosAuthRepository,
     private readonly signing: PosAuthSigningConfiguration | null,
+    private readonly accounts: Pick<AccountRepository, "membershipsWithPassword">,
   ) {
     this.issuer = signing ? new PosTokenIssuer(new Uint8Array(signing.signingKey)) : null;
   }
@@ -110,7 +112,7 @@ export class PosAuthService {
     const replay = await this.repository.peekCommand(proof, key);
     if (replay !== null) return replay;
 
-    // Server-minted opaque subject — never client-supplied — identical in spirit to the Clerk subject.
+    // Server-minted opaque subject — never client-supplied.
     const subject = randomUUID();
     const verifier = deriveOnlinePinVerifier(input.pin, DEFAULT_SCRYPT_PARAMS);
     return this.repository.createLogin(proof, key, subject, input, verifier);
@@ -118,7 +120,16 @@ export class PosAuthService {
 
   async listLogins(context: AuthorizationContext): Promise<PosLoginListResponse> {
     const proof = await this.authorize(context);
-    return { items: await this.repository.list(proof) };
+    const [logins, withPassword] = await Promise.all([
+      this.repository.list(proof),
+      this.accounts.membershipsWithPassword(proof.authorization.tenant.id),
+    ]);
+    return {
+      items: logins.map((login) => ({
+        ...login,
+        hasAppPassword: withPassword.includes(login.membershipId),
+      })),
+    };
   }
 
   async updateLogin(

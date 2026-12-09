@@ -64,6 +64,7 @@ const createCommand: CreateOrderCommand = {
     {
       variantId: ids.variantA,
       productId: ids.productA,
+      brandId: ids.brand,
       quantity: 2,
       unitPriceMinor: 2599,
       productName: "Classic Tee",
@@ -126,6 +127,7 @@ describe("SupabaseOrdersRepository create_order payload", () => {
       {
         variant_id: ids.variantA,
         product_id: ids.productA,
+        brand_id: ids.brand,
         quantity: 2,
         unit_price_minor: 2599,
         product_name: "Classic Tee",

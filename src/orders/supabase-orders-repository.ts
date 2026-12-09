@@ -15,6 +15,7 @@ import type {
 import type {
   CancelOrderCommand,
   CollectCashOnDeliveryCommand,
+  ConfirmOnlineOrderCommand,
   CreateOrderCommand,
   OrderRepository,
 } from "./repository";
@@ -89,6 +90,7 @@ const OrderRowSchema = z.object({
   actor_membership_id: z.string().uuid().nullable(),
   placed_at: z.string(),
   cancelled_at: z.string().nullable(),
+  confirmed_at: z.string().nullable().optional(),
   cancelled_by_membership_id: z.string().uuid().nullable(),
   cancellation_reason: z.string().nullable(),
   notes: z.string().nullable(),
@@ -129,6 +131,8 @@ function mapDatabaseError(error: DatabaseErrorLike): Error {
       return new OrderError("ORDER_CANCELLED");
     case "CD422":
       return new OrderError("PAYMENT_NOT_CASH_ON_DELIVERY");
+    case "CD424":
+      return new OrderError("ORDER_NOT_ONLINE");
     case "CD423":
       return new OrderError("ORDER_NOT_FULLY_SHIPPED");
     case "FF030":
@@ -226,7 +230,7 @@ export class SupabaseOrdersRepository implements OrderRepository {
   async deriveBrandForVariants(
     tenantId: string,
     variantIds: readonly string[],
-  ): Promise<{ brandId: string } | { crossBrand: true } | null> {
+  ): Promise<{ brandIds: readonly string[] } | null> {
     const uniqueVariantIds = [...new Set(variantIds)];
 
     const { data: variantData, error: variantError } = await this.client
@@ -260,10 +264,7 @@ export class SupabaseOrdersRepository implements OrderRepository {
     if (brandIds.size === 0) {
       return null;
     }
-    if (brandIds.size > 1) {
-      return { crossBrand: true };
-    }
-    return { brandId: [...brandIds][0] as string };
+    return { brandIds: [...brandIds].sort() };
   }
 
   async getOrderRouting(tenantId: string, orderId: string): Promise<OrderRouting | null> {
@@ -317,26 +318,6 @@ export class SupabaseOrdersRepository implements OrderRepository {
     return z
       .enum(["active", "inactive", "archived"])
       .parse((rows[0] as { status: unknown }).status);
-  }
-
-  async isBrandCarriedByBranch(
-    proof: AuthorizedOperationContext,
-    tenantId: string,
-    branchId: string,
-    brandId: string,
-  ): Promise<boolean> {
-    assertAuthorizedOperationProof(proof);
-    const { data, error } = await this.client
-      .from("branch_brands")
-      .select("brand_id")
-      .eq("tenant_id", tenantId)
-      .eq("branch_id", branchId)
-      .eq("brand_id", brandId)
-      .limit(1);
-    if (error) {
-      throw mapDatabaseError(error);
-    }
-    return (data ?? []).length > 0;
   }
 
   async getOrderLineCatalogState(
@@ -435,6 +416,7 @@ export class SupabaseOrdersRepository implements OrderRepository {
       p_lines: command.lines.map((line) => ({
         variant_id: line.variantId,
         product_id: line.productId,
+        brand_id: line.brandId,
         quantity: line.quantity,
         unit_price_minor: line.unitPriceMinor,
         product_name: line.productName,
@@ -486,6 +468,24 @@ export class SupabaseOrdersRepository implements OrderRepository {
     return z.enum(["collected", "already_collected"]).parse(data);
   }
 
+  async confirmOnlineOrder(
+    proof: AuthorizedOperationContext,
+    command: ConfirmOnlineOrderCommand,
+  ): Promise<"confirmed" | "already_confirmed"> {
+    assertAuthorizedOperationProof(proof);
+    const { data, error } = await this.client
+      .schema(ORDERS_PRIVATE_SCHEMA)
+      .rpc("confirm_online_order", {
+        p_tenant_id: command.tenantId,
+        p_order_id: command.orderId,
+        p_confirmed_by_membership_id: command.confirmedByMembershipId,
+      });
+    if (error) {
+      throw mapDatabaseError(error);
+    }
+    return z.enum(["confirmed", "already_confirmed"]).parse(data);
+  }
+
   async getOrder(
     proof: AuthorizedOperationContext,
     tenantId: string,
@@ -498,7 +498,7 @@ export class SupabaseOrdersRepository implements OrderRepository {
       .select(
         "id,order_number,channel,status,brand_id,branch_id,register_id,currency,total_minor," +
           "actor_membership_id,placed_at,cancelled_at,cancelled_by_membership_id,cancellation_reason," +
-          "notes,created_at,updated_at",
+          "notes,confirmed_at,created_at,updated_at",
       )
       .eq("tenant_id", tenantId)
       .eq("id", orderId)
@@ -554,6 +554,7 @@ export class SupabaseOrdersRepository implements OrderRepository {
       actorMembershipId: order.actor_membership_id,
       placedAt: order.placed_at,
       cancelledAt: order.cancelled_at,
+      confirmedAt: order.confirmed_at ?? null,
       cancelledByMembershipId: order.cancelled_by_membership_id,
       cancellationReason: order.cancellation_reason,
       notes: order.notes,

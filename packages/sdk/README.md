@@ -1,4 +1,86 @@
-# @shifted/clothing-commerce-sdk 0.30.0
+# @shifted/clothing-commerce-sdk 0.69.0
+
+0.69.0 (till cash drawer count, migration `20261208120000`): `openCashShift(shiftId, { registerId,
+openedAt, openingCashMinor, operatorMembershipId?, note? })` and `closeCashShift(shiftId, { registerId,
+closedAt, countedCashMinor, ... })` record the counted drawer at the start and end of a till's shift (the
+till makes the id and times, so offline shifts are sent later; the same request again replays). Both return
+a `CashShift` with `expectedCashMinor` (opening + cash sales + cash taken for customer balances - cash
+refunds at that till) and `differenceMinor` (counted - expected: positive over, negative short).
+`getCurrentCashShift(registerId)` and `getCashShiftReport({ startDate, endDate, registerId? })`
+(reports.read). `createReturn` and `recordCustomerPayment` accept an optional `registerId` so cash handed
+back or taken at a till counts toward that till's drawer.
+
+0.68.0 (storefront-control audit, migration `20261207120000`): product list/detail carry `storefrontStatus`
+(on the website or not); quotes carry an optional `codeHint` (`minimum_not_met` with `shortByMinor`, or
+`no_eligible_items`) when a real code did not apply; `updateStorefrontContent` accepts `expectedUpdatedAt`
+(409 `STOREFRONT_CONTENT_CHANGED` when another app saved meanwhile; `buildContentRequest(form, loadedUpdatedAt)`);
+`removeSubscriber(id)` (settings.manage); storefront settings carry `isWebsiteBrand` (the brand the website
+sells under, so editors open on it); item sales are capped below 100% (`percent_below_full` form issue)
+and never make an item free (`previewSalePrice` keeps the list price, `saleSkipsPricesBelow`). Server rules
+changed in the same migration: brand-scoped offers price only their brand's lines; the return window starts
+at the last delivery of an online order.
+
+0.67.0 adds the product lifecycle report (migration `20261206120000`): `listProductLifecycle({ search,
+status, limit, cursor })` lists every product with stock, units sold and last activity, and
+`getProductLifecycle(productId, { limit })` returns the product, its sizes, a summary and a newest-first
+timeline (created, stock received/adjusted/moved, sold with cashier and order, cancelled, shipped,
+returned, put on sale, published, archived). Needs `reports.read`. Admin Mobile and POS vendor 0.67.0;
+Storefront stays on 0.66.0 (additive change).
+
+0.66.0 adds `confirmOrder({ orderId, idempotencyKey })` with `confirmedAt` on online orders,
+`orders.canConfirm` and the `placed` tracking stage (shipping an unconfirmed order fails with
+`ORDER_NOT_CONFIRMED`), the receipt design (`ReceiptDesignSchema`, `BusinessSettings.receipt`,
+`updateBusinessSettings({ receipt })`, POS context) and `OrderDetailResponse.sale` for reprints.
+
+0.65.0 replaces Clerk with the platform's own accounts and makes setup one-time
+([ADR-045](../../docs/decisions/ADR-045-own-accounts-and-one-time-setup.md)):
+
+- Public: `getInstallationSetup()` (`new` / `in_progress` / `completed`), `createBusiness(...)` with the
+  installation's setup code, owner username, password and PIN (replaces the 0.62.0 Clerk form),
+  `login({ username, password })`, `logout()` and `recoverAccount({ username, recoveryCode, newPassword })`.
+- Tenant: `changePassword`, `createRecoveryCode` and `setStaffPassword` (give, reset or remove a team
+  member's Admin Mobile password).
+- Setup: `getShopSetup` / `saveShopSetupStep` / `completeShopSetup` now use five stages (business, shop,
+  tills, team, review), many tills and no stock step.
+
+The client takes the session token through `getToken`; the SDK never stores a session. All three
+clients vendor 0.66.0.
+
+0.63.0 adds tenant-scoped `getShopSetup`, `saveShopSetupStep` and `completeShopSetup` for the guided
+operational setup flow. Saved choices resume across devices; actual stock/location/till/account
+readiness is checked by the API. Organization steps reuse canonical settings transactions with
+idempotent replay. Completion requires a usable till and properly scoped POS accounts; no PIN or
+credential material is returned. `stockPlan: "empty"` records an explicit decision to add stock later.
+Existing staff and opening-stock SDK methods remain the authoritative writes for those domains.
+
+0.62.0 adds identity-scoped `getBusinessSetupStatus()` and `createBusiness({ businessName, ownerName,
+currency, timezone, locale, countryCode, idempotencyKey })`. Required a verified Clerk session (superseded in 0.65.0) and
+no tenant header. A new account can explicitly create a new business and its first owner; existing
+memberships are ineligible. Exact retries reuse the same key and intent. See
+[ADR-044](../../docs/decisions/ADR-044-first-business-self-service.md). Admin Mobile vendors this
+addition; earlier client pins remain compatible with the additive contract.
+
+0.64.0 adds the public `getStorefrontSite()`: the shop this installation's website serves, or null until
+shop setup is completed (migration `20261202180000`). See
+[website link and photo storage](../../docs/storefront/site-link-and-media.md).
+
+**Current source version: 0.69.0, reviewed on 2026-12-08.** Admin Mobile and POS vendor 0.69.0;
+Storefront vendors 0.69.0. See [consumption and packaging](../../docs/sdk/consumption.md) and
+[recent platform work](../../docs/platform/recent-work.md) for the actual pins, latest contract
+additions, migration dependencies, and verification scope.
+
+0.61.0 adds the business low-stock threshold to settings/inventory and the insights default.
+Current contract additions also include customer payment/reminder methods, mixed-brand orders,
+cashier discounts, daily/insights/profitability reports, and hero layout/product selection.
+Product reactivation uses the existing `setProductStatus` method and needs the December 2
+database migration, not a new SDK method. The POS override-password schema follows the current
+minimum-four-character policy.
+
+This file also retains earlier additions below; their version labels identify when a capability
+arrived, not the current package pin or current offline scope. ADR-042 section 13 supersedes the
+earlier channel-stock/per-till-grant/offline-return model. POS authentication is defined by ADR-043.
+
+## Earlier contract additions
 
 Version 0.30.0 adds `createStaffWithoutLogin`, payroll-cycle settings/due/payment methods,
 `getPosAvailability(registerId)`, optional team `membershipId` on signed offline attendance
@@ -90,6 +172,66 @@ the order brand; every line must be shipped → else 409 `ORDER_NOT_FULLY_SHIPPE
 reaches Delivered and online returns become refundable. `OrderSummary.paymentStatus` (online orders),
 `PaymentSummary.capturedAt`, and `/me/context` `access.orders.canCollect`. Reporting net sales now exclude
 delivery fees (migration `20261126120000`).
+SDK 0.61.0 (additive, migration `20261201130000`): **low-stock threshold.** `BusinessSettings.lowStockThreshold`
+(1-1000, default 5) is the tenant-wide running-low threshold; set it with `updateBusinessSettings({
+lowStockThreshold })` (settings.manage). `listInventory` responses carry the same `lowStockThreshold` next to
+`items`/`pageInfo` (no settings.read needed) so stock screens can flag 0 = out, 1…threshold = low.
+`getInsightsReport` without `lowStockThreshold` now uses the saved setting (was a fixed 3).
+SDK 0.60.0 (additive, migration `20261129150000`): **admin-picked hero product.** The storefront content
+hero gains `featuredProductId`, `featuredMediaId` (one of that product's photos; null = main photo),
+`featuredLabel` (name-tag text; null = product name) and `featuredShowPrice` (default true). Each key
+omitted from `updateStorefrontContent` keeps the saved value. The public hero returns `featuredProduct`
+(the published product, or null when unset/not visible) plus the same three display fields.
+`StorefrontContentForm` gains `heroProductId`, `heroProductMediaId`, `heroProductLabel`,
+`heroProductShowPrice`.
+SDK 0.59.0 (additive, migrations `20261129120000`, `20261129130000`, `20261129140000`):
+**cashier discount, hero layout, sales per day.**
+
+- `createPosSale` and `posQuote` accept `manualDiscount` — `{ kind: "percentage", percentBp }` (1..10000
+  basis points) or `{ kind: "fixed_amount", amountMinor }`, optional `reason` — taken off what is left after
+  any promotion/voucher. The server derives the amount (percentage rounds down; a discount that is zero or
+  above the amount due is refused with 422 `MANUAL_DISCOUNT_OUT_OF_RANGE`); `PosQuoteResponse` gains
+  `manualDiscountMinor` (defaults to 0 against older APIs) and `totalMinor` is net of both discounts. The
+  discount is stored in `order_manual_discounts` and spread over the lines in `order_line_adjustments`
+  (`source = 'manual'`), so returns refund the net paid amount and every report counts it. Connected
+  sales only (the POS offers it only while selling connected); it is part of the sale's replay fingerprint.
+- Storefront hero gains `layout` (`"split"` = copy + featured product, the default; `"full_image"` = one
+  edge-to-edge picture with the copy on top) and an optional portrait `mobileImage` for phones, in both
+  `StorefrontContent.hero` and the public `PublicStorefrontHero`. An update that omits them keeps the saved
+  values. The shared form helpers carry both fields and require an image for the full-screen layout.
+- `getDailySalesReport({ startDate, endDate })` (`GET /api/v1/reports/daily-sales`, reports.read, max 366
+  days): one row per tenant-local day — orders (till / website), units sold, gross / discounts / net,
+  delivery fees, average order, estimated profit, returns and refunds booked that day, named customers,
+  busiest hour, first / last sale, payments by method and the top 5 items. Days without sales are zero rows.
+- Catalog writes now map a raw unique violation (e.g. a second size without options) to 409
+  `VARIANT_OPTIONS_CONFLICT` / `SKU_CONFLICT` instead of a 500.
+  SDK 0.58.0 (additive, migration `20261128170000`): **mixed-brand orders**. A POS sale, staff-created order
+  or storefront checkout may mix brands, and branch brand carriage no longer gates a sale (`CROSS_BRAND_ORDER`
+  and `BRAND_NOT_AVAILABLE_AT_BRANCH` are retired, never raised). Each order line keeps its own product brand;
+  `Order.brandId` is the home brand. `SalesReportItem.itemsSold` (brand view): units sold per brand, with
+  each line attributed to its own brand.
+  SDK 0.57.0 (additive, migration `20261128150000`): **customer balances**. `recordCustomerPayment` takes an
+  optional `method` (`cash`/`card`/`instapay`/`wallet`) and `CustomerPayment.method` is returned (null =
+  not recorded: older payments and offline-till paydowns). `CustomerDue` gains `lastPaymentAt`,
+  `nextDueDate` and `isOverdue`. New tenant client calls `listCustomerReminders({ customerId?, status?,
+dueOnly? })` (orders.read) and `createCustomerReminder` / `updateCustomerReminder` (incl. `status: "done"`
+  and `lastRemindedAt`) / `deleteCustomerReminder` (payments.capture); pending reminders close automatically
+  when the balance is paid off. Insights gain `customerPaymentMethods` (balance payments in the period by
+  method). **One customer per phone**: same-phone customers were merged (orders, debts and payments moved to
+  one surviving customer); later inserts with a known phone become hidden aliases, lists show the survivor
+  only, and an alias id passed to `getCustomer` / `listCustomerOrders` / payments resolves to the survivor.
+  SDK 0.56.0 (additive, migration `20261128120000`): **business insights report** — tenant client
+  `getInsightsReport({ startDate, endDate, lowStockThreshold? })` (reports.read): payments by method, sales by
+  tenant-local hour and ISO weekday, sales by category, estimated gross profit (current unit costs; uncosted
+  lines reported separately), new/returning/walk-in and top customers, website order progress and cash awaiting
+  collection, cancellations, current stock health (in stock / out / running low) and stock value at price and
+  cost, and current customer/supplier balances plus period supplier purchases and payments.
+  SDK 0.55.0 (additive, migrations `20261127120000`, `20261127130000`): **channel order numbers** — new
+  online orders are numbered `O-1`, `O-2`, … and POS orders `P-1`, `P-2`, … (separate counters; existing orders keep
+  their numbers; storefront tracking also accepts the bare digits of an O-number). _Superseded by migration `20261201120000` (no contract change): POS orders are now `11`, `12`, … `19`, `110`, … and online orders `21`, `22`, … `29`, `210`, … (channel digit + counter); all existing orders were renumbered by placed date so every order follows one scheme._ **Item profitability report**:
+  tenant client `getProfitabilityReport({ limit?, cursor? })` (reports.read) — per non-archived item and active
+  price currency: `sellingPriceMinor`, `unitCostMinor`, `profitMinor` (price − cost) and `marginBasisPoints`
+  (profit / price × 10 000); cost/profit/margin are null when no unit cost is recorded. Current state, no period.
 
 SDK 0.53.0 (additive, migration `20261124130000`): collection covers and category images
 (`createCatalogImageIntent`, `setCollectionImage`, `setCategoryImage`; `image` on management summaries,

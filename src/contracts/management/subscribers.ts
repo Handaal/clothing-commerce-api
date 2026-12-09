@@ -20,6 +20,14 @@ export const SubscriberListResponseSchema = z.object({
 });
 export type SubscriberListResponse = z.infer<typeof SubscriberListResponseSchema>;
 
+export const RemoveSubscriberResponseSchema = z.object({
+  id: z.string().uuid(),
+  removed: z.literal(true),
+});
+export type RemoveSubscriberResponse = z.infer<typeof RemoveSubscriberResponseSchema>;
+
+export const SubscriberPathSchema = z.object({ subscriberId: z.string().uuid() });
+
 export const SubscriberListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000).optional().default(200),
 });

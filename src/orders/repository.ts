@@ -34,6 +34,12 @@ export interface CollectCashOnDeliveryCommand {
   readonly collectedByMembershipId: string;
 }
 
+export interface ConfirmOnlineOrderCommand {
+  readonly tenantId: string;
+  readonly orderId: string;
+  readonly confirmedByMembershipId: string;
+}
+
 export interface CancelOrderCommand {
   readonly tenantId: string;
   readonly orderId: string;
@@ -73,14 +79,14 @@ export interface OrderRepository {
   getRegisterContext(tenantId: string, registerId: string): Promise<RegisterContext | null>;
 
   /**
-   * BOOTSTRAP (no proof): derive the single Brand of the requested variants within the verified tenant,
-   * used to determine the brand an ONLINE create must be authorized against. Returns null if a variant
-   * is missing; throws only on a true multi-brand request (surfaced as CROSS_BRAND_ORDER by the caller).
+   * BOOTSTRAP (no proof): derive the distinct Brands (sorted) of the requested variants within the
+   * verified tenant, used to determine the brands an ONLINE create must be authorized against. An order
+   * may mix brands (brand is a per-line reporting dimension). Returns null if a variant is missing.
    */
   deriveBrandForVariants(
     tenantId: string,
     variantIds: readonly string[],
-  ): Promise<{ brandId: string } | { crossBrand: true } | null>;
+  ): Promise<{ brandIds: readonly string[] } | null>;
 
   /**
    * BOOTSTRAP (no proof): routing-only lookup of an existing order by id, used to determine the
@@ -102,14 +108,6 @@ export interface OrderRepository {
     tenantId: string,
     branchId: string,
   ): Promise<"active" | "inactive" | "archived" | null>;
-
-  /** Proof-guarded: whether the branch operates the brand (branch_brands eligibility). */
-  isBrandCarriedByBranch(
-    proof: AuthorizedOperationContext,
-    tenantId: string,
-    branchId: string,
-    brandId: string,
-  ): Promise<boolean>;
 
   /** Proof-guarded: resolve current catalog state for a variant (NEW-command validation/snapshots). */
   getOrderLineCatalogState(
@@ -140,6 +138,12 @@ export interface OrderRepository {
     proof: AuthorizedOperationContext,
     command: CollectCashOnDeliveryCommand,
   ): Promise<"collected" | "already_collected">;
+
+  /** Proof-guarded: record that staff confirmed an online order with the customer. Idempotent. */
+  confirmOnlineOrder(
+    proof: AuthorizedOperationContext,
+    command: ConfirmOnlineOrderCommand,
+  ): Promise<"confirmed" | "already_confirmed">;
 
   /** Proof-guarded: load the full order aggregate. Never called before authorization. */
   getOrder(

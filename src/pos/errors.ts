@@ -15,7 +15,8 @@ export type PosSaleErrorCode =
   | "INSUFFICIENT_STOCK"
   | "IDEMPOTENCY_CONFLICT"
   | "TENANT_MISMATCH"
-  | "AMOUNT_OUT_OF_RANGE";
+  | "AMOUNT_OUT_OF_RANGE"
+  | "MANUAL_DISCOUNT_OUT_OF_RANGE";
 
 const messages: Record<PosSaleErrorCode, string> = {
   INVALID_POS_SALE: "The POS sale request is not valid.",
@@ -35,6 +36,8 @@ const messages: Record<PosSaleErrorCode, string> = {
   IDEMPOTENCY_CONFLICT: "The idempotency key was reused with a different sale intent.",
   TENANT_MISMATCH: "The requested resource does not exist.",
   AMOUNT_OUT_OF_RANGE: "A sale amount is outside the supported range.",
+  MANUAL_DISCOUNT_OUT_OF_RANGE:
+    "The discount must be more than zero and no more than the amount left to pay.",
 };
 
 const statuses: Record<PosSaleErrorCode, 404 | 409 | 422> = {
@@ -55,6 +58,7 @@ const statuses: Record<PosSaleErrorCode, 404 | 409 | 422> = {
   IDEMPOTENCY_CONFLICT: 409,
   TENANT_MISMATCH: 404,
   AMOUNT_OUT_OF_RANGE: 422,
+  MANUAL_DISCOUNT_OUT_OF_RANGE: 422,
 };
 
 export class PosSaleError extends Error {

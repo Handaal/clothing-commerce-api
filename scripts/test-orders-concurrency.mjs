@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 //      and receive distinct sequential numbers, never a MAX()+1 duplicate.
 //   4. Cancel race: two concurrent cancels of one order -> exactly one transition writes metadata; the
 //      loser observes the already-cancelled state and does not overwrite it.
-//   5. Absent-counter-row race: two concurrent first creates for a tenant with NO order_number_sequences
+//   5. Absent-counter-row race: two concurrent first creates for a tenant with NO order_channel_number_sequences
 //      row -> the initialization loser traverses the unique_violation retry branch, both succeed with
 //      distinct numbers, exactly one counter row exists, and there is no deadlock or duplicate number.
 // Coordination polls pg_stat_activity for genuine lock waits, never fixed timing; every wait is bounded.
@@ -48,7 +48,7 @@ const register = "c0000000-0000-4000-8000-000000000001";
 const membership = "71000000-0000-4000-8000-000000000001";
 const userIdentity = "70000000-0000-4000-8000-000000000001";
 
-// A pristine second tenant whose order_number_sequences row does NOT yet exist, used only to race the
+// A pristine second tenant whose order_channel_number_sequences row does NOT yet exist, used only to race the
 // absent-counter-row initialization path (scenario 5). Kept separate so no earlier scenario creates
 // the sequence row first.
 const tenant2 = "10000000-0000-4000-8000-0000000000f2";
@@ -321,7 +321,7 @@ function seedAbsentCounterTenant() {
     insert into public.registers (id, tenant_id, branch_id, code, display_name, status)
     values ('${register2}', '${tenant2}', '${branch2}', 'REG2', 'Reg2', 'inactive');
     `,
-    "[seed] pristine second tenant with NO order_number_sequences row",
+    "[seed] pristine second tenant with NO order_channel_number_sequences row",
   );
 }
 
@@ -412,7 +412,7 @@ async function absentCounterRowRace() {
   process.stdout.write(
     "Scenario 5: concurrent first creates on a tenant with NO order-number counter row\n",
   );
-  // Precondition: the pristine tenant has no order_number_sequences row yet, so both sessions enter
+  // Precondition: the pristine tenant has no order_channel_number_sequences row yet (POS channel), so both sessions enter
   // create_order's absent-row initialization path. The first to INSERT the counter row wins; the
   // second necessarily contends on the primary-key unique index and must traverse the unique_violation
   // retry branch (re-lock the now-committed row, then increment). This proves that path never escapes a
@@ -421,7 +421,7 @@ async function absentCounterRowRace() {
   // deterministically forceable without an in-function pause hook, which would require altering the
   // sanctioned numbering function -- out of scope; the protective retry branch is exercised here.)
   const before = scalar(
-    `select count(*) from public.order_number_sequences where tenant_id = '${tenant2}';`,
+    `select count(*) from public.order_channel_number_sequences where tenant_id = '${tenant2}' and channel = 'pos';`,
   );
   check(before === "0", "the second tenant starts with no order-number counter row");
 
@@ -445,7 +445,7 @@ async function absentCounterRowRace() {
     await s2.run("commit;");
 
     const rows = scalar(
-      `select count(*) from public.order_number_sequences where tenant_id = '${tenant2}';`,
+      `select count(*) from public.order_channel_number_sequences where tenant_id = '${tenant2}' and channel = 'pos';`,
     );
     check(rows === "1", "exactly one order-number counter row exists for the tenant");
     const distinct = scalar(
@@ -454,7 +454,7 @@ async function absentCounterRowRace() {
     );
     check(distinct === "2", "the two concurrent first creates received distinct order numbers");
     const nextValue = scalar(
-      `select next_value from public.order_number_sequences where tenant_id = '${tenant2}';`,
+      `select next_value from public.order_channel_number_sequences where tenant_id = '${tenant2}' and channel = 'pos';`,
     );
     check(
       nextValue === "2",

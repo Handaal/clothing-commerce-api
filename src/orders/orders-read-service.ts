@@ -112,6 +112,10 @@ export class OrdersReadService {
     const order = await this.orderService.getOrder(context, { orderId });
     const summary = await this.fulfillmentService.getOrderFulfillmentSummary(context, { orderId });
     const commerce = await this.repository.getCommerceDetails(context.tenant.id, orderId);
+    const sale =
+      order.channel === "pos"
+        ? await this.repository.getSaleReceipt(context.tenant.id, orderId)
+        : undefined;
     const labels = await this.repository.getLineLabels(context.tenant.id, orderId);
     const returns = await this.returnsService?.summaryIfAuthorized(context, orderId);
     const detail = this.mapDetail(order, summary);
@@ -123,6 +127,7 @@ export class OrdersReadService {
         optionSummary: labels.get(line.lineNumber)?.optionSummary ?? null,
       })),
       commerce,
+      ...(sale ? { sale } : {}),
       ...(returns ? { returns } : {}),
     };
   }
@@ -141,6 +146,9 @@ export class OrdersReadService {
         currency: order.currency,
         totalMinor: order.totalMinor,
         placedAt: normalizeTimestampUtc(order.placedAt),
+        ...(order.channel === "online"
+          ? { confirmedAt: order.confirmedAt ? normalizeTimestampUtc(order.confirmedAt) : null }
+          : {}),
       },
       lines: order.lines.map((line) => ({
         lineNumber: line.lineNumber,
