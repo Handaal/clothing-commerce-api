@@ -15,11 +15,19 @@ import {
   siteTextPlaceholder,
   siteTextToForm,
   validateSiteTextForm,
+  buildSiteTextDocument,
+  isSiteTextSharedKey,
+  isArabicWebsiteOn,
 } from "./site-text";
+import { SiteTextArabicSchema } from "../../../src/contracts/storefront/site-text";
+import { SITE_TEXT_DEFAULTS_AR } from "./site-text-ar";
 
 describe("site text catalog", () => {
   it("covers every contract key exactly once across the editor groups", () => {
-    const contractKeys = Object.keys(SiteTextSchema.shape).sort();
+    // `ar` is the Arabic section (edited on the editor's Arabic tab), not a field of its own.
+    const contractKeys = Object.keys(SiteTextSchema.shape)
+      .filter((key) => key !== "ar" && key !== "arabicWebsite")
+      .sort();
     const grouped = SITE_TEXT_GROUPS.flatMap((g) => g.fields);
     expect([...grouped].sort()).toEqual(contractKeys);
     expect(new Set(grouped).size).toBe(grouped.length);
@@ -141,5 +149,73 @@ describe("editor form", () => {
     expect(siteTextPlaceholder("faqIntro", renamed)).toContain("Nile Wear");
     expect(isSiteTextFormDirty(form, renamed)).toBe(true);
     expect(isSiteTextFormDirty(form, siteTextToForm({}))).toBe(false);
+  });
+});
+
+describe("Arabic site text (SDK 0.73)", () => {
+  it("Arabic website: owner Arabic, else owner English, else built-in Arabic", () => {
+    const resolved = resolveSiteText(
+      { faqTitle: "Help", termsTitle: "Rules", ar: { faqTitle: "مساعدة" } },
+      "ar",
+    );
+    expect(resolved.texts.faqTitle).toBe("مساعدة");
+    expect(resolved.texts.termsTitle).toBe("Rules");
+    expect(resolved.texts.shippingTitle).toBe(SITE_TEXT_DEFAULTS_AR.shippingTitle);
+    // The English website ignores the Arabic section.
+    expect(resolveSiteText({ ar: { faqTitle: "مساعدة" } }).texts.faqTitle).toBe(
+      SITE_TEXT_DEFAULTS.faqTitle,
+    );
+  });
+
+  it("lists: Arabic list, else the owner's list, else the built-in Arabic list", () => {
+    const own = [{ question: "Q?", answer: "A." }];
+    expect(resolveSiteText({ faqItems: own }, "ar").faqItems).toEqual(own);
+    expect(
+      resolveSiteText({ faqItems: own, ar: { faqItems: [{ question: "س؟", answer: "ج." }] } }, "ar")
+        .faqItems[0]!.question,
+    ).toBe("س؟");
+    expect(resolveSiteText({}, "ar").faqItems[0]!.question).toMatch(/[\u0600-\u06FF]/u);
+  });
+
+  it("round-trips the Arabic form and leaves the shared keys out", () => {
+    const doc = { contactEmail: "a@b.co", ar: { faqTitle: "مساعدة" } };
+    const ar = siteTextToForm(doc, "ar");
+    expect(ar.texts.faqTitle).toBe("مساعدة");
+    ar.texts.contactEmail = "ignored@x.co";
+    const built = buildSiteTextDocument(siteTextToForm(doc), ar);
+    expect(built.contactEmail).toBe("a@b.co");
+    expect(built.ar).toMatchObject({ faqTitle: "مساعدة" });
+    expect(built.ar).not.toHaveProperty("contactEmail");
+    expect(SiteTextArabicSchema.safeParse(built.ar).success).toBe(true);
+    expect(buildSiteTextDocument(siteTextToForm({}), siteTextToForm({}, "ar")).ar).toBeNull();
+    expect(isSiteTextSharedKey("contactWhatsapp")).toBe(true);
+  });
+
+  it("Arabic placeholders show the owner's English text, else the built-in Arabic", () => {
+    const en = siteTextToForm({ faqTitle: "Help" });
+    const ar = siteTextToForm({}, "ar");
+    expect(siteTextPlaceholder("faqTitle", ar, en)).toBe("Help");
+    expect(siteTextPlaceholder("termsTitle", ar, en)).toBe(SITE_TEXT_DEFAULTS_AR.termsTitle);
+    expect((defaultSiteTextList("faqItems", "ar") as { question: string }[])[0]!.question).toMatch(
+      /[\u0600-\u06FF]/u,
+    );
+  });
+});
+
+describe("Arabic website switch (SDK 0.75)", () => {
+  it("is off unless the owner turned it on", () => {
+    expect(isArabicWebsiteOn(undefined)).toBe(false);
+    expect(isArabicWebsiteOn({})).toBe(false);
+    expect(isArabicWebsiteOn({ arabicWebsite: false })).toBe(false);
+    expect(isArabicWebsiteOn({ arabicWebsite: true })).toBe(true);
+  });
+
+  it("is saved only when the editor passes it", () => {
+    const en = siteTextToForm({});
+    const ar = siteTextToForm({}, "ar");
+    expect(buildSiteTextDocument(en, ar)).not.toHaveProperty("arabicWebsite");
+    expect(buildSiteTextDocument(en, ar, true).arabicWebsite).toBe(true);
+    expect(buildSiteTextDocument(en, ar, false).arabicWebsite).toBe(false);
+    expect(SiteTextSchema.safeParse(buildSiteTextDocument(en, ar, true)).success).toBe(true);
   });
 });

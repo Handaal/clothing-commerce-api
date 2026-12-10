@@ -1,4 +1,13 @@
-# @shifted/clothing-commerce-sdk 0.69.0
+# @shifted/clothing-commerce-sdk 0.70.0
+
+0.70.0 (cashier shifts and the business day, migration `20261209120000`): a cash drawer shift belongs to
+the cashier who opened it, not the till. `CashShift` gains `cashierMembershipId`, `cashierName`,
+`businessDayEndsAt` and `overdue` (still open after its business day ended); expected cash counts the
+cashier's own cash sales, balances and refunds at any till. `getCurrentCashShift(registerId,
+cashierMembershipId?)` returns the cashier's open shift; `getCashShiftReport` accepts `cashierMembershipId`.
+The business settings gain `businessDayStartHour` (0-23; a day is the 24 hours from that hour) and every
+report reads whole business days. `getPosContext()` returns `business.tenant.businessDayStartHour` and
+`timezone`.
 
 0.69.0 (till cash drawer count, migration `20261208120000`): `openCashShift(shiftId, { registerId,
 openedAt, openingCashMinor, operatorMembershipId?, note? })` and `closeCashShift(shiftId, { registerId,
@@ -64,8 +73,8 @@ addition; earlier client pins remain compatible with the additive contract.
 shop setup is completed (migration `20261202180000`). See
 [website link and photo storage](../../docs/storefront/site-link-and-media.md).
 
-**Current source version: 0.69.0, reviewed on 2026-12-08.** Admin Mobile and POS vendor 0.69.0;
-Storefront vendors 0.69.0. See [consumption and packaging](../../docs/sdk/consumption.md) and
+**Current source version: 0.70.0, reviewed on 2026-12-09.** Admin Mobile and POS vendor 0.70.0;
+Storefront vendors 0.70.0. See [consumption and packaging](../../docs/sdk/consumption.md) and
 [recent platform work](../../docs/platform/recent-work.md) for the actual pins, latest contract
 additions, migration dependencies, and verification scope.
 

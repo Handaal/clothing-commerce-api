@@ -2,8 +2,9 @@
 
 **Reviewed:** 2026-12-09. **Scope:** the four repositories in the Zee workspace.
 This is an implementation and handoff snapshot, not a release or production-readiness declaration.
-Everything through SDK 0.69.0 (the cash drawer, December 8) is committed and pushed on the branches
-below, each with an open pull request into `main` (not merged).
+Everything through SDK 0.69.0 (the cash drawer, December 8) is merged into `main` in all four
+repositories. SDK 0.70.0 (cashier shifts and the business day) and 0.71.0 (shift report, cash in/out, manager
+approvals, backups, leave deductions, receipt VAT), and 0.72.0 (shop licence by machine code and activation key, ADR-046), all December 9, are local and uncommitted.
 A new collaborator should start with the [hand-over guide](handover.md).
 
 Read this file, the target repository's `AGENTS.md`, and the relevant domain guide before editing.
@@ -12,12 +13,12 @@ The [superseded state snapshot](history/state-before-2026-12-02.md) preserves ea
 
 ## Repository and SDK baseline
 
-| Repository   | Branch                            | Open PR into `main`                                                                                            | SDK               |
+| Repository   | Merged branch                     | Merged PR into `main`                                                                                          | SDK (local)       |
 | ------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
-| API          | `feat/pos-pin-provider`           | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   | source `0.69.0`   |
-| POS          | `feat/pos-pin-login`              | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   | vendored `0.69.0` |
-| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) | vendored `0.69.0` |
-| Storefront   | `feat/home-hero-redesign`         | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     | vendored `0.69.0` |
+| API          | `feat/pos-pin-provider`           | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   | source `0.72.0`   |
+| POS          | `feat/pos-pin-login`              | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   | vendored `0.72.0` |
+| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) | vendored `0.72.0` |
+| Storefront   | `feat/home-hero-redesign`         | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     | vendored `0.72.0` |
 
 The cash drawer (SDK 0.69.0, migration `20261208120000`) was pushed on 2026-12-09; see
 [recent work](recent-work.md#cash-drawer-count-per-shift--december-8-sdk-0690). Branch names retain
@@ -27,7 +28,9 @@ SDK history: on December 3 all three clients moved to `0.66.0` (order confirmati
 SHA-256 `305e39706dd3eaa06f305a3b3098fbc87aa880e8af6b888fb38e42dc5238cf00`); on December 7 to `0.68.0`
 (storefront-control audit fixes; SHA-256 `a0161523d25905f76d4023c179ed2e527c51387be3f98aa0ef5f10970ce171b3`);
 on December 8 to `0.69.0` (cash drawer; SHA-256
-`235f55de476f3e1ff5a96ea5e0916ebeefb064942d2d89ddcc4575d59e739121`).
+`235f55de476f3e1ff5a96ea5e0916ebeefb064942d2d89ddcc4575d59e739121`); on December 9 to `0.70.0` (cashier
+shifts and the business day; SHA-256 `744fb455dfffaae9f545f9c2b5ab92785f1e369ec9f41aedc11caef2f5d5a7c2`, migration `20261209120000`); then to `0.71.0` (shift report, cash in/out, approvals, backups; SHA-256
+`932b88efa9ef616bf9acfd1562d9ead3f64af380bf4dc80f0c3471176dcd04a8`, migration `20261210120000`). Both uncommitted.
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace

@@ -280,7 +280,11 @@ export async function bootIsolatedApiServer({
     ],
     {
       cwd: stack.isolated,
-      env: sanitizedChildEnv({ NEXT_TELEMETRY_DISABLED: "1", ...env }),
+      env: sanitizedChildEnv({
+        NEXT_TELEMETRY_DISABLED: "1",
+        COMMERCE_LICENSE_CHECK: "off",
+        ...env,
+      }),
       windowsHide: true,
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],

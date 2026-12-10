@@ -7,7 +7,7 @@ const input = {
   timezone: "Africa/Cairo",
   locale: "en",
   countryCode: "EG",
-  setupCode: "ABCD-EFGH-2345",
+  activationKey: "good-activation-key.signature",
   username: "owner",
   password: "long enough secret",
   pin: "2468",

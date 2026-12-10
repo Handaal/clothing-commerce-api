@@ -12,6 +12,8 @@ import { ManagementNotFoundError } from "../management/errors";
 import { OrderError } from "../orders/errors";
 import { PosSaleError } from "../pos/errors";
 import { CashShiftError } from "../cash-shifts/errors";
+import { PosApprovalError } from "../pos/approvals";
+import { BackupError } from "../backups/service";
 import { OfflinePosError } from "../pos/offline-errors";
 import { PosAuthError } from "../pos/pos-auth-errors";
 import { SupplierError } from "../suppliers/errors";
@@ -26,6 +28,7 @@ import { ReportingError } from "../reporting/errors";
 import { SettingsError } from "../settings/errors";
 import { AccountError } from "../accounts/errors";
 import { BusinessSetupError } from "../onboarding/errors";
+import { LicenseError } from "../licensing/license";
 import { corsHeaders } from "./cors";
 
 /**
@@ -256,11 +259,14 @@ function mapError(error: unknown, requestId: string, request?: Request): Respons
     error instanceof StaffError ||
     error instanceof AttendanceError ||
     error instanceof CashShiftError ||
+    error instanceof PosApprovalError ||
+    error instanceof BackupError ||
     error instanceof PromotionError ||
     error instanceof MerchandisingError ||
     error instanceof ReportingError ||
     error instanceof SettingsError ||
     error instanceof BusinessSetupError ||
+    error instanceof LicenseError ||
     error instanceof AccountError
   ) {
     const details =

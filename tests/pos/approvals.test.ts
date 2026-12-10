@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { AuthorizationService } from "../../src/authorization";
+import {
+  PosApprovalError,
+  PosApprovalService,
+  type ApprovalSettings,
+  type PosApprovalRepository,
+} from "../../src/pos/approvals";
+import {
+  deriveOverrideServerVerifier,
+  verifyOverrideServerPassword,
+  type OverrideVerifierParams,
+} from "../../src/pos/override-password-crypto";
+import type { PosRegisterContext } from "../../src/pos/model";
+import { StubResourceRepository, contextWith, grant, ids } from "../inventory/fakes";
+
+const branchId = "30000000-0000-4000-8000-000000000001";
+const registerId = "40000000-0000-4000-8000-000000000001";
+const managerId = "80000000-0000-4000-8000-000000000002";
+// Cheap scrypt for tests.
+const params: OverrideVerifierParams = { n: 1024, r: 8, p: 1, keyLength: 32, saltLength: 16 };
+
+const register = { registerId, branchId } as PosRegisterContext;
+
+class FakeRepo implements PosApprovalRepository {
+  settingsValue: ApprovalSettings = {
+    cashierDiscountLimitPercent: 10,
+    requireRefundApproval: true,
+  };
+  recorded: { granted: boolean; approver: string | null }[] = [];
+  used: { id: string; kind: string; key: string }[] = [];
+  isLocked = false;
+  async roster() {
+    return [
+      {
+        membershipId: managerId,
+        username: "Manager",
+        displayName: "Mona",
+        permissions: ["promotions.manage" as const],
+        verifierVersion: 1,
+        verifier: deriveOverrideServerVerifier("open-sesame", params),
+      },
+    ];
+  }
+  async locked() {
+    return this.isLocked;
+  }
+  async record(input: { granted: boolean; approver: string | null }) {
+    this.recorded.push({ granted: input.granted, approver: input.approver });
+    return {
+      id: "a0000000-0000-4000-8000-000000000001",
+      expiresAt: "2026-12-09T10:10:00.000Z",
+      approverName: input.granted ? "Mona" : null,
+    };
+  }
+  async use(_tenant: string, id: string, kind: "discount" | "refund", key: string) {
+    this.used.push({ id, kind, key });
+    return managerId;
+  }
+  async settings() {
+    return this.settingsValue;
+  }
+}
+
+function setup() {
+  const repo = new FakeRepo();
+  const service = new PosApprovalService(
+    new AuthorizationService(
+      new StubResourceRepository(new Map([[`branch:${branchId}`, [ids.tenant]]])),
+    ),
+    { getRegisterContext: async (_t: string, id: string) => (id === registerId ? register : null) },
+    repo,
+  );
+  return { repo, service };
+}
+
+const cashier = contextWith([grant(["orders.create"], [{ kind: "branch", id: branchId }])]);
+const manager = contextWith([
+  grant(["orders.create", "promotions.manage"], [{ kind: "branch", id: branchId }]),
+]);
+
+describe("manager approvals", () => {
+  it("checks a typed password against the stored verifier", () => {
+    const stored = deriveOverrideServerVerifier("open-sesame", params);
+    expect(verifyOverrideServerPassword("open-sesame", stored)).toBe(true);
+    expect(verifyOverrideServerPassword("wrong", stored)).toBe(false);
+    expect(verifyOverrideServerPassword("open-sesame", { ...stored, hashBase64: "AA==" })).toBe(
+      false,
+    );
+  });
+
+  it("grants with the right username (any case) and password, and records it", async () => {
+    const { repo, service } = setup();
+    const result = await service.request(cashier, {
+      registerId,
+      kind: "discount",
+      username: "manager",
+      password: "open-sesame",
+    });
+    expect(result.approverName).toBe("Mona");
+    expect(repo.recorded).toEqual([{ granted: true, approver: managerId }]);
+  });
+
+  it("refuses a wrong password, a missing permission, and a locked till", async () => {
+    const { repo, service } = setup();
+    const body = { registerId, kind: "discount" as const, username: "Manager", password: "nope" };
+    await expect(service.request(cashier, body)).rejects.toMatchObject({
+      code: "APPROVAL_REFUSED",
+    });
+    // The roster entry has no payments.refund, so it cannot approve a return.
+    await expect(
+      service.request(cashier, { ...body, kind: "refund", password: "open-sesame" }),
+    ).rejects.toMatchObject({ code: "APPROVAL_REFUSED" });
+    expect(repo.recorded.every((r) => !r.granted)).toBe(true);
+    repo.isLocked = true;
+    await expect(
+      service.request(cashier, { ...body, password: "open-sesame" }),
+    ).rejects.toBeInstanceOf(PosApprovalError);
+  });
+
+  it("a manager cannot approve their own request", async () => {
+    const { service } = setup();
+    const self = contextWith([grant(["orders.create"], [{ kind: "branch", id: branchId }])], {
+      membershipId: managerId,
+    });
+    await expect(
+      service.request(self, {
+        registerId,
+        kind: "discount",
+        username: "Manager",
+        password: "open-sesame",
+      }),
+    ).rejects.toMatchObject({ code: "APPROVAL_REFUSED" });
+  });
+
+  it("asks for approval only over the cashier's discount limit", async () => {
+    const { repo, service } = setup();
+    await service.ensureDiscountAllowed(cashier, branchId, 1000, undefined, "k1"); // 10% = at the limit
+    await expect(
+      service.ensureDiscountAllowed(cashier, branchId, 1500, undefined, "k2"),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    await service.ensureDiscountAllowed(
+      cashier,
+      branchId,
+      1500,
+      "a0000000-0000-4000-8000-000000000001",
+      "k3",
+    );
+    expect(repo.used).toEqual([
+      { id: "a0000000-0000-4000-8000-000000000001", kind: "discount", key: "k3" },
+    ]);
+    // Someone with promotions.manage needs no approval.
+    await service.ensureDiscountAllowed(manager, branchId, 5000, undefined, "k4");
+  });
+
+  it("asks for refund approval only when the business requires it", async () => {
+    const { repo, service } = setup();
+    await expect(
+      service.ensureRefundAllowed(cashier, branchId, undefined, "r1"),
+    ).rejects.toMatchObject({
+      code: "APPROVAL_REQUIRED",
+    });
+    repo.settingsValue = { ...repo.settingsValue, requireRefundApproval: false };
+    await service.ensureRefundAllowed(cashier, branchId, undefined, "r2");
+  });
+});

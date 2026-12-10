@@ -509,6 +509,8 @@ try {
       ? "enabled"
       : undefined,
     NEXT_TELEMETRY_DISABLED: "1",
+    // Disposable test server: no activation key on this machine.
+    COMMERCE_LICENSE_CHECK: "off",
   });
   server = spawn(
     process.execPath,

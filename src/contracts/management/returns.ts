@@ -19,6 +19,8 @@ export const CreateReturnRequestSchema = z.strictObject({
   settlementReference: z.string().trim().min(1).max(200).nullable().default(null),
   /** SDK 0.69: the till the refund was handed back at, so its cash drawer count can allow for it. */
   registerId: z.uuid().optional(),
+  /** SDK 0.71: a manager's approval (kind `refund`) when the business requires one for returns. */
+  approvalId: z.uuid().optional(),
 });
 export type CreateReturnRequest = z.input<typeof CreateReturnRequestSchema>;
 export type ReturnCommand = z.output<typeof CreateReturnRequestSchema>;

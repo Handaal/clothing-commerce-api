@@ -10,7 +10,7 @@ import {
 import { StorefrontSiteSchema, type StorefrontSite } from "../contracts/storefront/site";
 import { businessSetupDatabaseError } from "./errors";
 
-export type InstallationInput = Omit<CreateBusinessRequest, "setupCode" | "password" | "pin">;
+export type InstallationInput = Omit<CreateBusinessRequest, "activationKey" | "password" | "pin">;
 
 export interface BusinessSetupRepository {
   phase(): Promise<InstallationPhase>;

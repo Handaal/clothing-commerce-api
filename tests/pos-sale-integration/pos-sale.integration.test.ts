@@ -258,6 +258,11 @@ describe.sequential("Connected POS Sale V1 real HTTP boundary", () => {
           legalName: null,
           taxIdentifier: null,
           receipt: ReceiptDesignSchema.parse({}),
+          // SDK 0.71 shop settings, at their defaults for the seeded tenant.
+          businessDayStartHour: 0,
+          cashierDiscountLimitPercent: 100,
+          requireRefundApproval: false,
+          timezone: "UTC",
         },
       },
       registers: [
@@ -295,6 +300,11 @@ describe.sequential("Connected POS Sale V1 real HTTP boundary", () => {
           legalName: null,
           taxIdentifier: null,
           receipt: ReceiptDesignSchema.parse({}),
+          // SDK 0.71 shop settings, at their defaults for the seeded tenant.
+          businessDayStartHour: 0,
+          cashierDiscountLimitPercent: 100,
+          requireRefundApproval: false,
+          timezone: "UTC",
         },
       },
       registers: [],

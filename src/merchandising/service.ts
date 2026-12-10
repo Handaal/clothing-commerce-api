@@ -33,6 +33,17 @@ import {
   type StorefrontSiteText,
 } from "../contracts/storefront/site-text";
 import {
+  PublicStorefrontTranslationsSchema,
+  TRANSLATION_FIELDS_BY_TYPE,
+  TranslationEntityTypeSchema,
+  TranslationLocaleSchema,
+  UpdateStorefrontTranslationRequestSchema,
+  type PublicStorefrontTranslations,
+  type StorefrontTranslationListResponse,
+  type TranslationLocale,
+  type UpdateStorefrontTranslationResponse,
+} from "../contracts/storefront/translations";
+import {
   CreateCatalogImageIntentRequestSchema,
   type CatalogImageIntent,
 } from "../contracts/management/catalog-images";
@@ -74,6 +85,13 @@ function parse<T>(
     throw new MerchandisingError(code, result.error.issues[0]?.message);
   }
   return result.data;
+}
+
+/** Keep only set values (null/undefined both mean "use the fallback text"). */
+function dropNulls(record: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== null && value !== undefined),
+  );
 }
 
 /** The DB hero carries the featured product as a raw row projection; shape it like catalog products. */
@@ -206,11 +224,89 @@ export class MerchandisingService {
   ): Promise<StorefrontSiteText> {
     const proof = await this.authorize(context, MerchandisingPermission.content);
     const body = parse(UpdateStorefrontSiteTextRequestSchema, input, "INVALID_STOREFRONT_CONTENT");
-    // Store only meaningful values: null/absent both mean "built-in text", so drop nulls.
-    const document = Object.fromEntries(
-      Object.entries(body.siteText).filter(([, value]) => value !== null && value !== undefined),
-    );
+    // Store only meaningful values: null/absent both mean "built-in text", so drop nulls (in the
+    // Arabic section too, and the section itself when nothing is left in it).
+    const { ar, arabicWebsite, ...english } = body.siteText;
+    const document: Record<string, unknown> = dropNulls(english);
+    // SDK 0.73: `ar` omitted (an app from before the Arabic editor) keeps the saved Arabic section;
+    // `ar: null` removes it. SDK 0.75: the same for the Arabic-website switch.
+    const saved =
+      ar === undefined || arabicWebsite === undefined
+        ? (await this.repository.getStorefrontSiteText(proof)).siteText
+        : undefined;
+    const arabic = dropNulls(ar ?? (ar === undefined ? saved?.ar : undefined) ?? {});
+    if (Object.keys(arabic).length > 0) document.ar = arabic;
+    // Only "on" is stored: absent means English only.
+    if ((arabicWebsite === undefined ? saved?.arabicWebsite : arabicWebsite) === true)
+      document.arabicWebsite = true;
     return this.repository.updateStorefrontSiteText(proof, document);
+  }
+
+  /** SDK 0.73: every saved Arabic text of one entity type (catalog.author, like the site text). */
+  async listStorefrontTranslations(
+    context: AuthorizationContext,
+    entityType: unknown,
+  ): Promise<StorefrontTranslationListResponse> {
+    const proof = await this.authorize(context, MerchandisingPermission.content);
+    const type = parse(TranslationEntityTypeSchema, entityType, "INVALID_STOREFRONT_CONTENT");
+    return this.repository.listStorefrontTranslations(proof, type);
+  }
+
+  /**
+   * SDK 0.73: replace one entity's Arabic text. Blank values are dropped; all blank removes it. "home"
+   * is the tenant's own hero, so its id is always the tenant id (whatever the path says).
+   */
+  async updateStorefrontTranslation(
+    context: AuthorizationContext,
+    entityType: unknown,
+    entityId: unknown,
+    input: unknown,
+  ): Promise<UpdateStorefrontTranslationResponse> {
+    const proof = await this.authorize(context, MerchandisingPermission.content);
+    const type = parse(TranslationEntityTypeSchema, entityType, "INVALID_STOREFRONT_CONTENT");
+    const body = parse(
+      UpdateStorefrontTranslationRequestSchema,
+      input,
+      "INVALID_STOREFRONT_CONTENT",
+    );
+    const trimmed = Object.fromEntries(
+      Object.entries(body.fields).map(([key, value]) => [key, value?.trim() || null]),
+    );
+    const fields = dropNulls(
+      parse(
+        TRANSLATION_FIELDS_BY_TYPE[type] as z.ZodType<Record<string, string | null | undefined>>,
+        trimmed,
+        "INVALID_STOREFRONT_CONTENT",
+      ),
+    );
+    const id =
+      type === "home" ? context.tenant.id : parse(z.uuid(), entityId, "INVALID_STOREFRONT_CONTENT");
+    return this.repository.upsertStorefrontTranslation(proof, {
+      entityType: type,
+      entityId: id,
+      locale: body.locale,
+      fields: fields as Record<string, string>,
+    });
+  }
+
+  /** PUBLIC: no session; unknown or inactive tenants read empty maps (the original text everywhere). */
+  async getPublicStorefrontTranslations(
+    tenantId: string,
+    locale: TranslationLocale = "ar",
+  ): Promise<PublicStorefrontTranslations> {
+    const lang = TranslationLocaleSchema.parse(locale);
+    const empty: PublicStorefrontTranslations = {
+      locale: lang,
+      products: {},
+      categories: {},
+      collections: {},
+      vendors: {},
+      promotions: {},
+      home: null,
+    };
+    const raw = await this.repository.getPublicStorefrontTranslations(tenantId, lang);
+    const parsed = PublicStorefrontTranslationsSchema.safeParse(raw);
+    return parsed.success ? parsed.data : empty;
   }
 
   /** PUBLIC: no session; unknown or inactive tenants read an empty document (built-in text). */

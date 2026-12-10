@@ -36,14 +36,21 @@ describe("Settings SDK", () => {
       fetch: fetcher,
     }).withTenant(id);
 
-    // A server without a saved receipt design yields the complete default design.
+    // A server without a saved receipt design yields the complete default design, and one from before
+    // SDK 0.70 a calendar business day (start hour 0).
     expect(await client.getBusinessSettings()).toEqual({
       ...business,
+      businessDayStartHour: 0,
+      // SDK 0.71 defaults: no cashier discount limit, no refund approval, backups off.
+      cashierDiscountLimitPercent: 100,
+      requireRefundApproval: false,
+      backup: { enabled: false, folder: null, keepLast: 14 },
       receipt: ReceiptDesignSchema.parse({}),
     });
     await client.updateBusinessSettings({
       taxIdentifier: "TAX-1",
       lowStockThreshold: 4,
+      businessDayStartHour: 6,
       idempotencyKey: "biz",
     });
     const [path, init] = fetcher.mock.calls[1];
@@ -52,6 +59,7 @@ describe("Settings SDK", () => {
     expect(JSON.parse(init?.body as string)).toEqual({
       taxIdentifier: "TAX-1",
       lowStockThreshold: 4,
+      businessDayStartHour: 6,
     });
     expect(headersOf(init).get("Idempotency-Key")).toBe("biz");
     expect(headersOf(init).get("X-Tenant-Id")).toBe(id);

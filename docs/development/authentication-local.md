@@ -23,7 +23,8 @@ Set these in the API's `.env` (see `.env.example`). Never give them a `NEXT_PUBL
 | `SUPABASE_URL`                  | Server Data API URL                                                |
 | `SUPABASE_SERVICE_ROLE_KEY`     | Server transport credential, used only inside narrow adapters      |
 | `POS_AUTH_SIGNING_KEY`          | base64 of at least 32 random bytes; signs till sign-ins            |
-| `COMMERCE_SETUP_CODE`           | At least 12 letters/digits; lets the owner create the one business |
+| `COMMERCE_LICENSE_FILE`         | Optional; where the activation key is saved (`.data/license.json`) |
+| `COMMERCE_LICENSE_CHECK`        | `off` only on disposable test servers (ADR-046)                    |
 | `COMMERCE_CORS_ALLOWED_ORIGINS` | Exact browser/Electron origins allowed to call the API             |
 
 `CLERK_*` values are no longer read; `.runtime/new-empty-database.mjs` removes them.
@@ -64,7 +65,9 @@ pnpm test
 
 - **401 `INVALID_CREDENTIALS`:** wrong username or password, or the account has no app password yet.
 - **429 `ACCOUNT_LOCKED`:** wait for the lock to pass; it is per username.
-- **403 `INVALID_SETUP_CODE` / 503 `SETUP_NOT_CONFIGURED`:** check `COMMERCE_SETUP_CODE` and restart the API.
+- **403 `LICENSE_REQUIRED`:** the shop has no activation key on this computer. Read the machine code from
+  `GET /api/v1/license` (or the POS) and make a key: `node tools/license-gen.mjs <MACHINE-CODE> "<shop>"`.
+- **403 `INVALID_ACTIVATION_KEY` at setup:** the key was made for another machine code.
 - **409 `BUSINESS_SETUP_COMPLETED`:** this installation already has its business; sign in instead.
 - **The archived database's owner cannot sign in to Admin Mobile:** it was a Clerk account. Give an
   existing POS admin an app password instead.

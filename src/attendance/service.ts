@@ -237,6 +237,29 @@ export class AttendanceService {
     );
   }
 
+  /** SDK 0.71: clock out everyone still clocked in (optionally at one branch). */
+  async clockOutAll(context: AuthorizationContext, input: { branchId?: string | null }) {
+    const proof = await this.authorize(context, AttendancePermission.manage);
+    const branchId = input.branchId ?? null;
+    const open: { id: string }[] = [];
+    let cursor: string | undefined;
+    // Open entries are the newest; three pages of 100 cover any real shop.
+    for (let page = 0; page < 3; page += 1) {
+      const result = await this.repository.list(
+        proof,
+        parse(AttendanceListQuerySchema, { limit: 100, cursor, branchId: branchId ?? undefined }),
+      );
+      open.push(...result.items.filter((entry) => entry.clockOut === null));
+      if (!result.pageInfo.hasMore || !result.pageInfo.nextCursor) break;
+      cursor = result.pageInfo.nextCursor;
+    }
+    const now = new Date().toISOString();
+    const items = [];
+    for (const entry of open)
+      items.push((await this.repository.updateEntry(proof, entry.id, { clockOut: now })).entry);
+    return { items };
+  }
+
   async removeEntry(context: AuthorizationContext, entryId: string) {
     return this.repository.removeEntry(
       await this.authorize(context, AttendancePermission.manage),

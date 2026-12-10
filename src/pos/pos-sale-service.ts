@@ -22,6 +22,7 @@ import {
   type ResolvedPosSaleLine,
 } from "./model";
 import type { PosSaleRepository } from "./repository";
+import type { PosApprovalService } from "./approvals";
 
 function branch(id: string): AuthorizationResource {
   return { kind: "branch", id };
@@ -36,6 +37,7 @@ export class PosSaleService {
     private readonly authorizationService: AuthorizationService,
     private readonly repository: PosSaleRepository,
     private readonly orderRepository: OrderRepository,
+    private readonly approvals: PosApprovalService | null = null,
   ) {}
 
   async getContext(context: AuthorizationContext): Promise<PosContextResult> {
@@ -160,6 +162,39 @@ export class PosSaleService {
 
     const brandId = lines[0]?.brandId;
     if (!brandId) throw new PosSaleError("INVALID_POS_SALE");
+    if (command.manualDiscount && this.approvals) {
+      const { cashierDiscountLimitPercent } = await this.approvals.settings(context.tenant.id);
+      if (cashierDiscountLimitPercent < 100) {
+        const discount = command.manualDiscount;
+        let shareBp: number;
+        if (discount.kind === "percentage") shareBp = discount.percentBp;
+        else {
+          // The fixed amount's share of what is left after the promotion (the same basis as record_sale).
+          const evaluation = await this.repository.evaluatePromotion({
+            tenantId: context.tenant.id,
+            currency: register.sellingCurrency,
+            brandId,
+            branchId: register.branchId,
+            promotionCode,
+            lines: lines.map((line) => ({
+              variantId: line.variantId,
+              productId: line.productId,
+              quantity: line.quantity,
+              lineTotalMinor: line.quantity * line.unitPriceMinor,
+            })),
+          });
+          const basis = this.total(lines) - evaluation.discountTotalMinor;
+          shareBp = basis <= 0 ? 10_000 : Math.ceil((discount.amountMinor * 10_000) / basis);
+        }
+        await this.approvals.ensureDiscountAllowed(
+          context,
+          register.branchId,
+          shareBp,
+          command.approvalId,
+          idempotencyKey.trim().toLowerCase(),
+        );
+      }
+    }
     const executionProof = mintPosSaleExecutionProof({
       proofs,
       branchId: register.branchId,

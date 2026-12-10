@@ -3,9 +3,11 @@ import { AuthorizationService, assertAuthorizedOperationProof } from "../../src/
 import type { AuthorizedOperationContext } from "../../src/authorization";
 import { CashShiftError, cashShiftDatabaseError } from "../../src/cash-shifts/errors";
 import type {
+  CashShiftReportCommand,
   CashShiftRepository,
   CloseCashShiftCommand,
   OpenCashShiftCommand,
+  RecordCashMovementCommand,
 } from "../../src/cash-shifts/repository";
 import { CashShiftService } from "../../src/cash-shifts/service";
 import {
@@ -87,10 +89,11 @@ class FakeCashShiftRepository implements CashShiftRepository {
     this.record("current", proof, id);
     return null;
   }
-  async report(
-    proof: AuthorizedOperationContext,
-    query: { startDate: string; endDate: string; registerId: string | null },
-  ) {
+  async recordMovement(proof: AuthorizedOperationContext, command: RecordCashMovementCommand) {
+    this.record("recordMovement", proof, command);
+    return shift({ cashInMinor: command.kind === "in" ? command.amountMinor : 0 });
+  }
+  async report(proof: AuthorizedOperationContext, query: CashShiftReportCommand) {
     this.record("report", proof, query);
     return {
       period: {
@@ -277,8 +280,46 @@ describe("CashShiftService", () => {
     });
     await service.report(contextWith([grant(["reports.read"])]), period);
     expect(repository.calls).toEqual([
-      { method: "report", tenant: ids.tenant, command: { ...period, registerId: null } },
+      {
+        method: "report",
+        tenant: ids.tenant,
+        command: { ...period, registerId: null, cashierMembershipId: null },
+      },
     ]);
+  });
+
+  it("reads one cashier's shifts in the report when asked", async () => {
+    const { repository, service } = setup();
+    await service.report(contextWith([grant(["reports.read"])]), {
+      startDate: "2026-12-01",
+      endDate: "2026-12-08",
+      cashierMembershipId: operator,
+    });
+    expect(repository.calls.at(-1)?.command).toMatchObject({ cashierMembershipId: operator });
+  });
+
+  it("reads the caller's own open shift unless the till names the signed-in cashier", async () => {
+    const { repository, service } = setup();
+    await service.current(seller, registerId);
+    await service.current(seller, registerId, operator);
+    expect(repository.calls.map((call) => call.command)).toEqual([ids.membership, operator]);
+    await expect(service.current(seller, registerId, "not-a-uuid")).rejects.toMatchObject({
+      code: "INVALID_CASH_SHIFT",
+    });
+  });
+
+  it("keeps parsing shifts from servers before 0.70 (no cashier or business day fields)", () => {
+    const parsed = shift();
+    expect(parsed.overdue).toBe(false);
+    expect(parsed.cashierMembershipId).toBeUndefined();
+    expect(
+      shift({
+        cashierMembershipId: ids.membership,
+        cashierName: "Mona",
+        businessDayEndsAt: "2026-12-09T04:00:00.000Z",
+        overdue: true,
+      }).overdue,
+    ).toBe(true);
   });
 
   it("maps database errors to plain cash drawer errors", () => {

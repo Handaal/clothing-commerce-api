@@ -76,7 +76,11 @@ export const InsightsQuerySchema = z
 
 /** Cash drawer shifts that started in the period (at most 366 days), optionally for one till. */
 export const CashShiftReportQuerySchema = z
-  .object({ ...dateRange, registerId: z.uuid().optional() })
+  .object({
+    ...dateRange,
+    registerId: z.uuid().optional(),
+    cashierMembershipId: z.uuid().optional(),
+  })
   .strict()
   .refine(
     (q) => {

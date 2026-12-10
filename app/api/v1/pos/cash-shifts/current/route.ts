@@ -11,11 +11,14 @@ export async function GET(request: Request) {
     request,
     contextResolver: boundary.contextResolver,
     responseSchema: CurrentCashShiftResponseSchema,
-    handler: (context) =>
-      boundary.cashShiftService.current(
+    handler: (context) => {
+      const query = new URL(request.url).searchParams;
+      return boundary.cashShiftService.current(
         context,
-        new URL(request.url).searchParams.get("registerId") ?? "",
-      ),
+        query.get("registerId") ?? "",
+        query.get("cashierMembershipId"),
+      );
+    },
   });
 }
 

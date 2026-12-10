@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { verifySecret } from "../../src/accounts/crypto";
-import { readSetupCode } from "../../src/config/auth-environment";
 import { CreateBusinessRequestSchema } from "../../src/contracts/management/onboarding";
 import { IdentityMembershipResolver } from "../../src/management/identity-membership-resolver";
 import type { IdentityMembershipRepository } from "../../src/management/identity-membership-resolver";
@@ -18,7 +17,7 @@ const details = {
 } as const;
 const input = {
   ...details,
-  setupCode: "abcd efgh-2345",
+  activationKey: "good-activation-key.signature",
   password: "long enough secret",
   pin: "2468",
 };
@@ -26,46 +25,45 @@ const response = {
   tenantId: "11111111-1111-4111-8111-111111111111",
   tenantName: "My business",
 };
-function setup(setupCode: string | null = "ABCD-EFGH-2345") {
+function setup() {
+  const activation = {
+    isValid: vi.fn((key: string) => key === "good-activation-key.signature"),
+    activate: vi.fn(),
+  };
   const create = vi.fn<BusinessSetupRepository["create"]>(async () => response);
   const repository = {
     phase: vi.fn(async () => "new" as const),
     create,
     storefrontSite: vi.fn(async () => null),
   };
-  return { repository, create, service: new BusinessSetupService(repository, setupCode) };
+  return {
+    repository,
+    create,
+    activation,
+    service: new BusinessSetupService(repository, activation),
+  };
 }
 
 describe("one-time business setup", () => {
   it("passes on business details and one-way verifiers, never a secret", async () => {
-    const { service, create } = setup();
+    const { service, create, activation } = setup();
     await expect(service.create("request-key", input)).resolves.toEqual(response);
+    expect(activation.activate).toHaveBeenCalledWith("good-activation-key.signature");
     const [key, saved, account] = create.mock.calls[0];
     expect(key).toBe("request-key");
     expect(saved).toEqual(details);
-    expect(JSON.stringify(create.mock.calls)).not.toMatch(/long enough|2468|efgh/iu);
+    expect(JSON.stringify(create.mock.calls)).not.toMatch(/long enough|2468|activation-key/iu);
     expect(await verifySecret(input.password, account.password)).toBe(true);
     expect(await verifySecret(input.pin, account.pin)).toBe(true);
     expect(await verifySecret("2469", account.pin)).toBe(false);
   });
-  it("refuses a wrong code or an unconfigured server before any persistence", async () => {
+  it("refuses a key not made for this computer before saving anything", async () => {
     const wrong = setup();
     await expect(
-      wrong.service.create("key", { ...input, setupCode: "ABCD-EFGH-2346" }),
-    ).rejects.toMatchObject({ code: "INVALID_SETUP_CODE", httpStatus: 403 });
-    const missing = setup(null);
-    await expect(missing.service.create("key", input)).rejects.toMatchObject({
-      code: "SETUP_NOT_CONFIGURED",
-      httpStatus: 503,
-    });
+      wrong.service.create("key", { ...input, activationKey: "someone-elses-key.signature" }),
+    ).rejects.toMatchObject({ code: "INVALID_ACTIVATION_KEY", httpStatus: 403 });
+    expect(wrong.activation.activate).not.toHaveBeenCalled();
     expect(wrong.create).not.toHaveBeenCalled();
-    expect(missing.create).not.toHaveBeenCalled();
-  });
-  it("treats a blank code as unset and a short one as a configuration error", () => {
-    expect(readSetupCode({})).toBeNull();
-    expect(readSetupCode({ COMMERCE_SETUP_CODE: "  " })).toBeNull();
-    expect(() => readSetupCode({ COMMERCE_SETUP_CODE: "1234-5678" })).toThrow();
-    expect(() => readSetupCode({ COMMERCE_SETUP_CODE: "------------" })).toThrow();
   });
   it("rejects caller-selected subjects, grants and weak owner credentials", () => {
     const ok = (extra: object) => CreateBusinessRequestSchema.safeParse({ ...input, ...extra });

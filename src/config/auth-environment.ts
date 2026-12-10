@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { normalizeCode } from "../accounts/crypto";
-
 const NonEmptySecretSchema = z.string().trim().min(1);
 
 const SupabaseUrlSchema = z.url().refine((value) => {
@@ -15,21 +13,6 @@ const SupabasePrivilegedEnvironmentSchema = z.object({
 });
 
 type Environment = Readonly<Record<string, string | undefined>>;
-
-/**
- * The one-time code that lets the business owner create this installation's business (ADR-045). Null when
- * `COMMERCE_SETUP_CODE` is unset: setup then answers 503 and nobody can create anything. A short code is a
- * hard failure, because until the business exists this code is the only thing protecting it. Letters and
- * digits count; spaces, dashes and case do not.
- */
-export function readSetupCode(environment: Environment = process.env): string | null {
-  const code = environment.COMMERCE_SETUP_CODE?.trim();
-  if (!code) return null;
-  if (normalizeCode(code).length < 12) {
-    throw new Error("COMMERCE_SETUP_CODE must contain at least 12 letters or digits.");
-  }
-  return code;
-}
 
 export function readSupabasePrivilegedConfiguration(environment: Environment = process.env) {
   const parsed = SupabasePrivilegedEnvironmentSchema.parse(environment);

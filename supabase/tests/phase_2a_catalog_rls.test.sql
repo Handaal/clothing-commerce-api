@@ -121,7 +121,7 @@ select is(
 -- are SECURITY INVOKER: they run as the BYPASSRLS service_role that already holds catalog DML, so they
 -- never escalate. The only SECURITY DEFINER functions are this explicit, reviewed allowlist — the sale
 -- engine (SDK 0.30+), storefront content / site text (0.52), catalog images and product-media editing
--- (0.53). None of them is executable by PUBLIC/anon/authenticated (asserted below by the schema-usage
+-- (0.53), and storefront translations (0.73). None of them is executable by PUBLIC/anon/authenticated (asserted below by the schema-usage
 -- and function-privilege checks). A count of 0 therefore proves no function lacks the fixed
 -- search_path and no unreviewed SECURITY DEFINER function was added.
 select is(
@@ -136,11 +136,12 @@ select is(
           procedure.prosecdef
           and procedure.proname not in (
             'assert_sale_shape', 'create_sale', 'delete_sale', 'effective_unit_price', 'list_sales',
-            'product_offers', 'public_storefront_site_text', 'reorder_product_media', 'sale_applies',
+            'list_storefront_translations', 'product_offers', 'public_storefront_site_text',
+            'public_storefront_translations', 'reorder_product_media', 'sale_applies',
             'sale_detail', 'set_category_image', 'set_collection_image', 'set_sale_status',
             'storefront_content_detail', 'storefront_site_text_detail', 'update_product_media',
             'update_sale', 'upsert_storefront_content', 'upsert_storefront_site_text',
-            'write_sale_products'
+            'upsert_storefront_translation', 'write_sale_products'
           )
         )
       )

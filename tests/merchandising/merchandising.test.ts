@@ -254,3 +254,115 @@ describe("merchandising contracts", () => {
     );
   });
 });
+
+describe("storefront Arabic text (SDK 0.73)", () => {
+  const PRODUCT = "22222222-2222-4222-8222-222222222222";
+
+  it("saves trimmed Arabic fields for an entity and drops blanks", async () => {
+    const upsertStorefrontTranslation = vi.fn(async () => ({ translation: null }));
+    const { svc, authorize } = service({ upsertStorefrontTranslation } as never);
+    await svc.updateStorefrontTranslation(context, "product", PRODUCT, {
+      fields: { name: "  تيشيرت  ", description: "   " },
+    });
+    expect(authorize.mock.calls[0]![1]).toEqual({ permissionKey: "catalog.author" });
+    expect(upsertStorefrontTranslation).toHaveBeenCalledWith(expect.anything(), {
+      entityType: "product",
+      entityId: PRODUCT,
+      locale: "ar",
+      fields: { name: "تيشيرت" },
+    });
+  });
+
+  it("refuses fields the entity type does not have, and unknown types", async () => {
+    const upsertStorefrontTranslation = vi.fn();
+    const { svc } = service({ upsertStorefrontTranslation } as never);
+    await expect(
+      svc.updateStorefrontTranslation(context, "vendor", PRODUCT, {
+        fields: { name: "زارا", description: "x" },
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_STOREFRONT_CONTENT" });
+    await expect(
+      svc.updateStorefrontTranslation(context, "order", PRODUCT, { fields: { name: "x" } }),
+    ).rejects.toMatchObject({ code: "INVALID_STOREFRONT_CONTENT" });
+    expect(upsertStorefrontTranslation).not.toHaveBeenCalled();
+  });
+
+  it("always files the home hero under the tenant's own id", async () => {
+    const upsertStorefrontTranslation = vi.fn(async () => ({ translation: null }));
+    const { svc } = service({ upsertStorefrontTranslation } as never);
+    await svc.updateStorefrontTranslation(context, "home", "not-a-uuid", {
+      fields: { heroTitle: "خصم حتى 34٪" },
+    });
+    expect(upsertStorefrontTranslation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ entityType: "home", entityId: TENANT }),
+    );
+  });
+
+  it("falls back to empty maps when the public read is malformed", async () => {
+    const { svc } = service({
+      getPublicStorefrontTranslations: vi.fn(async () => ({ nonsense: true })),
+    } as never);
+    await expect(svc.getPublicStorefrontTranslations(TENANT)).resolves.toEqual({
+      locale: "ar",
+      products: {},
+      categories: {},
+      collections: {},
+      vendors: {},
+      promotions: {},
+      home: null,
+    });
+  });
+
+  it("keeps the saved Arabic site text when an older app omits it, and removes it on null", async () => {
+    const updateStorefrontSiteText = vi.fn(async (_p: unknown, doc: unknown) => ({
+      siteText: doc,
+      updatedAt: null,
+    }));
+    const getStorefrontSiteText = vi.fn(async () => ({
+      siteText: { faqTitle: "FAQ", ar: { faqTitle: "الأسئلة" } },
+      updatedAt: null,
+    }));
+    const { svc } = service({ updateStorefrontSiteText, getStorefrontSiteText } as never);
+    await svc.updateStorefrontSiteText(context, { siteText: { faqTitle: "Help" } });
+    expect(updateStorefrontSiteText.mock.calls[0]![1]).toEqual({
+      faqTitle: "Help",
+      ar: { faqTitle: "الأسئلة" },
+    });
+    await svc.updateStorefrontSiteText(context, { siteText: { faqTitle: "Help", ar: null } });
+    expect(updateStorefrontSiteText.mock.calls[1]![1]).toEqual({ faqTitle: "Help" });
+    await svc.updateStorefrontSiteText(context, {
+      siteText: { ar: { faqTitle: "مساعدة", termsTitle: null } },
+    });
+    expect(updateStorefrontSiteText.mock.calls[2]![1]).toEqual({ ar: { faqTitle: "مساعدة" } });
+  });
+
+  it("keeps the Arabic-website switch when an older app omits it; stores only 'on' (SDK 0.75)", async () => {
+    const updateStorefrontSiteText = vi.fn(async (_p: unknown, doc: unknown) => ({
+      siteText: doc,
+      updatedAt: null,
+    }));
+    const getStorefrontSiteText = vi.fn(async () => ({
+      siteText: { faqTitle: "FAQ", arabicWebsite: true },
+      updatedAt: null,
+    }));
+    const { svc } = service({ updateStorefrontSiteText, getStorefrontSiteText } as never);
+    await svc.updateStorefrontSiteText(context, { siteText: { faqTitle: "Help", ar: null } });
+    expect(updateStorefrontSiteText.mock.calls[0]![1]).toEqual({
+      faqTitle: "Help",
+      arabicWebsite: true,
+    });
+    await svc.updateStorefrontSiteText(context, {
+      siteText: { faqTitle: "Help", ar: null, arabicWebsite: false },
+    });
+    expect(updateStorefrontSiteText.mock.calls[1]![1]).toEqual({ faqTitle: "Help" });
+    await svc.updateStorefrontSiteText(context, { siteText: { ar: null, arabicWebsite: true } });
+    expect(updateStorefrontSiteText.mock.calls[2]![1]).toEqual({ arabicWebsite: true });
+  });
+
+  it("maps a missing translation target to 404", () => {
+    expect(
+      merchandisingDatabaseError({ code: "SC404" }, "INVALID_STOREFRONT_CONTENT"),
+    ).toMatchObject({ code: "TRANSLATION_TARGET_NOT_FOUND", httpStatus: 404 });
+  });
+});

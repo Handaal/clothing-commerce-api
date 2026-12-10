@@ -121,8 +121,11 @@ begin
  assert staff_private.set_staff_status(t,a,'react-1',m,'active',null)=d,'status exact replay';
  d:=staff_private.set_staff_status(t,a,'revoke-1',m,'deactivated','left company');
  assert d->>'status'='deactivated','revoked';
- begin perform staff_private.set_staff_status(t,a,'revive',m,'active',null); raise exception 'expected terminal revoked';
+ begin perform staff_private.set_staff_status(t,a,'re-suspend',m,'suspended',null); raise exception 'expected revoked to only reactivate';
  exception when sqlstate 'ST409' then null; end;
+ d:=staff_private.set_staff_status(t,a,'revive',m,'active',null);
+ assert d->>'status'='active','a deactivated member can be reactivated';
+ d:=staff_private.set_staff_status(t,a,'revoke-2',m,'deactivated','left again');
 
  -- Last-staff-admin protection: the base actor is the tenant's only tenant-wide staff.manage member.
  begin perform staff_private.set_staff_status(t,a,'self-suspend',a,'suspended',null); raise exception 'expected last-admin block on suspend';

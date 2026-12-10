@@ -1,8 +1,15 @@
 import type {
   SiteText,
+  SiteTextArabic,
   SiteTextFaqItem,
   SiteTextSection,
 } from "../../../src/contracts/storefront/site-text";
+import {
+  SITE_TEXT_DEFAULTS_AR,
+  SITE_TEXT_DEFAULT_FAQ_AR,
+  SITE_TEXT_DEFAULT_SHIPPING_AR,
+  SITE_TEXT_DEFAULT_TERMS_AR,
+} from "./site-text-ar";
 
 // Storefront SITE TEXT (SDK 0.52) — one shared definition for the three channels:
 //   • the Storefront renders `resolveSiteText(document)` (admin text, else the built-in default);
@@ -513,27 +520,71 @@ export const SITE_TEXT_TEXT_KEYS = Object.keys(SITE_TEXT_DEFAULTS) as SiteTextTe
 const fill = (value: string, storeName: string) => value.split("{storeName}").join(storeName);
 
 /**
+ * SDK 0.73: values both websites share, so the Arabic editor does not show them (email, WhatsApp, link).
+ */
+export const SITE_TEXT_SHARED_KEYS: readonly SiteTextTextKey[] = [
+  "contactEmail",
+  "contactWhatsapp",
+  "brandNoteCtaHref",
+];
+export const isSiteTextSharedKey = (key: SiteTextTextKey | SiteTextListKey): boolean =>
+  (SITE_TEXT_SHARED_KEYS as readonly string[]).includes(key);
+
+/** The built-in text for one field in one language (Arabic falls back to English where it has none). */
+export function siteTextDefault(key: SiteTextTextKey, language: SiteTextLanguage = "en"): string {
+  return (language === "ar" ? SITE_TEXT_DEFAULTS_AR[key] : undefined) ?? SITE_TEXT_DEFAULTS[key];
+}
+
+function defaultLists(language: SiteTextLanguage) {
+  return language === "ar"
+    ? {
+        faqItems: SITE_TEXT_DEFAULT_FAQ_AR,
+        termsSections: SITE_TEXT_DEFAULT_TERMS_AR,
+        shippingSections: SITE_TEXT_DEFAULT_SHIPPING_AR,
+      }
+    : {
+        faqItems: SITE_TEXT_DEFAULT_FAQ,
+        termsSections: SITE_TEXT_DEFAULT_TERMS,
+        shippingSections: SITE_TEXT_DEFAULT_SHIPPING,
+      };
+}
+
+/**
  * The website's text: each admin value, else the built-in default, with `{storeName}` filled in.
  * `{returnWindow}` is left for the Storefront (it needs the live return policy).
+ *
+ * SDK 0.73 — Arabic (`language: "ar"`), per field: the owner's Arabic text (`document.ar`), else the
+ * owner's English text, else the built-in Arabic. Lists follow the same order as a whole.
  */
-export function resolveSiteText(document: SiteText | null | undefined): ResolvedSiteText {
-  const doc = document ?? {};
+export function resolveSiteText(
+  document: SiteText | null | undefined,
+  language: SiteTextLanguage = "en",
+): ResolvedSiteText {
+  const base = document ?? {};
+  const arabic: SiteTextArabic = language === "ar" ? (base.ar ?? {}) : {};
+  const doc = {
+    ...base,
+    ...Object.fromEntries(
+      Object.entries(arabic).filter(([, value]) => value !== null && value !== undefined),
+    ),
+  } as SiteText;
+  const lists = defaultLists(language);
   const storeName = doc.storeName ?? SITE_TEXT_DEFAULTS.storeName;
   const texts = {} as Record<SiteTextTextKey, string>;
   for (const key of SITE_TEXT_TEXT_KEYS)
-    texts[key] = fill(doc[key] ?? SITE_TEXT_DEFAULTS[key], storeName);
+    texts[key] = fill(doc[key] ?? siteTextDefault(key, language), storeName);
   return {
     texts,
     announcements: doc.announcements ? doc.announcements.map((m) => fill(m, storeName)) : null,
-    faqItems: (doc.faqItems ?? SITE_TEXT_DEFAULT_FAQ).map((item) => ({
+    faqItems: (doc.faqItems ?? lists.faqItems).map((item) => ({
       question: fill(item.question, storeName),
       answer: fill(item.answer, storeName),
     })),
-    termsSections: (doc.termsSections ?? SITE_TEXT_DEFAULT_TERMS).map((s) => ({
+    termsSections: (doc.termsSections ?? lists.termsSections).map((s) => ({
       heading: fill(s.heading, storeName),
       body: fill(s.body, storeName),
     })),
-    shippingSections: (doc.shippingSections ?? SITE_TEXT_DEFAULT_SHIPPING).map((s) => ({
+    shippingSections: (doc.shippingSections ?? lists.shippingSections).map((s) => ({
       heading: fill(s.heading, storeName),
       body: fill(s.body, storeName),
     })),
@@ -619,8 +670,15 @@ export interface SiteTextForm {
   shippingSections: SiteTextSection[] | null;
 }
 
-export function siteTextToForm(document: SiteText | null | undefined): SiteTextForm {
-  const doc = document ?? {};
+/**
+ * The editor state for one language. `"ar"` reads the Arabic section (`document.ar`); its shared keys
+ * (email, WhatsApp, link) stay "" because the Arabic editor hides them.
+ */
+export function siteTextToForm(
+  document: SiteText | null | undefined,
+  language: SiteTextLanguage = "en",
+): SiteTextForm {
+  const doc: SiteText = language === "ar" ? ((document?.ar ?? {}) as SiteText) : (document ?? {});
   const texts = {} as Record<SiteTextTextKey, string>;
   for (const key of SITE_TEXT_TEXT_KEYS) texts[key] = doc[key] ?? "";
   return {
@@ -635,16 +693,20 @@ export function siteTextToForm(document: SiteText | null | undefined): SiteTextF
 /** The built-in list an editor copies in when the owner switches a list to "custom". */
 export function defaultSiteTextList(
   key: SiteTextListKey,
+  language: SiteTextLanguage = "en",
 ): string[] | SiteTextFaqItem[] | SiteTextSection[] {
+  const lists = defaultLists(language);
   switch (key) {
     case "announcements":
-      return ["Cash on delivery", "Delivery across Egypt", "New drops every season"];
+      return language === "ar"
+        ? ["الدفع عند الاستلام", "توصيل لجميع أنحاء مصر", "تشكيلات جديدة كل موسم"]
+        : ["Cash on delivery", "Delivery across Egypt", "New drops every season"];
     case "faqItems":
-      return SITE_TEXT_DEFAULT_FAQ.map((i) => ({ ...i }));
+      return lists.faqItems.map((i) => ({ ...i }));
     case "termsSections":
-      return SITE_TEXT_DEFAULT_TERMS.map((s) => ({ ...s }));
+      return lists.termsSections.map((s) => ({ ...s }));
     case "shippingSections":
-      return SITE_TEXT_DEFAULT_SHIPPING.map((s) => ({ ...s }));
+      return lists.shippingSections.map((s) => ({ ...s }));
   }
 }
 
@@ -744,10 +806,53 @@ export function buildSiteTextRequest(form: SiteTextForm): SiteText {
   return doc as SiteText;
 }
 
-/** The placeholder an editor shows for an empty text field: the built-in text (store name filled). */
-export function siteTextPlaceholder(key: SiteTextTextKey, form: SiteTextForm): string {
-  const storeName = form.texts.storeName.trim() || SITE_TEXT_DEFAULTS.storeName;
+/**
+ * The placeholder an editor shows for an empty text field: what the website will show instead (store
+ * name filled). For the Arabic form pass the English form too: an empty Arabic field shows the owner's
+ * English text when there is one, else the built-in Arabic.
+ */
+export function siteTextPlaceholder(
+  key: SiteTextTextKey,
+  form: SiteTextForm,
+  english?: SiteTextForm,
+): string {
+  const storeName =
+    form.texts.storeName.trim() || english?.texts.storeName.trim() || SITE_TEXT_DEFAULTS.storeName;
+  if (english) return fill(english.texts[key].trim() || siteTextDefault(key, "ar"), storeName);
   return fill(SITE_TEXT_DEFAULTS[key], storeName);
+}
+
+/** The Arabic section of the PUT body: like the English, minus the shared keys; null when empty. */
+export function buildSiteTextArabicRequest(form: SiteTextForm): SiteTextArabic | null {
+  const doc = buildSiteTextRequest(form) as Record<string, unknown>;
+  for (const key of SITE_TEXT_SHARED_KEYS) delete doc[key];
+  const hasValue = Object.values(doc).some((value) => value !== null && value !== undefined);
+  return hasValue ? (doc as SiteTextArabic) : null;
+}
+
+/**
+ * SDK 0.73: the whole PUT body from the English and Arabic editor states. SDK 0.75: pass
+ * `arabicWebsite` to save the Arabic-website switch too (left out, the saved choice is kept).
+ */
+export function buildSiteTextDocument(
+  english: SiteTextForm,
+  arabic: SiteTextForm,
+  arabicWebsite?: boolean,
+): SiteText {
+  const doc: SiteText = {
+    ...buildSiteTextRequest(english),
+    ar: buildSiteTextArabicRequest(arabic),
+  };
+  if (arabicWebsite !== undefined) doc.arabicWebsite = arabicWebsite;
+  return doc;
+}
+
+/**
+ * SDK 0.75: whether shoppers get the Arabic website and the English/Arabic switch. Off unless the
+ * owner turned it on, so a new store is English only.
+ */
+export function isArabicWebsiteOn(document: SiteText | null | undefined): boolean {
+  return document?.arabicWebsite === true;
 }
 
 export function isSiteTextFormDirty(a: SiteTextForm, b: SiteTextForm): boolean {

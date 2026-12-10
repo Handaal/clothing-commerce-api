@@ -14,8 +14,11 @@ const optionalText = (max: number) => z.string().trim().max(max).optional();
 
 export const CreateBusinessRequestSchema = z
   .object({
-    /** The one-time code the API operator hands to the business owner. */
-    setupCode: z.string().trim().min(1).max(100),
+    /**
+     * The activation key Shifted made for this computer's machine code (SDK 0.72; replaces the setup code).
+     * Creating the business also activates the shop with it.
+     */
+    activationKey: z.string().trim().min(10).max(4000),
     businessName: z.string().trim().min(1).max(200),
     legalName: optionalText(200),
     contactPhone: optionalText(50),

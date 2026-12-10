@@ -18,6 +18,7 @@ const errors = {
   ],
   OWNER_REQUIRED: [403, "Only an owner can do this."],
   LAST_OWNER: [409, "The operation would leave the business without an active owner."],
+  STAFF_NOT_DEACTIVATED: [409, "Only a deactivated staff member can be deleted."],
   IDENTITY_INACTIVE: [409, "The linked identity is not active."],
   INVALID_STAFF: [422, "The staff request is not valid."],
   IDEMPOTENCY_CONFLICT: [409, "The idempotency key was reused with a different payload."],
@@ -48,6 +49,8 @@ export function staffDatabaseError(error: { code?: string }) {
       return new StaffError("OWNER_REQUIRED");
     case "ST417":
       return new StaffError("LAST_OWNER");
+    case "ST418":
+      return new StaffError("STAFF_NOT_DEACTIVATED");
     case "ST423":
       return new StaffError("IDENTITY_INACTIVE");
     case "ID409":

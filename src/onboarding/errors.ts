@@ -1,6 +1,5 @@
 const errors = {
-  SETUP_NOT_CONFIGURED: [503, "This server has no setup code yet. Ask whoever installed it."],
-  INVALID_SETUP_CODE: [403, "The setup code is not correct."],
+  INVALID_ACTIVATION_KEY: [403, "That activation key is not valid for this computer."],
   BUSINESS_SETUP_COMPLETED: [409, "The business has already been created. Sign in to continue."],
   IDEMPOTENCY_CONFLICT: [409, "This request key was already used with different business details."],
   INVALID_BUSINESS_SETUP: [422, "The business details are not valid."],

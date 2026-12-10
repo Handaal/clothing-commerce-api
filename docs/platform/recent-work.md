@@ -1,8 +1,10 @@
-# Recent integration work — November 27 to December 8, 2026
+# Recent integration work — November 27 to December 9, 2026
 
-Work after the November 26 repository commits. Everything through SDK 0.69.0 (December 8) is committed
-and pushed on the working branches with open pull requests into `main`. None of it is merged, released,
-or deployed. Start with
+Work after the November 26 repository commits. Everything through SDK 0.69.0 (December 8) is merged into
+`main` in all four repositories (API #40, POS #16, Admin Mobile #24, Storefront #10). SDK 0.70.0
+(December 9, cashier shifts and the business day) and SDK 0.71.0 (December 9, shift report, cash in/out,
+manager approvals, backups, leave deductions, receipt VAT) and SDK 0.72.0 (shop licence, December 9) are local and uncommitted. None of it is released or
+deployed. Start with
 [current V1 state](current-v1-state.md) for repository heads, client versions, and remaining work.
 
 ## Why these changes exist
@@ -30,6 +32,8 @@ server contracts instead of adding client-owned inventory, discount, or money ru
 | `20261202120000_product_reactivation.sql`              | Archived products may return to active/draft, remaining unpublished                | No new SDK method |
 | `20261207120000_storefront_control_audit_fixes.sql`    | Sale/offer fixes, code hints, save-conflict check, website brand flag              | `0.68.0`          |
 | `20261208120000_pos_cash_shifts.sql`                   | Till cash drawer shifts, expected vs counted cash                                  | `0.69.0`          |
+| `20261209120000_cashier_shifts_business_day.sql`       | Shifts per cashier; business day start hour for reports and shift end              | `0.70.0`          |
+| `20261210120000_shift_report_cash_moves_approvals.sql` | Shift numbers, cash in/out, shift summary, approvals, backups, leave deductions    | `0.71.0`          |
 
 Migrations live in `supabase/migrations/`; public shapes in `src/contracts/`; OpenAPI in
 `openapi/openapi.json`; client methods and shared forms/messages in `packages/sdk/src/`.
@@ -346,3 +350,89 @@ Not done: the migration is not applied to the real local shop DB (owner approval
 balance payments recorded before this change, and by older clients, have no till and do not count.
 Owner decisions: one shift per till (not per cashier), blind closing count, the server closing a stale
 open shift "without a count" when the till opens a new one, and trusting the till's operator id.
+
+## Cashier shifts and the business day — December 9, SDK 0.70.0
+
+Owner decisions on the cash drawer (2026-12-09): a shift belongs to the **cashier account**, not the
+till (as in the Modar cafe POS); the close stays **blind**; a forgotten shift is closed "not counted";
+and a shift must end with the **business day**, whose start hour the owner picks in settings (a day is
+the 24 hours from that hour, copied from Modar's "Business day starts at").
+
+- Migration `20261209120000_cashier_shifts_business_day.sql`: `tenants.business_day_start_hour`
+  (0–23, default 0) in the business settings read/write; `resolve_period` and the day buckets of the
+  sales, insights and daily reports read business days; one open shift per cashier; expected cash by the
+  cashier's own sales, balance payments and refunds; `businessDayEndsAt` / `overdue` on every shift; a
+  new shift by the same cashier closes their forgotten one at its day end; report filter by cashier.
+- SDK `0.70.0` (SHA-256 `744fb455dfffaae9f545f9c2b5ab92785f1e369ec9f41aedc11caef2f5d5a7c2`): `BusinessSettings.businessDayStartHour`, POS context
+  `business.tenant.businessDayStartHour` / `timezone`, `CashShift.cashierMembershipId` / `cashierName` /
+  `businessDayEndsAt` / `overdue`, `getCurrentCashShift(registerId, cashierMembershipId?)`,
+  `getCashShiftReport({ cashierMembershipId })`. Vendored in all three clients.
+- POS: the drawer gate follows the signed-in cashier; selling stops at the end of the business day until
+  the cashier counts; local SQLite migration 27 (one open shift per cashier); Settings → Business "Business
+  day starts at"; Cash drawer report by cashier with "Day ended, not closed"; report dates by business day.
+- Admin Mobile: the same setting in Business settings, the cash drawer report by cashier with the overdue
+  pill, and report presets by business day.
+- Verification: API 601 unit tests, isolated cash-shift HTTP suite 8/8 (new C7 two cashiers on one till,
+  C8 business day 06:00), POS 593, Admin Mobile 1051, Storefront 258; lint, typecheck and format clean.
+- The migration needs applying to the shop database (owner approval). See
+  [POS cash drawer](../pos/cash-drawer-shifts.md).
+
+## Shift report, cash in/out, approvals, backups — December 9, SDK 0.71.0
+
+Copied from the Modar cafe POS at the owner's request (2026-12-09). The live receipt page with the new
+previews is **POS only**; Admin Mobile gets the parts that suit a manager away from the till.
+
+- Migration `20261210120000_shift_report_cash_moves_approvals.sql`: a running **shift number** per
+  business; `cash_shift_movements` (cash in / cash out with a reason, replay-safe, counted in the expected
+  cash); a per-shift **summary** (sales and refunds by method, net, discounts, items, counts);
+  `tenants.cashier_discount_limit_percent` (default 100 = no limit) and `require_refund_approval`; one-use
+  **manager approvals** (`record_pos_approval`, `use_pos_approval`, lock after repeated wrong passwords);
+  backup settings and `backup_runs`; payroll `leave_grace_minutes` / leave deduction per hour.
+- API: `POST /v1/pos/approvals` (a manager's username + their ADR-042 override password; needs
+  promotions.manage for discounts, payments.refund for refunds; never the cashier themself); sales and
+  returns carry `approvalId` and are refused above the limit without one; `PUT
+/v1/pos/cash-shifts/{id}/movements/{movementId}`; `POST /v1/attendance/clock-out-all`; `GET/POST
+/v1/settings/backups` (a `pg_dump` of the local database into the chosen folder, keep last N, daily
+  automatic run from `instrumentation.ts`; `BACKUP_SCHEDULER=off` turns it off, `DATABASE_BACKUP_CONTAINER`
+  names the database container). Receipt design gains `showTaxLines` / `taxRatePercent` (VAT inside the
+  total).
+- SDK `0.71.0` (SHA-256 `932b88efa9ef616bf9acfd1562d9ead3f64af380bf4dc80f0c3471176dcd04a8`):
+  `recordCashMovement`, `requestPosApproval`, `clockOutAll`, `getBackupStatus`, `runBackup`, and the new
+  fields. Vendored in all three clients.
+- POS: "Cash in / out" beside "End shift" (saved on the till first, local SQLite migration 28, sent
+  between the opening and the closing); the end-of-shift report prints by itself when a printer is set,
+  and can be reprinted from the Cash drawer report (`#` shift number shown); "Clock out everyone" when
+  ending a shift; manager approval dialog for a big discount or a return; Settings → Business discount
+  limit and refund approval; Settings → Backups & logs (folder, copies to keep, back up now, history,
+  "Export logs" support file without secrets); payroll leave grace and deduction per hour; tap sound
+  (Settings → Appearance); receipt page shows a live sale or shift-report preview and the VAT lines option.
+- Admin Mobile: cash drawer report with shift number, cash in/out lines and the shift summary; Business
+  settings discount limit and refund approval; payroll leave grace, deduction per hour and the deduction
+  in each row and the totals. No receipt page.
+- Verification: API 610 unit tests (approvals 6, backups 3), isolated cash-shift HTTP suite 9/9 (new C2b
+  cash in/out with replay and summary), POS 601, Admin Mobile 1051, Storefront 258; lint, typecheck and
+  format clean. Not tried yet: a real printer, a real backup run against the shop database.
+- Both December 9 migrations need applying to the shop database (owner approval, backup first).
+
+## Shop licence: machine code and activation key — December 9, SDK 0.72.0
+
+Owner decision (2026-12-09): license each shop the Modar way, but as a separate product that never
+intersects with Modar. Full design: [ADR-046](../decisions/ADR-046-shop-licence-activation-key.md).
+
+- API: `src/licensing/` (machine code of the API's computer, Ed25519 key check, `.data/license.json`), root
+  `proxy.ts` in front of every call (403 `LICENSE_REQUIRED` until activated; read-only 403
+  `LICENSE_EXPIRED` after the end date), `GET/POST /api/v1/license`. Setup takes `activationKey` instead of
+  the setup code and saves it; `COMMERCE_SETUP_CODE` is no longer read. No migration.
+- Key tools: `tools/license-keygen.mjs` (run once on 2026-12-09; never again) and `tools/license-gen.mjs
+<MACHINE-CODE> "<shop>" [--exp YYYY-MM-DD | --days N]`; private key and the issued-keys log in the
+  git-ignored `tools/keys/`.
+- SDK `0.72.0` (SHA-256 `4a504d8a3d2096cb63784aeb07613624af819f39ff8d990fbc2bcd94701ffc8d`):
+  `getLicenseStatus`, `activateLicense`, `LicenseStatus`, `CreateBusinessRequest.activationKey`. Vendored in
+  all three clients.
+- POS: machine code + key in the first setup step; full-screen activation when an installed shop has no
+  key; amber/red licence banner with a renewal box; Settings → Licence; the offline outbox retries sales
+  refused for licence reasons.
+- Admin Mobile: machine code + key in its first setup step; "not activated, use the POS" screen when signed
+  out; licence notice on Home; licence rows in Business settings.
+- Verification: API 618 unit tests (licence 9), POS 608, Admin Mobile 1054, Storefront 258; lint, typecheck
+  and format clean. Live API: licence status, refusals and a rejected fake key checked by hand.

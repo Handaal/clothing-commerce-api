@@ -22,6 +22,35 @@ export const LifecycleStatusSchema = z.enum(["active", "inactive", "archived"]);
 // ============================================================================================
 // Business (Tenant). slug/status are read-only; default_currency is currency-locked once orders exist.
 // ============================================================================================
+export const BackupSettingsSchema = z.object({
+  /** Back up once a day while the API runs. */
+  enabled: z.boolean().default(false),
+  /** Folder on the computer that runs the API; null = not chosen yet. */
+  folder: z.string().nullable().default(null),
+  /** How many backup files to keep; older ones are deleted. */
+  keepLast: z.number().int().min(1).max(365).default(14),
+});
+export type BackupSettings = z.infer<typeof BackupSettingsSchema>;
+
+export const BackupRunSchema = z.object({
+  id: Uuid,
+  trigger: z.enum(["manual", "automatic"]),
+  startedAt: Timestamp,
+  finishedAt: Timestamp,
+  ok: z.boolean(),
+  fileName: z.string().nullable(),
+  sizeBytes: z.number().int().nonnegative().nullable(),
+  error: z.string().nullable(),
+});
+export type BackupRun = z.infer<typeof BackupRunSchema>;
+export const BackupStatusSchema = z.object({
+  settings: BackupSettingsSchema,
+  /** Whether this API can make backups at all (it needs Docker and the database container). */
+  available: z.boolean(),
+  runs: z.array(BackupRunSchema),
+});
+export type BackupStatus = z.infer<typeof BackupStatusSchema>;
+
 export const BusinessSettingsSchema = z.object({
   id: Uuid,
   slug: z.string(),
@@ -39,6 +68,20 @@ export const BusinessSettingsSchema = z.object({
   taxIdentifier: z.string().nullable(),
   /** Tenant-wide running-low threshold: 1…lowStockThreshold units on hand is "low", 0 is out of stock. */
   lowStockThreshold: z.number().int().min(1).max(1000),
+  /**
+   * Hour (0–23, business time zone) a business day starts; a day is the 24 hours from it. Reports read
+   * whole business days and a cashier's shift must end with its business day. 0 = calendar day.
+   */
+  businessDayStartHour: z.number().int().min(0).max(23).default(0),
+  /**
+   * SDK 0.71: the biggest instant discount (percent of the basket) a cashier without promotions.manage may
+   * give at the till without a manager's approval. 100 = no limit.
+   */
+  cashierDiscountLimitPercent: z.number().int().min(0).max(100).default(100),
+  /** SDK 0.71: a cashier without payments.refund needs a manager's approval for a return. */
+  requireRefundApproval: z.boolean().default(false),
+  /** SDK 0.71: automatic database backups written by the API on the shop computer. */
+  backup: BackupSettingsSchema.prefault({}),
   /** Printed receipt texts and line switches, used by every till. */
   receipt: ReceiptDesignSchema.prefault({}),
   createdAt: Timestamp,
@@ -55,6 +98,17 @@ export const UpdateBusinessRequestSchema = z
     taxIdentifier: optText(100),
     defaultCurrency: CurrencySchema,
     lowStockThreshold: z.number().int().min(1).max(1000),
+    businessDayStartHour: z.number().int().min(0).max(23),
+    cashierDiscountLimitPercent: z.number().int().min(0).max(100),
+    requireRefundApproval: z.boolean(),
+    backup: z
+      .object({
+        enabled: z.boolean(),
+        folder: z.string().trim().min(1).max(500).nullable(),
+        keepLast: z.number().int().min(1).max(365),
+      })
+      .partial()
+      .strict(),
     receipt: ReceiptDesignSchema.strict(),
   })
   .partial()
