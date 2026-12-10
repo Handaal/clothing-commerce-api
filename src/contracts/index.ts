@@ -453,6 +453,7 @@ export * from "./management/catalog-images";
 
 export * from "./storefront/content";
 export * from "./storefront/site-text";
+export * from "./storefront/translations";
 export * from "./storefront/subscribers";
 export * from "./management/subscribers";
 export * from "./storefront/after-purchase";
@@ -460,3 +461,5 @@ export * from "./storefront/site";
 export * from "./management/return-requests";
 export { ReceiptDesignSchema, type ReceiptDesign } from "./common/receipt-design";
 export * from "./pos-cash-shifts";
+export * from "./pos-approvals";
+export * from "./licensing";

@@ -28,6 +28,12 @@ export const ReceiptDesignSchema = z.object({
   showSku: z.boolean().default(false),
   /** Order number as a scannable barcode, for returns. */
   showBarcode: on,
+  /**
+   * SDK 0.71: print the VAT included in the total (prices include VAT). Off by default; only for a shop
+   * registered for VAT. `taxRatePercent` is the rate, e.g. 14.
+   */
+  showTaxLines: z.boolean().default(false),
+  taxRatePercent: z.number().min(0).max(100).default(0),
   /** Print automatically when a sale completes; off = the cashier prints when asked. */
   printOnSale: on,
 });

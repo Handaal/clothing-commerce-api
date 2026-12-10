@@ -27,6 +27,9 @@ export const PayrollRowSchema = z.object({
   overtimeAmountMinor: NonNegativeIntegerSchema,
   bonusMinor: NonNegativeIntegerSchema,
   deductionMinor: NonNegativeIntegerSchema,
+  /** SDK 0.71: minutes away on leaves beyond the grace, and what they cost (already in netPayMinor). */
+  leaveOverMinutes: NonNegativeIntegerSchema.default(0),
+  leaveDeductionMinor: NonNegativeIntegerSchema.default(0),
   netPayMinor: SafeIntegerSchema,
   currency: CurrencySchema,
 });
@@ -35,6 +38,7 @@ export const PayrollTotalsSchema = z.object({
   overtimeAmountMinor: SafeIntegerSchema,
   bonusMinor: SafeIntegerSchema,
   deductionMinor: SafeIntegerSchema,
+  leaveDeductionMinor: SafeIntegerSchema.default(0),
   netPayMinor: SafeIntegerSchema,
 });
 export const PayrollReportResponseSchema = z.object({
@@ -64,11 +68,17 @@ export const SetCompensationRequestSchema = z
 export const PayrollSettingsSchema = z.object({
   normalHours: NonNegativeNumber,
   shiftDurationHours: z.number().positive(),
+  /** SDK 0.71: minutes allowed away on a leave before a deduction applies (Modar's leave grace). */
+  leaveGraceMinutes: NonNegativeIntegerSchema.default(15),
+  /** SDK 0.71: amount deducted per hour away beyond the grace. 0 = off. */
+  leaveDeductionPerHourMinor: NonNegativeIntegerSchema.default(0),
 });
 export const UpdatePayrollSettingsRequestSchema = z
   .object({
     normalHours: NonNegativeNumber.max(10000),
     shiftDurationHours: z.number().positive().max(24),
+    leaveGraceMinutes: z.number().int().min(0).max(1440).optional(),
+    leaveDeductionPerHourMinor: NonNegativeIntegerSchema.optional(),
   })
   .strict();
 

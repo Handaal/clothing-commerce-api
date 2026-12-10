@@ -42,9 +42,10 @@ can do; having a password only lets that person sign in to the app.
 `GET /api/v1/setup` (no sign-in) answers only `{ phase: "new" | "in_progress" | "completed" }` and reveals
 nothing else. `POST /api/v1/setup` with an Idempotency-Key creates the business, its owner account (name,
 username, password and PIN) and the owner's admin membership, and returns the tenant ID. The app then
-signs the owner in and asks for the one-time recovery code. It requires the installation's
-**setup code**, `COMMERCE_SETUP_CODE` (at least 12 letters or digits, compared in constant time). An unset
-code answers 503, a wrong one 403, and any attempt after a business exists 409 `BUSINESS_SETUP_COMPLETED`.
+signs the owner in and asks for the one-time recovery code. It required the installation's
+**setup code**, `COMMERCE_SETUP_CODE`; since 2026-12-09 it requires the **activation key** instead
+([ADR-046](ADR-046-shop-licence-activation-key.md)). A wrong key answers 403 `INVALID_ACTIVATION_KEY`, and
+any attempt after a business exists 409 `BUSINESS_SETUP_COMPLETED`.
 A retry with the same key and body returns the first answer. The platform is EGP-only, so the business is
 always created as Egypt · EGP · Africa/Cairo.
 

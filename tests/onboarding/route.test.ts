@@ -12,7 +12,7 @@ const input = {
   timezone: "Africa/Cairo",
   locale: "en",
   countryCode: "EG",
-  setupCode: "ABCD-EFGH-2345",
+  activationKey: "good-activation-key.signature",
   username: "owner",
   password: "long enough secret",
   pin: "2468",
@@ -56,7 +56,7 @@ describe("business setup HTTP boundary", () => {
   it("reports the phase publicly and maps domain conflicts without leaking persistence errors", async () => {
     const phase = await GET(new Request("http://localhost/api/v1/setup"));
     expect(await phase.json()).toEqual({ phase: "new" });
-    mocks.create.mockRejectedValueOnce(new BusinessSetupError("INVALID_SETUP_CODE"));
+    mocks.create.mockRejectedValueOnce(new BusinessSetupError("INVALID_ACTIVATION_KEY"));
     expect((await POST(request())).status).toBe(403);
     mocks.create.mockRejectedValueOnce(new BusinessSetupError("IDEMPOTENCY_CONFLICT"));
     expect((await POST(request())).status).toBe(409);

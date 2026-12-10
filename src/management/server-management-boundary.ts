@@ -1,3 +1,5 @@
+import { PosApprovalService, createPosApprovalRepository } from "../pos/approvals";
+import { BackupService, createBackupRepository } from "../backups/service";
 import { createAccountRepository } from "../accounts/repository";
 import { AccountService } from "../accounts/service";
 import { createServerAuthorizationBoundary } from "../authentication/server-authorization-boundary";
@@ -24,7 +26,6 @@ import {
   readOfflinePinV2Enabled,
   readOfflineCachedVouchersEnabled,
   readPosAuthSigningConfiguration,
-  readSetupCode,
   readSupabasePrivilegedConfiguration,
 } from "../config/auth-environment";
 import { FulfillmentService } from "../fulfillments";
@@ -79,6 +80,7 @@ import { ManagementContextService } from "./context-service";
 import { IdentityMembershipResolver } from "./identity-membership-resolver";
 import { createSupabaseIdentityMembershipRepository } from "./supabase-identity-membership-repository";
 import { createSupabaseOrganizationReadRepository } from "./supabase-organization-read-repository";
+import { activateLicense, verifyActivationKey } from "../licensing/license";
 
 /**
  * Production composition root for the management API. Creating it validates all server-only configuration
@@ -169,9 +171,16 @@ export function createManagementApiBoundary(
     authorizationService,
     createSupabaseFulfillmentRepository(supabaseConfiguration),
   );
+  // SDK 0.71: manager approvals at the till (over-limit discounts, returns when the business asks).
+  const posApprovalService = new PosApprovalService(
+    authorizationService,
+    createSupabasePosSaleRepository(supabaseConfiguration),
+    createPosApprovalRepository(supabaseConfiguration),
+  );
   const returnsService = new ReturnsService(
     authorizationService,
     createReturnsRepository(supabaseConfiguration),
+    posApprovalService,
   );
   const ordersReadRepository = createSupabaseOrdersReadRepository(supabaseConfiguration);
   const ordersReadService = new OrdersReadService(
@@ -198,6 +207,7 @@ export function createManagementApiBoundary(
     authorizationService,
     createSupabasePosSaleRepository(supabaseConfiguration),
     createSupabaseOrdersRepository(supabaseConfiguration),
+    posApprovalService,
   );
 
   // POS-native (pos_pin) authentication: public connected sign-in + admin account management. Dormant
@@ -226,7 +236,12 @@ export function createManagementApiBoundary(
     ),
     businessSetupService: new BusinessSetupService(
       createBusinessSetupRepository(supabaseConfiguration),
-      readSetupCode(environment),
+      {
+        isValid: (key) => verifyActivationKey(key) !== null,
+        activate: (key) => {
+          activateLicense(key);
+        },
+      },
     ),
     accountService: new AccountService(authorizationService, accountRepository),
     identityMembershipResolver,
@@ -293,6 +308,12 @@ export function createManagementApiBoundary(
       authorizationService,
       createSupabasePosSaleRepository(supabaseConfiguration),
       createCashShiftRepository(supabaseConfiguration),
+    ),
+    posApprovalService,
+    // SDK 0.71: database backups into the owner's folder (manual + daily, see instrumentation.ts).
+    backupService: new BackupService(
+      authorizationService,
+      createBackupRepository(supabaseConfiguration),
     ),
     offlinePosService,
     posAuthService,

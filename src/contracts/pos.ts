@@ -45,6 +45,14 @@ export const PosBusinessIdentitySchema = z.object({
   taxIdentifier: z.string().nullable(),
   /** Printed receipt design; defaults when an older server omits it. */
   receipt: ReceiptDesignSchema.prefault({}),
+  /** Business time zone (IANA); older servers omit it. */
+  timezone: z.string().min(1).optional(),
+  /** Hour (0–23) a business day starts; a cashier's shift must end with its business day. */
+  businessDayStartHour: z.number().int().min(0).max(23).prefault(0),
+  /** SDK 0.71: instant discounts above this share need a manager's approval (100 = no limit). */
+  cashierDiscountLimitPercent: z.number().int().min(0).max(100).prefault(100),
+  /** SDK 0.71: returns at a till need a manager's approval. */
+  requireRefundApproval: z.boolean().prefault(false),
 });
 
 export const PosContextRegisterSchema = z.object({
@@ -141,6 +149,12 @@ export const CreatePosSaleRequestSchema = z
       .min(1),
     promotionCode: PromotionCodeInputSchema.nullable().optional(),
     manualDiscount: ManualDiscountInputSchema.optional(),
+    /**
+     * SDK 0.71: a manager's approval (`POST /pos/approvals`, kind `discount`) when the instant discount is
+     * over the business's `cashierDiscountLimitPercent`. Without it such a sale is refused with
+     * `APPROVAL_REQUIRED`.
+     */
+    approvalId: UuidSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {

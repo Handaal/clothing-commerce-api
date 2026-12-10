@@ -168,6 +168,8 @@ try {
       RETURNS_TEST_DENIED_TOKEN: issueToken("pos-no-payment"),
       RETURNS_TEST_SCOPED_TOKEN: issueToken("pos-wrong-branch"),
       NEXT_TELEMETRY_DISABLED: "1",
+      // Disposable test server: no activation key on this machine.
+      COMMERCE_LICENSE_CHECK: "off",
     };
     server = spawn(
       process.execPath,

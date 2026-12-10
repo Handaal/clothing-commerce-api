@@ -51,6 +51,9 @@ export const CreatePosSaleInputSchema = z
     promotionCode: PromotionCodeSchema,
     manualDiscount: ManualDiscountInputSchema.optional(),
     customer: PosCustomerInputSchema.optional(),
+    // SDK 0.71: a manager's one-use approval for an instant discount over the cashier's limit. Not part
+    // of the sale intent (replays match without it).
+    approvalId: UuidSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -145,6 +148,11 @@ export interface PosBusinessIdentity {
   readonly legalName: string | null;
   readonly taxIdentifier: string | null;
   readonly receipt: import("../contracts").ReceiptDesign;
+  /** Business time zone and the hour a business day starts there (a cashier's shift ends with its day). */
+  readonly timezone?: string;
+  readonly businessDayStartHour: number;
+  readonly cashierDiscountLimitPercent: number;
+  readonly requireRefundApproval: boolean;
 }
 
 export interface PosRegisterContext {

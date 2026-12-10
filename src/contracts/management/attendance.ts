@@ -41,6 +41,16 @@ export const AttendanceListResponseSchema = paginated(AttendanceEntrySchema);
  */
 export const ClockInRequestSchema = z.object({ branchId: z.uuid().nullable().optional() }).strict();
 export const ClockOutRequestSchema = z.object({}).strict();
+/**
+ * SDK 0.71 "Clock out everyone" (copied from Modar's close-shift option): closes every open attendance entry
+ * now, optionally only those clocked in at one branch. Needs attendance.manage.
+ */
+export const ClockOutAllRequestSchema = z
+  .object({ branchId: z.uuid().nullable().optional() })
+  .strict();
+export const ClockOutAllResponseSchema = z.object({ items: z.array(AttendanceEntrySchema) });
+export type ClockOutAllRequest = z.infer<typeof ClockOutAllRequestSchema>;
+export type ClockOutAllResponse = z.infer<typeof ClockOutAllResponseSchema>;
 
 export type AttendanceEntry = z.infer<typeof AttendanceEntrySchema>;
 export type AttendanceClockResponse = z.infer<typeof AttendanceClockResponseSchema>;

@@ -28,13 +28,38 @@ export interface CloseCashShiftCommand {
   readonly note: string | null;
 }
 
+export interface RecordCashMovementCommand {
+  readonly movementId: string;
+  readonly shiftId: string;
+  readonly registerId: string;
+  readonly operatorMembershipId: string;
+  readonly kind: "in" | "out";
+  readonly amountMinor: number;
+  readonly reason: string;
+  readonly occurredAt: string;
+}
+
+export interface CashShiftReportCommand {
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly registerId: string | null;
+  readonly cashierMembershipId: string | null;
+}
+
 export interface CashShiftRepository {
   open(proof: AuthorizedOperationContext, command: OpenCashShiftCommand): Promise<CashShift>;
   close(proof: AuthorizedOperationContext, command: CloseCashShiftCommand): Promise<CashShift>;
-  current(proof: AuthorizedOperationContext, registerId: string): Promise<CashShift | null>;
+  recordMovement(
+    proof: AuthorizedOperationContext,
+    command: RecordCashMovementCommand,
+  ): Promise<CashShift>;
+  current(
+    proof: AuthorizedOperationContext,
+    cashierMembershipId: string,
+  ): Promise<CashShift | null>;
   report(
     proof: AuthorizedOperationContext,
-    query: { startDate: string; endDate: string; registerId: string | null },
+    query: CashShiftReportCommand,
   ): Promise<CashShiftReportResponse>;
 }
 
@@ -85,24 +110,39 @@ export class SupabaseCashShiftRepository implements CashShiftRepository {
     );
   }
 
-  async current(proof: AuthorizedOperationContext, registerId: string) {
+  async recordMovement(proof: AuthorizedOperationContext, command: RecordCashMovementCommand) {
+    return CashShiftSchema.parse(
+      await this.call("record_movement", {
+        p_tenant: this.tenant(proof),
+        p_id: command.movementId,
+        p_shift: command.shiftId,
+        p_register: command.registerId,
+        p_actor: proof.authorization.membership.id,
+        p_operator: command.operatorMembershipId,
+        p_kind: command.kind,
+        p_amount: command.amountMinor,
+        p_reason: command.reason,
+        p_at: command.occurredAt,
+      }),
+    );
+  }
+
+  async current(proof: AuthorizedOperationContext, cashierMembershipId: string) {
     const data = await this.call("current_shift", {
       p_tenant: this.tenant(proof),
-      p_register: registerId,
+      p_cashier: cashierMembershipId,
     });
     return data === null ? null : CashShiftSchema.parse(data);
   }
 
-  async report(
-    proof: AuthorizedOperationContext,
-    query: { startDate: string; endDate: string; registerId: string | null },
-  ) {
+  async report(proof: AuthorizedOperationContext, query: CashShiftReportCommand) {
     return CashShiftReportResponseSchema.parse(
       await this.call("report_cash_shifts", {
         p_tenant: this.tenant(proof),
         p_from: query.startDate,
         p_to: query.endDate,
         p_register: query.registerId,
+        p_cashier: query.cashierMembershipId,
       }),
     );
   }

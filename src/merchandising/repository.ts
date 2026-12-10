@@ -13,6 +13,10 @@ import {
   type UpdateStorefrontContentRequest,
 } from "../contracts/management/storefront-content";
 import { StorefrontSiteTextSchema, type SiteText } from "../contracts/storefront/site-text";
+import {
+  StorefrontTranslationListResponseSchema,
+  UpdateStorefrontTranslationResponseSchema,
+} from "../contracts/storefront/translations";
 import { MerchandisingError, merchandisingDatabaseError } from "./errors";
 
 /**
@@ -140,6 +144,40 @@ export class MerchandisingRepository {
       .schema(PRIVATE)
       .rpc("public_storefront_site_text", { p_tenant: tenantId });
     if (error) throw new Error("An unexpected public storefront site text read error occurred.");
+    return data;
+  }
+
+  // ---- Storefront Arabic text for shop data (SDK 0.73) ----
+  async listStorefrontTranslations(proof: AuthorizedOperationContext, entityType: string) {
+    const { data, error } = await this.client.schema(PRIVATE).rpc("list_storefront_translations", {
+      p_tenant: this.tenant(proof),
+      p_entity_type: entityType,
+    });
+    if (error) throw merchandisingDatabaseError(error, "INVALID_STOREFRONT_CONTENT");
+    return StorefrontTranslationListResponseSchema.parse(data);
+  }
+
+  async upsertStorefrontTranslation(
+    proof: AuthorizedOperationContext,
+    input: { entityType: string; entityId: string; locale: string; fields: Record<string, string> },
+  ) {
+    const { data, error } = await this.client.schema(PRIVATE).rpc("upsert_storefront_translation", {
+      p_tenant: this.tenant(proof),
+      p_entity_type: input.entityType,
+      p_entity_id: input.entityId,
+      p_locale: input.locale,
+      p_fields: input.fields,
+    });
+    if (error) throw merchandisingDatabaseError(error, "INVALID_STOREFRONT_CONTENT");
+    return UpdateStorefrontTranslationResponseSchema.parse({ translation: data ?? null });
+  }
+
+  /** PUBLIC read: no proof — the DB function only answers for an active tenant. */
+  async getPublicStorefrontTranslations(tenantId: string, locale: string): Promise<unknown> {
+    const { data, error } = await this.client
+      .schema(PRIVATE)
+      .rpc("public_storefront_translations", { p_tenant: tenantId, p_locale: locale });
+    if (error) throw new Error("An unexpected public storefront translations read error occurred.");
     return data;
   }
 

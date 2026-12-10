@@ -11,11 +11,12 @@ The API owns the commerce domain, tenant authorization, PostgreSQL migrations, H
 contracts and `@shifted/clothing-commerce-sdk`. The three independent clients consume packed SDK
 artifacts rather than importing this repository's source.
 
-**Current baseline: 2026-12-09, SDK source 0.69.0.** Read
+**Current baseline: 2026-12-09, SDK source 0.72.0.** Read
 [current V1 state](docs/platform/current-v1-state.md) for repository/version status and
 [recent work](docs/platform/recent-work.md) for the November/December integration slices and
-verification evidence. Work is pushed on `feat/pos-pin-provider` (open PR #40); these guides do not
-claim release, merge, deployment, or production acceptance. New collaborators: [hand-over guide](docs/platform/handover.md).
+verification evidence. Work through SDK 0.69.0 is merged into `main` (PR #40); 0.70.0 (cashier shifts
+and the business day) and 0.71.0 (shift report, cash in/out, approvals, backups) and 0.72.0 (shop licence, ADR-046) are local and uncommitted. These guides do not claim release, deployment, or
+production acceptance. New collaborators: [hand-over guide](docs/platform/handover.md).
 
 Current capabilities include catalog/media/publication, stock operations, mixed-brand POS/online
 orders, connected tenders/installments/discounts, guest COD and delivered/cash-collected confirmation,
@@ -67,8 +68,8 @@ The API listens at `http://localhost:3000` by default. Verify
 
 ## Environment
 
-Copy `.env.example`: Supabase, the till signing key, the one-time `COMMERCE_SETUP_CODE` and the allowed
-origins. All server credentials are validated at composition; secrets must never use a public
+Copy `.env.example`: Supabase, the till signing key and the allowed origins. The shop is activated with a
+key made for this computer's machine code ([ADR-046](docs/decisions/ADR-046-shop-licence-activation-key.md)). All server credentials are validated at composition; secrets must never use a public
 environment prefix. Unit, authorization, persistence, and RLS tests require no production credentials. See [Local authentication](docs/development/authentication-local.md).
 
 ## Quality and build

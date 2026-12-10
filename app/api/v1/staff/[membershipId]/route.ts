@@ -1,4 +1,9 @@
-import { StaffDetailSchema, UpdateStaffStatusRequestSchema } from "../../../../../src/contracts";
+import {
+  DeleteStaffRequestSchema,
+  DeleteStaffResponseSchema,
+  StaffDetailSchema,
+  UpdateStaffStatusRequestSchema,
+} from "../../../../../src/contracts";
 import {
   managementOptionsResponse,
   parseRequest,
@@ -33,6 +38,24 @@ export async function PATCH(request: Request, route: RouteContext) {
     responseSchema: StaffDetailSchema,
     handler: async ({ context, body, idempotencyKey }) =>
       boundary.staffService.updateStatus(
+        context,
+        parseRequest(StaffPathSchema, await route.params).membershipId,
+        idempotencyKey,
+        body,
+      ),
+  });
+}
+
+// SDK 0.74: delete a deactivated member (erased if they have no history, else hidden but kept for it).
+export async function DELETE(request: Request, route: RouteContext) {
+  const boundary = getManagementApiBoundary();
+  return runTenantManagementWriteRoute({
+    request,
+    contextResolver: boundary.contextResolver,
+    requestSchema: DeleteStaffRequestSchema,
+    responseSchema: DeleteStaffResponseSchema,
+    handler: async ({ context, body, idempotencyKey }) =>
+      boundary.staffService.remove(
         context,
         parseRequest(StaffPathSchema, await route.params).membershipId,
         idempotencyKey,

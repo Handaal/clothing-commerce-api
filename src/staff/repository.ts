@@ -11,6 +11,7 @@ import {
   AssignableStaffRolesResponseSchema,
   AssignableStaffScopeSchema,
   AssignableStaffScopesResponseSchema,
+  DeleteStaffResponseSchema,
   type AssignStaffRoleRequest,
   type CreateStaffRequest,
   type CreateStaffWithoutLoginRequest,
@@ -275,6 +276,17 @@ export class StaffRepository {
     });
     if (error) throw staffDatabaseError(error);
     return StaffDetailSchema.parse(data);
+  }
+
+  async remove(proof: AuthorizedOperationContext, membershipId: string, key: string) {
+    const { data, error } = await this.client.schema("staff_private").rpc("delete_staff", {
+      p_tenant: this.tenant(proof),
+      p_actor: this.actor(proof),
+      p_key: key,
+      p_membership: membershipId,
+    });
+    if (error) throw staffDatabaseError(error);
+    return DeleteStaffResponseSchema.parse(data);
   }
 
   async assignRole(

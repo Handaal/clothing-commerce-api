@@ -188,6 +188,8 @@ try {
     STAFF_TEST_PARTIAL_EMAIL: "percy@example.test",
     EXPO_PUBLIC_COMMERCE_API_URL: baseUrl,
     NEXT_TELEMETRY_DISABLED: "1",
+    // Disposable test server: no activation key on this machine.
+    COMMERCE_LICENSE_CHECK: "off",
   };
   server = spawn(
     process.execPath,

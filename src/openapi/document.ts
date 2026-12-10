@@ -4,7 +4,14 @@ import {
   CurrentCashShiftResponseSchema,
   OpenCashShiftRequestSchema,
   CloseCashShiftRequestSchema,
+  RecordCashMovementRequestSchema,
 } from "../contracts/pos-cash-shifts";
+import { PosApprovalRequestSchema, PosApprovalResponseSchema } from "../contracts/pos-approvals";
+import { BackupStatusSchema } from "../contracts/management/settings";
+import {
+  ClockOutAllRequestSchema,
+  ClockOutAllResponseSchema,
+} from "../contracts/management/attendance";
 import {
   AccountDoneSchema,
   AccountLoginRequestSchema,
@@ -20,6 +27,7 @@ import {
   CreateBusinessRequestSchema,
   CreateBusinessResponseSchema,
 } from "../contracts/management/onboarding";
+import { ActivateLicenseRequestSchema, LicenseStatusSchema } from "../contracts/licensing";
 import {
   ShopSetupSchema,
   SaveShopSetupStepRequestSchema,
@@ -62,6 +70,8 @@ import {
   CreateStaffWithoutLoginRequestSchema,
   UpdateStaffStatusRequestSchema,
   UpdateStaffProfileRequestSchema,
+  DeleteStaffRequestSchema,
+  DeleteStaffResponseSchema,
   AssignStaffRoleRequestSchema,
   UnassignStaffRoleRequestSchema,
 } from "../contracts/management/staff";
@@ -318,6 +328,12 @@ import {
   StorefrontSiteTextSchema,
   UpdateStorefrontSiteTextRequestSchema,
 } from "../contracts/storefront/site-text";
+import {
+  PublicStorefrontTranslationsSchema,
+  StorefrontTranslationListResponseSchema,
+  UpdateStorefrontTranslationRequestSchema,
+  UpdateStorefrontTranslationResponseSchema,
+} from "../contracts/storefront/translations";
 
 function jsonSchema(schema: z.ZodTypeAny) {
   return z.toJSONSchema(schema, { target: "draft-7" });
@@ -1272,7 +1288,7 @@ export function generateOpenApiDocument() {
       ),
       "/api/v1/reports/cash-shifts": reportGet(
         "getCashShiftReport",
-        "Till cash drawer shifts that started in the period (tenant-local days, max 366, newest first, at most 500): opening and counted cash, cash sales, cash taken for customer balances and cash refunds at the till, expected cash and the difference (counted - expected; positive over, negative short; null when not counted). Requires a tenant-wide reports.read grant.",
+        "Cashier cash drawer shifts that started in the period (business days, max 366, newest first, at most 500): opening and counted cash, the cashier's cash sales, cash they took for customer balances and their cash refunds at a till, expected cash and the difference (counted - expected; positive over, negative short; null when not counted), and whether a shift is still open after its business day ended (overdue). Requires a tenant-wide reports.read grant.",
         [
           calendarDateParameter("startDate", true),
           calendarDateParameter("endDate", true),
@@ -1280,7 +1296,14 @@ export function generateOpenApiDocument() {
             name: "registerId",
             in: "query",
             required: false,
-            description: "Only this till's shifts.",
+            description: "Only shifts opened on this till.",
+            schema: { type: "string", format: "uuid" },
+          },
+          {
+            name: "cashierMembershipId",
+            in: "query",
+            required: false,
+            description: "Only this cashier's shifts.",
             schema: { type: "string", format: "uuid" },
           },
         ],
@@ -1882,6 +1905,44 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/attendance/clock-out-all": {
+        post: {
+          operationId: "clockOutAll",
+          tags: ["attendance"],
+          summary: "Clock out everyone still clocked in (optionally at one branch).",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          requestBody: jsonRequestBody("Branch filter.", "#/components/schemas/ClockOutAllRequest"),
+          responses: {
+            "200": jsonResponse("The closed entries.", "#/components/schemas/ClockOutAllResponse"),
+            ...errorResponses(400, 401, 403, 500),
+          },
+        },
+      },
+      "/api/v1/settings/backups": {
+        get: {
+          operationId: "getBackupStatus",
+          tags: ["settings"],
+          summary: "Backup settings, whether backups work on this computer, and the last runs.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          responses: {
+            "200": jsonResponse("Backups.", "#/components/schemas/BackupStatus"),
+            ...errorResponses(401, 403, 500),
+          },
+        },
+        post: {
+          operationId: "runBackup",
+          tags: ["settings"],
+          summary: "Back up the database now into the chosen folder.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          responses: {
+            "200": jsonResponse("Backups after the run.", "#/components/schemas/BackupStatus"),
+            ...errorResponses(401, 403, 422, 500, 503),
+          },
+        },
+      },
       "/api/v1/attendance/payroll-cycle": {
         get: {
           operationId: "getPayrollCycleSettings",
@@ -2049,7 +2110,8 @@ export function generateOpenApiDocument() {
           summary: "updateStaffStatus",
           description:
             "Requires a tenant-wide staff.manage grant and Idempotency-Key. Transitions membership " +
-            "lifecycle (activate/suspend/revoke). Revoked (deactivated) is terminal. The last active " +
+            "lifecycle (activate/suspend/revoke). A revoked (deactivated) member can only be reactivated; a " +
+            "deleted one cannot. The last active " +
             "staff.manage membership cannot be suspended or revoked.",
           security: accountSecurity,
           parameters: [
@@ -2068,6 +2130,32 @@ export function generateOpenApiDocument() {
           ),
           responses: {
             "200": jsonResponse("Success", "#/components/schemas/StaffDetail"),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+        delete: {
+          operationId: "deleteStaffMember",
+          tags: ["staff"],
+          summary: "deleteStaffMember",
+          description:
+            "SDK 0.74. Requires a tenant-wide staff.manage grant and Idempotency-Key. Deletes a DEACTIVATED " +
+            "membership (never the caller's own; 409 STAFF_NOT_DEACTIVATED otherwise). A member with no " +
+            "history is erased (outcome deleted); one that sales, shifts or logs still reference is kept for " +
+            "them but hidden from the team, sign-in and future payroll (outcome removed).",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "membershipId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+            idempotencyKeyHeaderParameter,
+          ],
+          requestBody: jsonRequestBody("Empty object.", "#/components/schemas/DeleteStaffRequest"),
+          responses: {
+            "200": jsonResponse("Success", "#/components/schemas/DeleteStaffResponse"),
             ...errorResponses(400, 401, 403, 404, 409, 422, 500),
           },
         },
@@ -2590,13 +2678,35 @@ export function generateOpenApiDocument() {
         post: credentialOperation(
           "createBusiness",
           "setup",
-          "Creates the installation's single business and its owner account atomically, authorized by the one-time setup code. 409 once a business exists; exact replay returns the original result. The owner then signs in normally.",
+          "Creates the installation's single business and its owner account atomically, authorized by the activation key Shifted made for this computer (SDK 0.72; it replaced the setup code), which it also saves. 409 once a business exists; exact replay returns the original result. The owner then signs in normally.",
           "CreateBusinessRequest",
           "CreateBusinessResponse",
           {
             parameters: [idempotencyKeyHeaderParameter],
-            statuses: [400, 403, 409, 413, 422, 500, 503],
+            statuses: [400, 403, 409, 413, 422, 500],
           },
+        ),
+      },
+      "/api/v1/license": {
+        get: {
+          operationId: "getLicenseStatus",
+          tags: ["setup"],
+          summary: "Whether the shop is activated, and the machine code to send for a key.",
+          description:
+            "Public. Every other call answers 403 LICENSE_REQUIRED until the shop is activated (except health and setup), and 403 LICENSE_EXPIRED for changes after the end date (read-only).",
+          security: [],
+          responses: {
+            "200": jsonResponse("Licence status.", "#/components/schemas/LicenseStatus"),
+            ...errorResponses(500),
+          },
+        },
+        post: credentialOperation(
+          "activateLicense",
+          "setup",
+          "Activates or renews the shop with an activation key made for this computer's machine code. 422 when the key is not valid here.",
+          "ActivateLicenseRequest",
+          "LicenseStatus",
+          { statuses: [400, 413, 422, 500] },
         ),
       },
       "/api/v1/auth/login": {
@@ -4028,6 +4138,110 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/storefront-translations": {
+        get: {
+          operationId: "listStorefrontTranslations",
+          summary: "listStorefrontTranslations",
+          description:
+            "SDK 0.73: every saved Arabic text of one entity type (product, category, collection, vendor, " +
+            "promotion or home). Requires a tenant-wide catalog.author grant.",
+          tags: ["storefront-content"],
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "entityType",
+              in: "query",
+              required: true,
+              schema: {
+                type: "string",
+                enum: ["product", "category", "collection", "vendor", "promotion", "home"],
+              },
+            },
+          ],
+          responses: {
+            "200": jsonResponse(
+              "Translations",
+              "#/components/schemas/StorefrontTranslationListResponse",
+            ),
+            ...errorResponses(400, 401, 403, 422, 500),
+          },
+        },
+      },
+      "/api/v1/storefront-translations/{entityType}/{entityId}": {
+        put: {
+          operationId: "updateStorefrontTranslation",
+          summary: "updateStorefrontTranslation",
+          description:
+            "SDK 0.73: replaces one entity's Arabic text (blank values dropped; all blank removes it). For " +
+            "entityType home the id is ignored (the tenant's own hero). Requires a tenant-wide " +
+            "catalog.author grant and Idempotency-Key.",
+          tags: ["storefront-content"],
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            idempotencyKeyHeaderParameter,
+            {
+              name: "entityType",
+              in: "path",
+              required: true,
+              schema: {
+                type: "string",
+                enum: ["product", "category", "collection", "vendor", "promotion", "home"],
+              },
+            },
+            {
+              name: "entityId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          requestBody: jsonRequestBody(
+            "The entity's whole Arabic text",
+            "#/components/schemas/UpdateStorefrontTranslationRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "Saved translation",
+              "#/components/schemas/UpdateStorefrontTranslationResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/storefront/translations": {
+        get: {
+          operationId: "getPublicStorefrontTranslations",
+          tags: ["storefront"],
+          summary: "Read the shop's Arabic names, descriptions and hero text.",
+          description:
+            "Public, unauthenticated (SDK 0.73). Keyed by entity id; anything missing shows its original " +
+            "text. Unknown or inactive tenants read empty maps.",
+          parameters: [
+            {
+              name: "tenantId",
+              in: "query",
+              required: true,
+              description: "The tenant the storefront serves.",
+              schema: { type: "string", format: "uuid" },
+            },
+            {
+              name: "locale",
+              in: "query",
+              required: false,
+              schema: { type: "string", enum: ["ar"] },
+            },
+          ],
+          responses: {
+            "200": jsonResponse(
+              "Translations",
+              "#/components/schemas/PublicStorefrontTranslations",
+            ),
+            ...errorResponses(400, 500),
+          },
+        },
+      },
       "/api/v1/storefront/content": {
         get: {
           operationId: "getPublicStorefrontContent",
@@ -4859,9 +5073,9 @@ export function generateOpenApiDocument() {
         get: {
           operationId: "getCurrentCashShift",
           tags: ["pos"],
-          summary: "The till's open cash drawer shift, if any.",
+          summary: "The cashier's open cash drawer shift, if any.",
           description:
-            "Lets a till that lost its local copy pick its open shift back up. Requires orders.create on the till's branch.",
+            "Lets a cashier carry on with their open shift on any till, and a till that lost its local copy pick it back up. The cashier is the caller unless cashierMembershipId names the staff member signed in on the till. Requires orders.create on the till's branch.",
           security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
@@ -4869,6 +5083,12 @@ export function generateOpenApiDocument() {
               name: "registerId",
               in: "query",
               required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+            {
+              name: "cashierMembershipId",
+              in: "query",
+              required: false,
               schema: { type: "string", format: "uuid" },
             },
           ],
@@ -4885,9 +5105,9 @@ export function generateOpenApiDocument() {
         put: {
           operationId: "openCashShift",
           tags: ["pos"],
-          summary: "Start a till's cash drawer shift with the counted opening cash.",
+          summary: "Start the cashier's cash drawer shift with the counted opening cash.",
           description:
-            "The shift id and openedAt come from the till, so a shift started offline is sent later. The same request again returns the same shift; different figures for the same id are a 409. An older shift on the same till that was never closed ends uncounted. Requires orders.create on the till's branch.",
+            "The shift id and openedAt come from the till, so a shift started offline is sent later. The same request again returns the same shift; different figures for the same id are a 409. The cashier's older shift that was never ended closes uncounted at the end of its business day (or at the new opening, if earlier). Requires orders.create on the till's branch.",
           security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
@@ -4912,9 +5132,9 @@ export function generateOpenApiDocument() {
         put: {
           operationId: "closeCashShift",
           tags: ["pos"],
-          summary: "End a till's cash drawer shift with the counted closing cash.",
+          summary: "End a cashier's cash drawer shift with the counted closing cash.",
           description:
-            "Returns the shift with expected cash (opening + cash sales + cash taken for customer balances - cash refunds at this till) and the difference (counted - expected; positive over, negative short). The same request again returns the same shift; a different count is a 409. Requires orders.create on the till's branch.",
+            "Returns the shift with expected cash (opening + the cashier's cash sales + cash they took for customer balances - their cash refunds at a till) and the difference (counted - expected; positive over, negative short). The same request again returns the same shift; a different count is a 409. Requires orders.create on the till's branch.",
           security: accountSecurity,
           parameters: [
             tenantHeaderParameter,
@@ -4932,6 +5152,55 @@ export function generateOpenApiDocument() {
           responses: {
             "200": jsonResponse("The shift.", "#/components/schemas/CashShift"),
             ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/pos/cash-shifts/{shiftId}/movements/{movementId}": {
+        put: {
+          operationId: "recordCashMovement",
+          tags: ["pos"],
+          summary: "Record cash put into or taken out of the drawer during a shift.",
+          description:
+            "Cash in / cash out with a reason. The till makes the movement id; the same request again returns the same shift. Expected cash at close counts cash in and subtracts cash out. Requires orders.create on the till's branch.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "shiftId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+            {
+              name: "movementId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          requestBody: jsonRequestBody(
+            "Cash movement.",
+            "#/components/schemas/RecordCashMovementRequest",
+          ),
+          responses: {
+            "200": jsonResponse("The shift.", "#/components/schemas/CashShift"),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/pos/approvals": {
+        post: {
+          operationId: "requestPosApproval",
+          tags: ["pos"],
+          summary: "A manager approves an over-limit discount or a return at the till.",
+          description:
+            "The manager types their POS username and override password on the till. Answers with a one-use approval id (10 minutes) for the sale's or return's approvalId. Five wrong tries on a till lock it for 10 minutes (429).",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          requestBody: jsonRequestBody("Approval.", "#/components/schemas/PosApprovalRequest"),
+          responses: {
+            "200": jsonResponse("Approved.", "#/components/schemas/PosApprovalResponse"),
+            ...errorResponses(400, 401, 403, 404, 422, 429, 500),
           },
         },
       },
@@ -5580,6 +5849,10 @@ export function generateOpenApiDocument() {
           "#/components/schemas/ApiError",
         ),
         Error500: jsonResponse("An unexpected error occurred.", "#/components/schemas/ApiError"),
+        Error503: jsonResponse(
+          "The service is not available here.",
+          "#/components/schemas/ApiError",
+        ),
       },
       schemas: {
         Supplier: jsonSchema(SupplierSchema),
@@ -5620,6 +5893,8 @@ export function generateOpenApiDocument() {
         MarkPayrollPaidRequest: jsonSchema(MarkPayrollPaidRequestSchema),
         UpdateStaffStatusRequest: jsonSchema(UpdateStaffStatusRequestSchema),
         UpdateStaffProfileRequest: jsonSchema(UpdateStaffProfileRequestSchema),
+        DeleteStaffRequest: jsonSchema(DeleteStaffRequestSchema),
+        DeleteStaffResponse: jsonSchema(DeleteStaffResponseSchema),
         AssignStaffRoleRequest: jsonSchema(AssignStaffRoleRequestSchema),
         UnassignStaffRoleRequest: jsonSchema(UnassignStaffRoleRequestSchema),
 
@@ -5657,6 +5932,12 @@ export function generateOpenApiDocument() {
         CurrentCashShiftResponse: jsonSchema(CurrentCashShiftResponseSchema),
         OpenCashShiftRequest: jsonSchema(OpenCashShiftRequestSchema),
         CloseCashShiftRequest: jsonSchema(CloseCashShiftRequestSchema),
+        RecordCashMovementRequest: jsonSchema(RecordCashMovementRequestSchema),
+        PosApprovalRequest: jsonSchema(PosApprovalRequestSchema),
+        PosApprovalResponse: jsonSchema(PosApprovalResponseSchema),
+        BackupStatus: jsonSchema(BackupStatusSchema),
+        ClockOutAllRequest: jsonSchema(ClockOutAllRequestSchema),
+        ClockOutAllResponse: jsonSchema(ClockOutAllResponseSchema),
         ProductLifecycleListResponse: jsonSchema(ProductLifecycleListResponseSchema),
         ProductLifecycleResponse: jsonSchema(ProductLifecycleResponseSchema),
         HealthResponse: jsonSchema(HealthResponseSchema),
@@ -5676,6 +5957,8 @@ export function generateOpenApiDocument() {
         SaveShopSetupStepRequest: jsonSchema(SaveShopSetupStepRequestSchema),
         CompleteShopSetupRequest: jsonSchema(CompleteShopSetupRequestSchema),
         CreateBusinessRequest: jsonSchema(CreateBusinessRequestSchema),
+        LicenseStatus: jsonSchema(LicenseStatusSchema),
+        ActivateLicenseRequest: jsonSchema(ActivateLicenseRequestSchema),
         CreateBusinessResponse: jsonSchema(CreateBusinessResponseSchema),
         MeContextResponse: jsonSchema(MeContextResponseSchema),
         ProductSummary: jsonSchema(ProductSummarySchema),
@@ -5788,6 +6071,10 @@ export function generateOpenApiDocument() {
         ReorderProductMediaResponse: jsonSchema(ReorderProductMediaResponseSchema),
         UpdateStorefrontSiteTextRequest: jsonSchema(UpdateStorefrontSiteTextRequestSchema),
         PublicStorefrontSiteText: jsonSchema(PublicStorefrontSiteTextSchema),
+        StorefrontTranslationListResponse: jsonSchema(StorefrontTranslationListResponseSchema),
+        UpdateStorefrontTranslationRequest: jsonSchema(UpdateStorefrontTranslationRequestSchema),
+        UpdateStorefrontTranslationResponse: jsonSchema(UpdateStorefrontTranslationResponseSchema),
+        PublicStorefrontTranslations: jsonSchema(PublicStorefrontTranslationsSchema),
         PublicCollectionListResponse: jsonSchema(PublicCollectionListResponseSchema),
         PublicCollectionDetailResponse: jsonSchema(PublicCollectionDetailResponseSchema),
         OrderSummary: jsonSchema(OrderSummarySchema),

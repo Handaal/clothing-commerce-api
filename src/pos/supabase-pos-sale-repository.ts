@@ -75,6 +75,10 @@ const BusinessIdentitySchema = z.object({
   legal_name: z.string().nullable(),
   tax_identifier: z.string().nullable(),
   receipt_design: ReceiptDesignSchema,
+  default_timezone: z.string(),
+  business_day_start_hour: z.number().int().min(0).max(23),
+  cashier_discount_limit_percent: z.number().int().min(0).max(100),
+  require_refund_approval: z.boolean(),
 });
 
 const LocationSchema = z.object({
@@ -264,7 +268,9 @@ export class SupabasePosSaleRepository implements PosSaleRepository {
   async getBusinessIdentity(tenantId: string): Promise<PosBusinessIdentity> {
     const { data, error } = await this.client
       .from("tenants")
-      .select("display_name,legal_name,tax_identifier,receipt_design")
+      .select(
+        "display_name,legal_name,tax_identifier,receipt_design,default_timezone,business_day_start_hour,cashier_discount_limit_percent,require_refund_approval",
+      )
       .eq("id", tenantId)
       .maybeSingle();
     if (error) throw mapError(error);
@@ -274,6 +280,10 @@ export class SupabasePosSaleRepository implements PosSaleRepository {
       legalName: row.legal_name,
       taxIdentifier: row.tax_identifier,
       receipt: row.receipt_design,
+      timezone: row.default_timezone,
+      businessDayStartHour: row.business_day_start_hour,
+      cashierDiscountLimitPercent: row.cashier_discount_limit_percent,
+      requireRefundApproval: row.require_refund_approval,
     };
   }
 

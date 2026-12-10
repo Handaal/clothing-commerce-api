@@ -3,8 +3,10 @@ import type { AuthorizationContext, AuthorizationService } from "../authorizatio
 import {
   CloseCashShiftRequestSchema,
   OpenCashShiftRequestSchema,
+  RecordCashMovementRequestSchema,
   type CloseCashShiftRequest,
   type OpenCashShiftRequest,
+  type RecordCashMovementRequest,
 } from "../contracts/pos-cash-shifts";
 import { PosPermission } from "../pos/model";
 import type { PosSaleRepository } from "../pos/repository";
@@ -20,8 +22,9 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 }
 
 /**
- * Till cash drawer shifts. Opening and closing a till's shift needs the same rights as selling on it; the cash drawer report needs the tenant-wide reports.read grant,
- * like every other report. The tenant always comes from the authorization proof.
+ * Cashier cash drawer shifts. A shift belongs to the cashier who opened it; opening, ending or reading it
+ * at a till needs the same rights as selling on that till. The cash drawer report needs the tenant-wide
+ * reports.read grant, like every other report. The tenant always comes from the authorization proof.
  */
 export class CashShiftService {
   constructor(
@@ -83,10 +86,41 @@ export class CashShiftService {
     });
   }
 
-  async current(context: AuthorizationContext, registerId: string) {
+  /** Cash put into or taken out of the drawer during a shift (exact replay by movement id). */
+  async recordMovement(
+    context: AuthorizationContext,
+    shiftId: string,
+    movementId: string,
+    input: RecordCashMovementRequest,
+  ) {
+    const shift = parse(z.uuid(), shiftId);
+    const id = parse(z.uuid(), movementId);
+    const body = parse(RecordCashMovementRequestSchema, input);
+    const { register, proof } = await this.authorizeTill(context, body.registerId);
+    return this.repository.recordMovement(proof, {
+      movementId: id,
+      shiftId: shift,
+      registerId: register.registerId,
+      operatorMembershipId: body.operatorMembershipId ?? context.membership.id,
+      kind: body.kind,
+      amountMinor: body.amountMinor,
+      reason: body.reason,
+      occurredAt: body.occurredAt,
+    });
+  }
+
+  /** The cashier's open shift (the caller's, or the staff member signed in on the till offline). */
+  async current(
+    context: AuthorizationContext,
+    registerId: string,
+    cashierMembershipId?: string | null,
+  ) {
     const id = parse(z.uuid(), registerId);
+    const cashier = cashierMembershipId
+      ? parse(z.uuid(), cashierMembershipId)
+      : context.membership.id;
     const { proof } = await this.authorizeTill(context, id);
-    return { shift: await this.repository.current(proof, id) };
+    return { shift: await this.repository.current(proof, cashier) };
   }
 
   async report(context: AuthorizationContext, query: CashShiftReportQuery) {
@@ -98,6 +132,7 @@ export class CashShiftService {
       startDate: parsed.startDate,
       endDate: parsed.endDate,
       registerId: parsed.registerId ?? null,
+      cashierMembershipId: parsed.cashierMembershipId ?? null,
     });
   }
 }

@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   });
 }
 
-/** Creates the installation's only business and its owner account. Authorized by the one-time setup code. */
+/** Creates the installation's only business and its owner account. Authorized by the activation key (ADR-046), which it also saves. */
 export async function POST(request: Request) {
   return runPublicBodyRoute({
     request,

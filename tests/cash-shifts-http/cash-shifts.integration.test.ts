@@ -1,15 +1,21 @@
-// Till cash drawer shifts over the REAL HTTP server (Next.js API + disposable PostgreSQL), through the SDK
+// Cashier cash drawer shifts over the REAL HTTP server (Next.js API + disposable PostgreSQL), through the SDK
 // exactly as the POS calls it.
 //
 //   C1  open with the counted float; exact replay returns the same shift; different figures are 409
-//   C2  expected cash = float + cash kept from this till's sales (after change) + cash taken here for a
-//       customer balance - cash handed back here for a return; card money and other tills don't count
+//   C2  expected cash = float + cash the cashier kept from their sales (after change) + cash they took at a
+//       till for a customer balance - cash they handed back at a till for a return; card money and cash
+//       taken away from any till don't count
 //   C3  close with the count: difference = counted - expected (short); replay is the same; a second,
 //       different count is 409; the report lists the shift with the difference
 //   C4  a sale placed after the close does not change the closed shift
 //   C5  opening a new shift while an older one was never closed ends the older one uncounted, and a late
 //       close for it still records the real count
 //   C6  a caller who cannot sell on the till's branch is refused (403) with no shift written
+//   C7  shifts are per cashier: a second cashier opens their own shift on the same till while the first is
+//       open, and the first cashier's sales do not count toward it
+//   C8  the business day: with a 06:00 start hour a shift's day ends at the next 06:00 (tenant time zone),
+//       a shift still open after that is overdue, the cashier's next shift closes it uncounted at that
+//       day's end, and report periods start at 06:00
 //
 // Launched exclusively by `pnpm test:pos:cash-shifts:http` (isolated rt-<hex> stack; never the shared DB).
 import { createClient } from "@supabase/supabase-js";
@@ -55,7 +61,7 @@ const sell = (body: Record<string, unknown>) =>
     ...body,
   } as Parameters<typeof staff.createPosSale>[0]);
 
-describe.sequential("till cash drawer shifts over the real HTTP server", () => {
+describe.sequential("cashier cash drawer shifts over the real HTTP server", () => {
   const shiftId = randomUUID();
   let opening: Awaited<ReturnType<typeof staff.openCashShift>>;
 
@@ -151,6 +157,43 @@ describe.sequential("till cash drawer shifts over the real HTTP server", () => {
     });
   });
 
+  it("C2b — cash in and cash out (SDK 0.71) move the expected cash, replay exactly and show in the summary", async () => {
+    const cashIn = randomUUID();
+    const body = {
+      registerId: REGISTER,
+      kind: "in" as const,
+      amountMinor: 500,
+      reason: "Change from the bank",
+      occurredAt: now(),
+    };
+    const afterIn = await staff.recordCashMovement(shiftId, cashIn, body);
+    expect(afterIn).toMatchObject({ cashInMinor: 500, expectedCashMinor: 12_400 + 500 });
+    expect(await staff.recordCashMovement(shiftId, cashIn, body)).toMatchObject({
+      cashInMinor: 500,
+    });
+    await expectApiError(
+      staff.recordCashMovement(shiftId, cashIn, { ...body, amountMinor: 600 }),
+      409,
+    );
+    const afterOut = await staff.recordCashMovement(shiftId, randomUUID(), {
+      ...body,
+      kind: "out",
+      reason: "Paid the cleaner",
+      occurredAt: now(),
+    });
+    expect(afterOut).toMatchObject({
+      cashInMinor: 500,
+      cashOutMinor: 500,
+      expectedCashMinor: 12_400,
+    });
+    expect(afterOut.movements.map((m) => m.kind)).toEqual(["in", "out"]);
+    expect(afterOut.shiftNumber).toBeGreaterThan(0);
+    expect(afterOut.summary).toMatchObject({ saleCount: 4, returnCount: 1 });
+    expect(afterOut.summary?.salesByMethod.find((m) => m.method === "cash")?.amountMinor).toBe(
+      4500,
+    );
+  });
+
   it("C3 — close with the count flags the difference, replays and appears in the report", async () => {
     const body = { registerId: REGISTER, closedAt: now(), countedCashMinor: 12_300 };
     const closed = await staff.closeCashShift(shiftId, body);
@@ -227,5 +270,117 @@ describe.sequential("till cash drawer shifts over the real HTTP server", () => {
     );
     const { data } = await db.from("pos_cash_shifts").select("id").eq("id", id);
     expect(data).toEqual([]);
+  });
+
+  it("C7 — a second cashier has their own shift on the same till", async () => {
+    const cashierA = opening.openedByMembershipId;
+    const { data: members, error } = await db
+      .from("memberships")
+      .select("id")
+      .eq("tenant_id", T)
+      .neq("id", cashierA)
+      .limit(1);
+    if (error) throw error;
+    const cashierB = String(members![0]!.id);
+    const mine = randomUUID();
+    const theirs = randomUUID();
+    await staff.openCashShift(mine, {
+      registerId: REGISTER,
+      openedAt: now(),
+      openingCashMinor: 1_000,
+    });
+    const other = await staff.openCashShift(theirs, {
+      registerId: REGISTER,
+      openedAt: now(),
+      openingCashMinor: 2_000,
+      operatorMembershipId: cashierB,
+    });
+    expect(other).toMatchObject({ status: "open", cashierMembershipId: cashierB, overdue: false });
+    await sell({ cashReceivedMinor: 2500 });
+    const forA = (await staff.getCurrentCashShift(REGISTER)).shift!;
+    const forB = (await staff.getCurrentCashShift(REGISTER, cashierB)).shift!;
+    expect(forA).toMatchObject({
+      id: mine,
+      cashierMembershipId: cashierA,
+      expectedCashMinor: 3_500,
+    });
+    expect(forB).toMatchObject({ id: theirs, status: "open", expectedCashMinor: 2_000 });
+    const byCashier = await staff.getCashShiftReport({
+      startDate: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10),
+      endDate: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      cashierMembershipId: cashierB,
+    });
+    expect(byCashier.shifts.map((s) => s.id)).toEqual([theirs]);
+    for (const [id, operatorMembershipId, counted] of [
+      [mine, undefined, 3_500],
+      [theirs, cashierB, 2_000],
+    ] as const)
+      await staff.closeCashShift(id, {
+        registerId: REGISTER,
+        closedAt: now(),
+        countedCashMinor: counted,
+        ...(operatorMembershipId ? { operatorMembershipId } : {}),
+      });
+  });
+
+  it("C8 — a shift ends with its business day; reports read business days", async () => {
+    const { error } = await db.from("tenants").update({ business_day_start_hour: 6 }).eq("id", T);
+    if (error) throw error;
+    const { data: tenant } = await db
+      .from("tenants")
+      .select("default_timezone")
+      .eq("id", T)
+      .single();
+    const tz = String(tenant!.default_timezone);
+    const localHour = (iso: string) =>
+      Number(
+        new Intl.DateTimeFormat("en-GB", {
+          timeZone: tz,
+          hour: "2-digit",
+          hourCycle: "h23",
+        }).format(new Date(iso)),
+      );
+    try {
+      const stale = randomUUID();
+      const openedAt = new Date(Date.now() - 30 * 3_600_000).toISOString();
+      const old = await staff.openCashShift(stale, {
+        registerId: REGISTER,
+        openedAt,
+        openingCashMinor: 500,
+      });
+      expect(old.overdue).toBe(true);
+      expect(localHour(old.businessDayEndsAt!)).toBe(6);
+      const dayEnd = Date.parse(old.businessDayEndsAt!);
+      expect(dayEnd).toBeGreaterThan(Date.parse(openedAt));
+      expect(dayEnd - Date.parse(openedAt)).toBeLessThanOrEqual(24 * 3_600_000);
+
+      const fresh = randomUUID();
+      const next = await staff.openCashShift(fresh, {
+        registerId: REGISTER,
+        openedAt: now(),
+        openingCashMinor: 500,
+      });
+      expect(next).toMatchObject({ status: "open", overdue: false });
+      const { data: row } = await db
+        .from("pos_cash_shifts")
+        .select("closed_at")
+        .eq("id", stale)
+        .single();
+      expect(Date.parse(String(row!.closed_at))).toBe(dayEnd);
+
+      const day = new Date().toISOString().slice(0, 10);
+      const report = await staff.getCashShiftReport({ startDate: day, endDate: day });
+      expect(localHour(report.period.fromInclusive)).toBe(6);
+      expect(localHour(report.period.toExclusive)).toBe(6);
+      const summary = await staff.getReportSummary({ startDate: day, endDate: day });
+      expect(localHour(summary.period.fromInclusive)).toBe(6);
+      await staff.closeCashShift(fresh, {
+        registerId: REGISTER,
+        closedAt: now(),
+        countedCashMinor: 500,
+      });
+    } finally {
+      await db.from("tenants").update({ business_day_start_hour: 0 }).eq("id", T);
+    }
   });
 });

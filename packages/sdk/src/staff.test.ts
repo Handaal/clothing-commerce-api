@@ -51,6 +51,23 @@ describe("Staff SDK", () => {
       phone: "+201001112222",
     });
   });
+  it("deletes a deactivated member with an idempotent DELETE and an empty body", async () => {
+    const response = { membershipId: id, outcome: "removed" };
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(response)));
+    const client = createCommerceClient({
+      baseUrl: "https://example.test",
+      getToken: () => "session",
+      fetch: fetcher,
+    }).withTenant(id);
+    expect(await client.deleteStaff({ membershipId: id, idempotencyKey: "delete-1" })).toEqual(
+      response,
+    );
+    const [path, init] = fetcher.mock.calls[0];
+    expect(path).toBe(`https://example.test/api/v1/staff/${id}`);
+    expect(init?.method).toBe("DELETE");
+    expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("delete-1");
+    expect(JSON.parse(init?.body as string)).toEqual({});
+  });
   it("links an identity and transitions lifecycle with idempotent, tenant-scoped writes", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(detail)));
     const client = createCommerceClient({

@@ -23,17 +23,19 @@ they install a packed copy (`vendor/shifted-clothing-commerce-sdk-<version>.tgz`
 
 ## 2. Where the work stands
 
-| Repository   | Branch                            | Pull request into `main`                                                                                       |
+| Repository   | Merged branch                     | Merged pull request into `main`                                                                                |
 | ------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | API          | `feat/pos-pin-provider`           | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   |
 | POS          | `feat/pos-pin-login`              | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   |
 | Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) |
 | Storefront   | `feat/home-hero-redesign`         | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     |
 
-- Everything up to **SDK 0.69.0** (the cash drawer count per shift, December 8) is committed and pushed
-  on these branches. The pull requests are open, not merged. `main` is far behind; work on these
-  branches unless told otherwise. Latest feature: [POS cash drawer](../pos/cash-drawer-shifts.md) and
-  [recent work](recent-work.md#cash-drawer-count-per-shift--december-8-sdk-0690).
+- Everything up to **SDK 0.69.0** (the cash drawer count per shift, December 8) is merged into `main`
+  in all four repositories; work from `main`. **SDK 0.70.0** (shifts per cashier and the business day)
+  and **SDK 0.71.0** (shift report, cash in/out, manager approvals, backups; both December 9) are local and
+  uncommitted, as is **SDK 0.72.0** (shop licence: machine code + activation key, ADR-046; private key in the
+  git-ignored `tools/keys/`, back it up); their two migrations are not yet on the shop database. Latest feature: [POS cash drawer](../pos/cash-drawer-shifts.md)
+  and [recent work](recent-work.md#cashier-shifts-and-the-business-day--december-9-sdk-0700).
 - Not merged, released, or deployed anywhere. There is no production environment yet.
 
 [Current V1 state](current-v1-state.md) is the full snapshot: features, decisions, test evidence, open work.
@@ -49,7 +51,7 @@ pnpm install --frozen-lockfile
 pnpm exec supabase start            # full local Supabase; applies every migration on first start
 pnpm exec supabase status           # copy the API URL and service_role key from here
 Copy-Item .env.example .env         # then fill SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
-                                    # POS_AUTH_SIGNING_KEY, COMMERCE_SETUP_CODE, COMMERCE_CORS_ALLOWED_ORIGINS
+                                    # POS_AUTH_SIGNING_KEY, COMMERCE_CORS_ALLOWED_ORIGINS
 pnpm dev                            # http://localhost:3000/api/v1/health
 ```
 
@@ -70,8 +72,10 @@ Docker volumes. The owner uses a private helper (`Zee/.runtime/database.ps1`) th
 There are no seed scripts that work today (the old fixture scripts need Clerk, which was removed; see
 [the note](../development/commerce-fixture.md)). Instead:
 
-1. Put any 12+ letter/digit code in the API's `COMMERCE_SETUP_CODE` and restart the API.
-2. Open the POS or Admin Mobile. Both show **Create your business**. Enter the setup code, the business
+1. Open the POS or Admin Mobile. Both show **Create your business** with this computer's machine code.
+   Make an activation key for it: `node tools/license-gen.mjs <MACHINE-CODE> "<shop>"` (needs the private
+   key in `tools/keys/`, from the owner; see [ADR-046](../decisions/ADR-046-shop-licence-activation-key.md)).
+2. Paste the activation key, then enter the business
    details, and the owner's name, username, PIN (for tills) and password (for the phone app).
    Write down the recovery code.
 3. Finish the five setup stages (Business, Shop, Tills, Team, Review) in either app.

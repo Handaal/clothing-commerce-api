@@ -14,3 +14,8 @@ Thumbs.db
 .vscode/
 supabase/.branches/
 supabase/.temp/
+
+# Licensing: the signing private key and the issued-keys log never leave this computer.
+tools/keys/
+# The installed activation key.
+.data/

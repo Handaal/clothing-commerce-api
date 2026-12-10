@@ -147,3 +147,22 @@ export function verifyOverrideOnDevice(
     return false;
   }
 }
+
+/**
+ * SDK 0.71 manager approvals: check a typed password against the server's stored one-way verifier
+ * (connected tills ask the API, which never stores or returns the password). Constant-time; false on any
+ * malformed material.
+ */
+export function verifyOverrideServerPassword(
+  password: string,
+  stored: OverrideServerVerifier,
+): boolean {
+  try {
+    if (stored.algorithm !== OVERRIDE_VERIFIER_ALGORITHM) return false;
+    const derived = scrypt(password, Buffer.from(stored.saltBase64, "base64"), stored);
+    const expected = Buffer.from(stored.hashBase64, "base64");
+    return derived.length === expected.length && timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}

@@ -42,67 +42,88 @@ export const SiteTextSectionSchema = z
   })
   .strict();
 
+const SITE_TEXT_FIELDS = {
+  // Store identity & search engines
+  storeName: text(80),
+  seoTitle: text(120),
+  seoDescription: text(300),
+  // Promo bar (null = automatic messages from live settings; [] = hide the bar)
+  announcements: z.array(z.string().trim().min(1).max(120)).max(10).nullable().optional(),
+  // Home page sections
+  newArrivalsEyebrow: text(60),
+  newArrivalsTitle: text(120),
+  newArrivalsLink: text(40),
+  bestSellersEyebrow: text(60),
+  bestSellersTitle: text(120),
+  bestSellersLink: text(40),
+  featuredEyebrow: text(60),
+  featuredLink: text(40),
+  collectionsEyebrow: text(60),
+  collectionsTitle: text(120),
+  collectionsLink: text(40),
+  brandNoteEyebrow: text(60),
+  brandNoteTitle: text(160),
+  brandNoteBody: text(600),
+  brandNoteCtaLabel: text(40),
+  brandNoteCtaHref: SafeHrefSchema.nullable().optional(),
+  newsletterEyebrow: text(60),
+  newsletterTitle: text(120),
+  newsletterBody: text(400),
+  emptyStoreEyebrow: text(60),
+  emptyStoreTitle: text(120),
+  emptyStoreBody: text(400),
+  // Footer
+  footerTagline: text(200),
+  // Contact
+  contactEmail: z.email().max(254).nullable().optional(),
+  contactWhatsapp: z
+    .string()
+    .trim()
+    .regex(/^\d{8,15}$/u, "Digits only, with the country code (e.g. 201001234567).")
+    .nullable()
+    .optional(),
+  contactHours: text(120),
+  contactEyebrow: text(60),
+  contactTitle: text(120),
+  contactIntro: text(600),
+  contactOrderHelp: text(1500),
+  // FAQ page
+  faqEyebrow: text(60),
+  faqTitle: text(120),
+  faqIntro: text(600),
+  faqItems: z.array(SiteTextFaqItemSchema).max(40).nullable().optional(),
+  // Terms page
+  termsEyebrow: text(60),
+  termsTitle: text(120),
+  termsIntro: text(600),
+  termsSections: z.array(SiteTextSectionSchema).max(30).nullable().optional(),
+  // Shipping & returns page
+  shippingEyebrow: text(60),
+  shippingTitle: text(120),
+  shippingIntro: text(600),
+  shippingSections: z.array(SiteTextSectionSchema).max(30).nullable().optional(),
+};
+
+/**
+ * SDK 0.73: the Arabic website's own text. Same keys and limits as the English text, minus the
+ * language-free values (email, WhatsApp number, brand-note link), which both websites share. A missing
+ * Arabic value falls back to the owner's English value, then to the website's built-in Arabic.
+ */
+export const SiteTextArabicSchema = z
+  .object(SITE_TEXT_FIELDS)
+  .omit({ contactEmail: true, contactWhatsapp: true, brandNoteCtaHref: true })
+  .strict();
+
 export const SiteTextSchema = z
   .object({
-    // Store identity & search engines
-    storeName: text(80),
-    seoTitle: text(120),
-    seoDescription: text(300),
-    // Promo bar (null = automatic messages from live settings; [] = hide the bar)
-    announcements: z.array(z.string().trim().min(1).max(120)).max(10).nullable().optional(),
-    // Home page sections
-    newArrivalsEyebrow: text(60),
-    newArrivalsTitle: text(120),
-    newArrivalsLink: text(40),
-    bestSellersEyebrow: text(60),
-    bestSellersTitle: text(120),
-    bestSellersLink: text(40),
-    featuredEyebrow: text(60),
-    featuredLink: text(40),
-    collectionsEyebrow: text(60),
-    collectionsTitle: text(120),
-    collectionsLink: text(40),
-    brandNoteEyebrow: text(60),
-    brandNoteTitle: text(160),
-    brandNoteBody: text(600),
-    brandNoteCtaLabel: text(40),
-    brandNoteCtaHref: SafeHrefSchema.nullable().optional(),
-    newsletterEyebrow: text(60),
-    newsletterTitle: text(120),
-    newsletterBody: text(400),
-    emptyStoreEyebrow: text(60),
-    emptyStoreTitle: text(120),
-    emptyStoreBody: text(400),
-    // Footer
-    footerTagline: text(200),
-    // Contact
-    contactEmail: z.email().max(254).nullable().optional(),
-    contactWhatsapp: z
-      .string()
-      .trim()
-      .regex(/^\d{8,15}$/u, "Digits only, with the country code (e.g. 201001234567).")
-      .nullable()
-      .optional(),
-    contactHours: text(120),
-    contactEyebrow: text(60),
-    contactTitle: text(120),
-    contactIntro: text(600),
-    contactOrderHelp: text(1500),
-    // FAQ page
-    faqEyebrow: text(60),
-    faqTitle: text(120),
-    faqIntro: text(600),
-    faqItems: z.array(SiteTextFaqItemSchema).max(40).nullable().optional(),
-    // Terms page
-    termsEyebrow: text(60),
-    termsTitle: text(120),
-    termsIntro: text(600),
-    termsSections: z.array(SiteTextSectionSchema).max(30).nullable().optional(),
-    // Shipping & returns page
-    shippingEyebrow: text(60),
-    shippingTitle: text(120),
-    shippingIntro: text(600),
-    shippingSections: z.array(SiteTextSectionSchema).max(30).nullable().optional(),
+    ...SITE_TEXT_FIELDS,
+    ar: SiteTextArabicSchema.nullable().optional(),
+    /**
+     * SDK 0.75: whether shoppers get the Arabic website (and the English/Arabic switch). Off unless
+     * the owner turns it on, so a new store is English only. Omitted on a PUT (an app from before
+     * this switch) keeps the saved choice; `false` or `null` turns it off.
+     */
+    arabicWebsite: z.boolean().nullable().optional(),
   })
   .strict();
 
@@ -121,6 +142,7 @@ export const UpdateStorefrontSiteTextRequestSchema = z
 export const PublicStorefrontSiteTextSchema = z.object({ siteText: SiteTextSchema });
 
 export type SiteText = z.infer<typeof SiteTextSchema>;
+export type SiteTextArabic = z.infer<typeof SiteTextArabicSchema>;
 export type SiteTextFaqItem = z.infer<typeof SiteTextFaqItemSchema>;
 export type SiteTextSection = z.infer<typeof SiteTextSectionSchema>;
 export type StorefrontSiteText = z.infer<typeof StorefrontSiteTextSchema>;

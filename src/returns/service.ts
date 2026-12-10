@@ -11,6 +11,7 @@ import {
 } from "../contracts/management/returns";
 import { ReturnError } from "./errors";
 import type { ReturnsRepository } from "./repository";
+import type { PosApprovalService } from "../pos/approvals";
 
 /** Authorization precedes all business reads/writes, including idempotent replay. The database owns
  * serialized quantity/money eligibility and the atomic return/receipt/refund transaction. */
@@ -18,6 +19,7 @@ export class ReturnsService {
   constructor(
     private readonly authorization: AuthorizationService,
     private readonly repository: ReturnsRepository,
+    private readonly approvals: PosApprovalService | null = null,
   ) {}
   private async authorize(context: AuthorizationContext, orderId: string, permissionKey: string) {
     const routing = await this.repository.orderRouting(context.tenant.id, orderId);
@@ -70,7 +72,20 @@ export class ReturnsService {
         permissionKey: "inventory.receive",
         resources: [{ kind: "inventory_location", id: command.inventoryLocationId }],
       });
-    return this.repository.create(proof, orderId, key, source, command);
+    // SDK 0.71: a return made at a till may need a manager's approval (business setting).
+    if (this.approvals && command.registerId) {
+      const routing = await this.repository.orderRouting(context.tenant.id, orderId);
+      await this.approvals.ensureRefundAllowed(
+        context,
+        routing.branch_id ?? null,
+        command.approvalId,
+        key,
+      );
+    }
+    // The approval is not part of the return intent (replays match without it).
+    const { approvalId: _approvalId, ...intent } = command;
+    void _approvalId;
+    return this.repository.create(proof, orderId, key, source, intent);
   }
   async settle(
     context: AuthorizationContext,

@@ -53,6 +53,18 @@ export type {
 } from "../../../src/contracts/management/onboarding";
 export type CreateBusinessInput = CreateBusinessRequest & IdempotentWrite;
 import {
+  ActivateLicenseRequestSchema,
+  LicenseStatusSchema,
+  type ActivateLicenseRequest,
+  type LicenseStatus,
+} from "../../../src/contracts/licensing";
+export {
+  ActivateLicenseRequestSchema,
+  LicenseStatusSchema,
+  LICENSE_ERROR_CODES,
+} from "../../../src/contracts/licensing";
+export type { ActivateLicenseRequest, LicenseStatus } from "../../../src/contracts/licensing";
+import {
   SupplierSchema,
   SupplierListResponseSchema,
   SupplierReceiptsResponseSchema,
@@ -143,6 +155,8 @@ import {
   EligibleIdentitiesResponseSchema,
   AssignableStaffRolesResponseSchema,
   AssignableStaffScopesResponseSchema,
+  DeleteStaffResponseSchema,
+  type DeleteStaffResponse,
   type StaffDetail,
   type StaffListResponse,
   type StaffStatus,
@@ -175,6 +189,7 @@ export type {
   CreateStaffWithoutLoginRequest,
   UpdateStaffStatusRequest,
   UpdateStaffProfileRequest,
+  DeleteStaffResponse,
   AssignStaffRoleRequest,
   UnassignStaffRoleRequest,
 } from "../../../src/contracts/management/staff";
@@ -213,6 +228,8 @@ export type UpdateStaffStatusInput = UpdateStaffStatusRequest &
   IdempotentWrite & { membershipId: string };
 export type UpdateStaffProfileInput = UpdateStaffProfileRequest &
   IdempotentWrite & { membershipId: string };
+/** SDK 0.74: delete a deactivated member (never yourself). */
+export type DeleteStaffInput = IdempotentWrite & { membershipId: string };
 /** Provision a pos_pin login (server-minted subject + online PIN verifier + membership + POS UI access). */
 export type CreatePosLoginInput = CreatePosLoginRequest & IdempotentWrite;
 export type UpdatePosLoginInput = UpdatePosLoginRequest &
@@ -230,11 +247,16 @@ import {
   AttendanceClockResponseSchema,
   MyAttendanceResponseSchema,
   AttendanceListResponseSchema,
+  ClockOutAllResponseSchema,
   type AttendanceClockResponse,
   type MyAttendanceResponse,
   type AttendanceListResponse,
+  type ClockOutAllRequest,
+  type ClockOutAllResponse,
 } from "../../../src/contracts/management/attendance";
 export type {
+  ClockOutAllRequest,
+  ClockOutAllResponse,
   AttendanceEntry,
   AttendanceClockResponse,
   MyAttendanceResponse,
@@ -412,6 +434,9 @@ import {
   PublicStorefrontContentSchema,
   StorefrontSiteTextSchema,
   PublicStorefrontSiteTextSchema,
+  StorefrontTranslationListResponseSchema,
+  UpdateStorefrontTranslationResponseSchema,
+  PublicStorefrontTranslationsSchema,
   CatalogImageIntentSchema,
   SetCollectionImageResponseSchema,
   SetCategoryImageResponseSchema,
@@ -429,6 +454,11 @@ import {
   type StorefrontSiteText,
   type PublicStorefrontSiteText,
   type SiteText,
+  type StorefrontTranslationListResponse,
+  type UpdateStorefrontTranslationResponse,
+  type PublicStorefrontTranslations,
+  type TranslationEntityType,
+  type TranslationLocale,
   type Sale,
   type SaleListResponse,
   type DeleteSaleResponse,
@@ -464,6 +494,18 @@ export type {
   SiteTextFaqItem,
   SiteTextSection,
   UpdateStorefrontSiteTextRequest,
+  SiteTextArabic,
+  StorefrontTranslation,
+  StorefrontTranslationListResponse,
+  UpdateStorefrontTranslationRequest,
+  UpdateStorefrontTranslationResponse,
+  PublicStorefrontTranslations,
+  TranslationEntityType,
+  TranslationLocale,
+  TranslationFields,
+  NamedTranslationFields,
+  NameOnlyTranslationFields,
+  HomeTranslationFields,
   CatalogImage,
   CatalogImageInput,
   CatalogImageIntent,
@@ -514,6 +556,15 @@ export interface ReorderProductMediaInput {
 /** SDK 0.52: replace the whole site text document (null/missing keys = the website's built-in text). */
 export interface UpdateStorefrontSiteTextInput {
   siteText: SiteText;
+  idempotencyKey: string;
+}
+/** SDK 0.73: replace one entity's Arabic text (blank/null values dropped; all blank removes it). */
+export interface UpdateStorefrontTranslationInput {
+  entityType: TranslationEntityType;
+  /** The product/category/collection/vendor/promotion id; ignored for "home". */
+  entityId: string;
+  fields: Record<string, string | null>;
+  locale?: TranslationLocale;
   idempotencyKey: string;
 }
 export interface PublicStorefrontContentQuery {
@@ -607,7 +658,34 @@ import {
   type CurrentCashShiftResponse,
   type OpenCashShiftRequest,
   type CloseCashShiftRequest,
+  type RecordCashMovementRequest,
 } from "../../../src/contracts/pos-cash-shifts";
+import {
+  PosApprovalResponseSchema,
+  type PosApprovalRequest,
+  type PosApprovalResponse,
+} from "../../../src/contracts/pos-approvals";
+export {
+  PosApprovalKindSchema,
+  PosApprovalRequestSchema,
+  PosApprovalResponseSchema,
+} from "../../../src/contracts/pos-approvals";
+export type {
+  PosApprovalKind,
+  PosApprovalRequest,
+  PosApprovalResponse,
+} from "../../../src/contracts/pos-approvals";
+import { BackupStatusSchema, type BackupStatus } from "../../../src/contracts/management/settings";
+export {
+  BackupStatusSchema,
+  BackupSettingsSchema,
+  BackupRunSchema,
+} from "../../../src/contracts/management/settings";
+export type {
+  BackupStatus,
+  BackupSettings,
+  BackupRun,
+} from "../../../src/contracts/management/settings";
 export {
   CashShiftSchema,
   CashShiftReportResponseSchema,
@@ -615,6 +693,10 @@ export {
   OpenCashShiftRequestSchema,
   CloseCashShiftRequestSchema,
   CashShiftStatusSchema,
+  CashMovementKindSchema,
+  CashMovementSchema,
+  CashShiftSummarySchema,
+  RecordCashMovementRequestSchema,
 } from "../../../src/contracts/pos-cash-shifts";
 export type {
   CashShift,
@@ -623,12 +705,18 @@ export type {
   CurrentCashShiftResponse,
   OpenCashShiftRequest,
   CloseCashShiftRequest,
+  CashMovementKind,
+  CashMovement,
+  CashShiftSummary,
+  RecordCashMovementRequest,
 } from "../../../src/contracts/pos-cash-shifts";
-/** Cash drawer report query (SDK 0.69): tenant-local dates, optionally one till. */
+/** Cash drawer report query: business days (SDK 0.70), optionally one till or one cashier. */
 export interface CashShiftReportQuery {
   startDate: string;
   endDate: string;
   registerId?: string;
+  /** SDK 0.70: only this cashier's shifts. */
+  cashierMembershipId?: string;
 }
 export type {
   ReportPeriod,
@@ -1638,12 +1726,19 @@ export interface TenantCommerceClient {
   setStaffOfflinePin(input: SetStaffOfflinePinInput): Promise<SetStaffOfflinePinResponse>;
   updateStaffStatus(input: UpdateStaffStatusInput): Promise<StaffDetail>;
   updateStaffProfile(input: UpdateStaffProfileInput): Promise<StaffDetail>;
+  /**
+   * SDK 0.74: delete a DEACTIVATED member. `deleted` = no history, erased. `removed` = past sales/shifts
+   * still name them, so the record stays for those but leaves the team, sign-in and payroll.
+   */
+  deleteStaff(input: DeleteStaffInput): Promise<DeleteStaffResponse>;
   assignStaffRole(input: AssignStaffRoleInput): Promise<StaffDetail>;
   unassignStaffRole(input: UnassignStaffRoleInput): Promise<StaffDetail>;
   /** Clock the signed-in member in (attendance.record). Fails if they already have an open entry. */
   clockIn(input?: ClockInInput): Promise<AttendanceClockResponse>;
   /** Clock the signed-in member out of their open entry (attendance.record). */
   clockOut(): Promise<AttendanceClockResponse>;
+  /** SDK 0.71: clock out everyone still clocked in (optionally at one branch). attendance.manage. */
+  clockOutAll(input?: ClockOutAllRequest): Promise<ClockOutAllResponse>;
   /** The signed-in member's own attendance: current open entry + recent entries (attendance.record). */
   getMyAttendance(query?: MyAttendanceQuery): Promise<MyAttendanceResponse>;
   /** Tenant-wide workforce attendance, keyset-paginated (attendance.read). */
@@ -1738,12 +1833,26 @@ export interface TenantCommerceClient {
   settleRefund(input: SettleRefundInput): Promise<ReturnDetailResponse>;
   getPosContext(): Promise<PosContextResponse>;
   getPosAvailability(registerId: string): Promise<PosAvailabilityResponse>;
-  /** SDK 0.69: start a till's cash drawer shift with the counted opening cash (idempotent by shiftId). */
+  /** SDK 0.69 (per cashier since 0.70): start the cashier's cash drawer shift with the counted opening cash (idempotent by shiftId). */
   openCashShift(shiftId: string, input: OpenCashShiftRequest): Promise<CashShift>;
-  /** SDK 0.69: end a till's cash drawer shift with the counted closing cash (idempotent by shiftId). */
+  /** SDK 0.69 (per cashier since 0.70): end the cashier's cash drawer shift with the counted closing cash (idempotent by shiftId). */
   closeCashShift(shiftId: string, input: CloseCashShiftRequest): Promise<CashShift>;
-  /** SDK 0.69: the till's open cash drawer shift, if any. */
-  getCurrentCashShift(registerId: string): Promise<CurrentCashShiftResponse>;
+  /** SDK 0.71: cash in / cash out during a shift. `movementId` is made by the till (idempotent). */
+  recordCashMovement(
+    shiftId: string,
+    movementId: string,
+    input: RecordCashMovementRequest,
+  ): Promise<CashShift>;
+  /** SDK 0.71: a manager approves an over-limit discount or a return at the till. */
+  requestPosApproval(input: PosApprovalRequest): Promise<PosApprovalResponse>;
+  /**
+   * SDK 0.70: the cashier's open cash drawer shift, if any, checked against selling rights on `registerId`.
+   * The cashier is the caller unless `cashierMembershipId` names the staff member signed in on the till.
+   */
+  getCurrentCashShift(
+    registerId: string,
+    cashierMembershipId?: string | null,
+  ): Promise<CurrentCashShiftResponse>;
   /** SDK 0.69: cash drawer shifts with expected vs counted cash and the difference. */
   getCashShiftReport(query: CashShiftReportQuery): Promise<CashShiftReportResponse>;
   /**
@@ -1814,6 +1923,13 @@ export interface TenantCommerceClient {
   /** SDK 0.52: all other website copy (promo bar, section titles, footer, SEO, contact, pages). */
   getStorefrontSiteText(): Promise<StorefrontSiteText>;
   updateStorefrontSiteText(input: UpdateStorefrontSiteTextInput): Promise<StorefrontSiteText>;
+  /** SDK 0.73: every saved Arabic text of one entity type (names, descriptions, hero). */
+  listStorefrontTranslations(
+    entityType: TranslationEntityType,
+  ): Promise<StorefrontTranslationListResponse>;
+  updateStorefrontTranslation(
+    input: UpdateStorefrontTranslationInput,
+  ): Promise<UpdateStorefrontTranslationResponse>;
   /** Operational reporting (read-only, tenant-wide, requires reports.read). */
   getReportSummary(query: ReportPeriodQuery): Promise<ReportSummaryResponse>;
   getSalesReport(query: SalesReportQuery): Promise<SalesReportResponse>;
@@ -1862,6 +1978,10 @@ export interface TenantCommerceClient {
   saveShopSetupStep(input: SaveShopSetupStepRequest & IdempotentWrite): Promise<ShopSetup>;
   completeShopSetup(input: IdempotentWrite): Promise<ShopSetup>;
   updateBusinessSettings(input: UpdateBusinessInput): Promise<BusinessSettings>;
+  /** SDK 0.71: backup settings, whether backups work on this computer, and the last runs. */
+  getBackupStatus(): Promise<BackupStatus>;
+  /** SDK 0.71: back up the database now into the chosen folder. */
+  runBackup(): Promise<BackupStatus>;
   listBrands(query?: LifecycleListQuery): Promise<BrandListResponse>;
   getBrand(brandId: string): Promise<Brand>;
   createBrand(input: CreateBrandInput): Promise<Brand>;
@@ -1936,8 +2056,15 @@ export interface CommerceClient {
   getMyTenants(): Promise<MeTenantsResponse>;
   /** SDK 0.65: public. Whether this installation still needs its one-time setup. */
   getInstallationSetup(): Promise<InstallationSetup>;
-  /** SDK 0.65: create the installation's only business and its owner, authorized by the setup code. */
+  /**
+   * SDK 0.65: create the installation's only business and its owner. Since 0.72 authorized by the activation
+   * key (no more setup code), which this also saves.
+   */
   createBusiness(input: CreateBusinessInput): Promise<CreateBusinessResponse>;
+  /** SDK 0.72: public. Whether the shop is activated, its end date, and the machine code for a key. */
+  getLicenseStatus(): Promise<LicenseStatus>;
+  /** SDK 0.72: public. Activate or renew with a key Shifted made for this computer's machine code. */
+  activateLicense(input: ActivateLicenseRequest): Promise<LicenseStatus>;
   /** SDK 0.65: Admin Mobile sign-in with username + password. */
   login(input: AccountLoginRequest): Promise<AccountLoginResponse>;
   /** SDK 0.65: end the session `getToken` returns. */
@@ -1978,6 +2105,11 @@ export interface CommerceClient {
   getPublicStorefrontContent(query: PublicStorefrontContentQuery): Promise<PublicStorefrontContent>;
   /** SDK 0.52: public editable site text. Missing keys = the website's built-in text. */
   getPublicStorefrontSiteText(query: { tenantId: string }): Promise<PublicStorefrontSiteText>;
+  /** SDK 0.73: public Arabic names/descriptions and hero text, keyed by entity id. */
+  getPublicStorefrontTranslations(query: {
+    tenantId: string;
+    locale?: TranslationLocale;
+  }): Promise<PublicStorefrontTranslations>;
   /** Public delivery areas, fees and free-delivery threshold for a Storefront brand. */
   getStorefrontDeliveryOptions(query: PublicDeliveryOptionsQuery): Promise<PublicDeliveryOptions>;
 }
@@ -2599,6 +2731,13 @@ export function createCommerceClient({
           body,
           idempotencyKey,
         }),
+      deleteStaff: ({ membershipId, idempotencyKey }: DeleteStaffInput) =>
+        request(`/api/v1/staff/${encodeURIComponent(membershipId)}`, DeleteStaffResponseSchema, {
+          tenantId,
+          method: "DELETE",
+          body: {},
+          idempotencyKey,
+        }),
       assignStaffRole: ({ membershipId, idempotencyKey, ...body }: AssignStaffRoleInput) =>
         request(
           `/api/v1/staff/${encodeURIComponent(membershipId)}/role-assignments`,
@@ -2627,6 +2766,12 @@ export function createCommerceClient({
           tenantId,
           method: "POST",
           body: {},
+        }),
+      clockOutAll: (input: ClockOutAllRequest = {}) =>
+        request("/api/v1/attendance/clock-out-all", ClockOutAllResponseSchema, {
+          tenantId,
+          method: "POST",
+          body: input,
         }),
       getMyAttendance: (query: MyAttendanceQuery = {}) =>
         request(
@@ -2928,15 +3073,30 @@ export function createCommerceClient({
           method: "PUT",
           body: input,
         }),
+      recordCashMovement: (shiftId: string, movementId: string, input: RecordCashMovementRequest) =>
+        request(
+          `/api/v1/pos/cash-shifts/${encodeURIComponent(shiftId)}/movements/${encodeURIComponent(movementId)}`,
+          CashShiftSchema,
+          { tenantId, method: "PUT", body: input },
+        ),
+      requestPosApproval: (input: PosApprovalRequest) =>
+        request("/api/v1/pos/approvals", PosApprovalResponseSchema, {
+          tenantId,
+          method: "POST",
+          body: input,
+        }),
       closeCashShift: (shiftId: string, input: CloseCashShiftRequest) =>
         request(`/api/v1/pos/cash-shifts/${encodeURIComponent(shiftId)}/close`, CashShiftSchema, {
           tenantId,
           method: "PUT",
           body: input,
         }),
-      getCurrentCashShift: (registerId: string) =>
+      getCurrentCashShift: (registerId: string, cashierMembershipId?: string | null) =>
         request(
-          `/api/v1/pos/cash-shifts/current?registerId=${encodeURIComponent(registerId)}`,
+          `/api/v1/pos/cash-shifts/current${buildQuery({
+            registerId,
+            cashierMembershipId: cashierMembershipId ?? undefined,
+          })}`,
           CurrentCashShiftResponseSchema,
           { tenantId },
         ),
@@ -2946,6 +3106,7 @@ export function createCommerceClient({
             startDate: query.startDate,
             endDate: query.endDate,
             registerId: query.registerId,
+            cashierMembershipId: query.cashierMembershipId,
           })}`,
           CashShiftReportResponseSchema,
           { tenantId },
@@ -3190,6 +3351,26 @@ export function createCommerceClient({
           body: { siteText },
           idempotencyKey,
         }),
+      listStorefrontTranslations: (entityType: TranslationEntityType) =>
+        request(
+          `/api/v1/storefront-translations${buildQuery({ entityType })}`,
+          StorefrontTranslationListResponseSchema,
+          { tenantId },
+        ),
+      updateStorefrontTranslation: ({
+        entityType,
+        entityId,
+        fields,
+        locale,
+        idempotencyKey,
+      }: UpdateStorefrontTranslationInput) =>
+        request(
+          `/api/v1/storefront-translations/${encodeURIComponent(entityType)}/${encodeURIComponent(
+            entityType === "home" ? tenantId : entityId,
+          )}`,
+          UpdateStorefrontTranslationResponseSchema,
+          { tenantId, method: "PUT", body: { locale: locale ?? "ar", fields }, idempotencyKey },
+        ),
       createStorefrontHeroImageIntent: (body: CreateStorefrontHeroImageIntentRequest) =>
         request("/api/v1/storefront-content/hero-image-intent", StorefrontHeroImageIntentSchema, {
           tenantId,
@@ -3349,6 +3530,13 @@ export function createCommerceClient({
         }),
       getBusinessSettings: () =>
         request("/api/v1/settings/business", BusinessSettingsSchema, { tenantId }),
+      getBackupStatus: () => request("/api/v1/settings/backups", BackupStatusSchema, { tenantId }),
+      runBackup: () =>
+        request("/api/v1/settings/backups", BackupStatusSchema, {
+          tenantId,
+          method: "POST",
+          body: {},
+        }),
       updateBusinessSettings: ({ idempotencyKey, ...body }: UpdateBusinessInput) =>
         request("/api/v1/settings/business", BusinessSettingsSchema, {
           tenantId,
@@ -3665,6 +3853,12 @@ export function createCommerceClient({
     getHealth: () => request("/api/v1/health", HealthResponseSchema),
     getMyTenants: () => request("/api/v1/me/tenants", MeTenantsResponseSchema),
     getInstallationSetup: () => request("/api/v1/setup", InstallationSetupSchema),
+    getLicenseStatus: () => request("/api/v1/license", LicenseStatusSchema),
+    activateLicense: (body) =>
+      request("/api/v1/license", LicenseStatusSchema, {
+        method: "POST",
+        body: ActivateLicenseRequestSchema.parse(body),
+      }),
     login: (body) =>
       request("/api/v1/auth/login", AccountLoginResponseSchema, { method: "POST", body }),
     logout: () => request("/api/v1/auth/logout", AccountDoneSchema, { method: "POST" }),
@@ -3766,6 +3960,14 @@ export function createCommerceClient({
       request(
         `/api/v1/storefront/site-text${buildQuery({ tenantId: query.tenantId })}`,
         PublicStorefrontSiteTextSchema,
+      ),
+    getPublicStorefrontTranslations: (query: { tenantId: string; locale?: TranslationLocale }) =>
+      request(
+        `/api/v1/storefront/translations${buildQuery({
+          tenantId: query.tenantId,
+          locale: query.locale ?? "ar",
+        })}`,
+        PublicStorefrontTranslationsSchema,
       ),
   };
 }
@@ -3890,6 +4092,8 @@ export type CollectOrderPaymentInput = { orderId: string; idempotencyKey: string
 export type SettleRefundInput = SettleRefundRequest & { returnId: string; idempotencyKey: string };
 export * from "./forms";
 export * from "./site-text";
+export * from "./translations";
+export * from "./site-text-ar";
 export * from "./messages";
 
 /** SDK 0.66: printed receipt design; `ReceiptDesignSchema.parse({})` is the default design. */

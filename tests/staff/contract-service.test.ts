@@ -6,6 +6,7 @@ import {
   CreateStaffRequestSchema,
   UpdateStaffStatusRequestSchema,
 } from "../../src/contracts/management/staff";
+import { staffDatabaseError } from "../../src/staff/errors";
 import { StaffRepository } from "../../src/staff/repository";
 import { StaffService, staffCapabilities } from "../../src/staff/service";
 import {
@@ -129,6 +130,24 @@ describe("Staff permission coupling", () => {
     await expect(
       service.updateStatus(context, ids.tenant, "key", { status: "suspended" }),
     ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  });
+
+  it("requires staff.manage to delete, rejects a body, and maps a not-deactivated refusal", async () => {
+    const spy = vi.spyOn(repository, "remove");
+    await expect(
+      service.remove(contextWith([grant(["staff.read"])]), ids.tenant, "key", {}),
+    ).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(
+      service.remove(contextWith([grant(["staff.manage"])]), ids.tenant, "key", {
+        status: "x",
+      } as never),
+    ).rejects.toMatchObject({ code: "INVALID_STAFF" });
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    expect(staffDatabaseError({ code: "ST418" })).toMatchObject({
+      code: "STAFF_NOT_DEACTIVATED",
+      httpStatus: 409,
+    });
   });
 
   it("requires staff.manage (not merely staff.read) to resolve an eligible identity by email", async () => {

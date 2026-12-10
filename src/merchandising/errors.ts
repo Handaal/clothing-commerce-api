@@ -2,6 +2,7 @@ const errors = {
   SALE_NOT_FOUND: [404, "The requested sale does not exist."],
   INVALID_SALE: [422, "The sale request is not valid."],
   INVALID_STOREFRONT_CONTENT: [422, "The storefront content is not valid."],
+  TRANSLATION_TARGET_NOT_FOUND: [404, "That item does not exist in this shop."],
   STOREFRONT_CONTENT_CHANGED: [
     409,
     "The home page was changed by someone else since you opened it. Reload to see the latest version.",
@@ -35,6 +36,8 @@ export function merchandisingDatabaseError(
       return new MerchandisingError("INVALID_SALE", error.message ?? undefined);
     case "SC422":
       return new MerchandisingError("INVALID_STOREFRONT_CONTENT", error.message ?? undefined);
+    case "SC404":
+      return new MerchandisingError("TRANSLATION_TARGET_NOT_FOUND");
     case "SC409":
       return new MerchandisingError("STOREFRONT_CONTENT_CHANGED");
     case "22023":

@@ -177,6 +177,17 @@ export const UpdateStaffProfileRequestSchema = z
   })
   .strict();
 
+/** SDK 0.74: delete a deactivated member. The body is empty; the Idempotency-Key carries the intent. */
+export const DeleteStaffRequestSchema = z.object({}).strict();
+
+/**
+ * `deleted`: the member had no history and is gone. `removed`: old sales/shifts/logs still name them, so
+ * the record is kept for those but hidden from the team, sign-in and future payroll.
+ */
+export const DeleteStaffResponseSchema = z
+  .object({ membershipId: UuidSchema, outcome: z.enum(["deleted", "removed"]) })
+  .strict();
+
 export const AssignStaffRoleRequestSchema = z
   .object({ roleId: UuidSchema, accessScopeId: UuidSchema, reason: reasonField })
   .strict();
@@ -202,5 +213,7 @@ export type CreateStaffRequest = z.infer<typeof CreateStaffRequestSchema>;
 export type CreateStaffWithoutLoginRequest = z.infer<typeof CreateStaffWithoutLoginRequestSchema>;
 export type UpdateStaffStatusRequest = z.infer<typeof UpdateStaffStatusRequestSchema>;
 export type UpdateStaffProfileRequest = z.infer<typeof UpdateStaffProfileRequestSchema>;
+export type DeleteStaffRequest = z.infer<typeof DeleteStaffRequestSchema>;
+export type DeleteStaffResponse = z.infer<typeof DeleteStaffResponseSchema>;
 export type AssignStaffRoleRequest = z.infer<typeof AssignStaffRoleRequestSchema>;
 export type UnassignStaffRoleRequest = z.infer<typeof UnassignStaffRoleRequestSchema>;

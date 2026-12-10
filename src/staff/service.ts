@@ -4,12 +4,14 @@ import {
   AssignStaffRoleRequestSchema,
   CreateStaffRequestSchema,
   CreateStaffWithoutLoginRequestSchema,
+  DeleteStaffRequestSchema,
   UnassignStaffRoleRequestSchema,
   UpdateStaffStatusRequestSchema,
   UpdateStaffProfileRequestSchema,
   type AssignStaffRoleRequest,
   type CreateStaffRequest,
   type CreateStaffWithoutLoginRequest,
+  type DeleteStaffRequest,
   type UnassignStaffRoleRequest,
   type UpdateStaffStatusRequest,
   type UpdateStaffProfileRequest,
@@ -146,6 +148,21 @@ export class StaffService {
       parse(z.uuid(), membershipId),
       key,
       parse(UpdateStaffProfileRequestSchema, input),
+    );
+  }
+
+  /** Delete a deactivated member (never yourself). See migration 20261213120000. */
+  async remove(
+    context: AuthorizationContext,
+    membershipId: string,
+    key: string,
+    input: DeleteStaffRequest,
+  ) {
+    parse(DeleteStaffRequestSchema, input);
+    return this.repository.remove(
+      await this.authorize(context, StaffPermission.manage),
+      parse(z.uuid(), membershipId),
+      key,
     );
   }
 

@@ -205,6 +205,7 @@ export class AttendanceRepository {
         overtimeAmountMinor: t.overtimeAmountMinor + r.overtimeAmountMinor,
         bonusMinor: t.bonusMinor + r.bonusMinor,
         deductionMinor: t.deductionMinor + r.deductionMinor,
+        leaveDeductionMinor: t.leaveDeductionMinor + r.leaveDeductionMinor,
         netPayMinor: t.netPayMinor + r.netPayMinor,
       }),
       {
@@ -212,6 +213,7 @@ export class AttendanceRepository {
         overtimeAmountMinor: 0,
         bonusMinor: 0,
         deductionMinor: 0,
+        leaveDeductionMinor: 0,
         netPayMinor: 0,
       },
     );
@@ -234,6 +236,8 @@ export class AttendanceRepository {
       p_tenant_id: this.tenant(proof),
       p_normal_hours: input.normalHours,
       p_shift_hours: input.shiftDurationHours,
+      p_leave_grace_minutes: input.leaveGraceMinutes ?? null,
+      p_leave_deduction_minor: input.leaveDeductionPerHourMinor ?? null,
     });
     if (error) throw attendanceDatabaseError(error);
     return PayrollSettingsSchema.parse(data);
