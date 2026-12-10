@@ -95,8 +95,9 @@ select is(
 -- read-only operational reports (reporting_reader, SELECT-only, no WITH CHECK), and Settings reads
 -- orders ONLY (never order_lines) to test currency locks against first-order existence per tenant /
 -- register / online brand (settings_writer, SELECT-only, no WITH CHECK).
--- The till cash drawer reads orders ONLY (never order_lines) to total each shift's cash sales
--- (cash_drawer_writer, SELECT-only, no WITH CHECK; migration 20261208120000).
+-- The till cash drawer reads orders to total each shift's cash sales (migration 20261208120000) and
+-- order_lines for the shift report's items sold (migration 20261210120000); both are
+-- cash_drawer_writer, SELECT-only, no WITH CHECK.
 select is(
   (
     select array_agg(
@@ -117,6 +118,7 @@ select is(
       and tablename in ('orders', 'order_lines', 'order_number_sequences')
   ),
   array[
+    'order_lines|cash_drawer_writer_read|PERMISSIVE|cash_drawer_writer|SELECT|true|',
     'order_lines|fulfillments_writer_order_line_read|PERMISSIVE|fulfillments_writer|SELECT|true|',
     'order_lines|offline_writer_order_lines|PERMISSIVE|offline_pos_writer|SELECT|true|',
     'order_lines|online_writer_read|PERMISSIVE|online_writer|SELECT|true|',
