@@ -50,6 +50,10 @@ import { createSuppliersRepository } from "../suppliers/repository";
 import { StaffService } from "../staff/service";
 import { createStaffRepository } from "../staff/repository";
 import { AttendanceService } from "../attendance/service";
+import {
+  createSupabasePushDeviceRepository,
+  PushDeviceService,
+} from "../notifications/push-alerts";
 import { CashShiftService } from "../cash-shifts/service";
 import { createCashShiftRepository } from "../cash-shifts/repository";
 import { createAttendanceRepository } from "../attendance/repository";
@@ -244,6 +248,10 @@ export function createManagementApiBoundary(
       },
     ),
     accountService: new AccountService(authorizationService, accountRepository),
+    // SDK 0.76: Admin Mobile phones that get new-order alerts.
+    pushDeviceService: new PushDeviceService(
+      createSupabasePushDeviceRepository(supabaseConfiguration),
+    ),
     identityMembershipResolver,
     contextService,
     catalogReadService,

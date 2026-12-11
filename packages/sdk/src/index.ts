@@ -11,11 +11,22 @@ import {
   type RecoveryCode,
   type SetMemberPasswordRequest,
 } from "../../../src/contracts/accounts";
+import {
+  PushDeviceResponseSchema,
+  type PushDeviceResponse,
+  type RegisterPushDeviceRequest,
+  type UnregisterPushDeviceRequest,
+} from "../../../src/contracts/management/push-devices";
 export {
   ACCOUNT_PASSWORD_MIN_LENGTH,
   AccountPasswordSchema,
   AccountUsernameSchema,
 } from "../../../src/contracts/accounts";
+export type {
+  PushDeviceResponse,
+  RegisterPushDeviceRequest,
+  UnregisterPushDeviceRequest,
+} from "../../../src/contracts/management/push-devices";
 export type {
   AccountDone,
   AccountLoginRequest,
@@ -1970,6 +1981,10 @@ export interface TenantCommerceClient {
   changePassword(input: ChangePasswordRequest): Promise<AccountDone>;
   /** SDK 0.65: new single-use recovery code, shown once. */
   createRecoveryCode(input: CreateRecoveryCodeRequest): Promise<RecoveryCode>;
+  /** SDK 0.76: this phone gets new-order alerts (Expo push token; needs orders.read). */
+  registerPushDevice(input: RegisterPushDeviceRequest): Promise<PushDeviceResponse>;
+  /** SDK 0.76: stop new-order alerts on this phone (sign out). */
+  unregisterPushDevice(input: UnregisterPushDeviceRequest): Promise<PushDeviceResponse>;
   /** SDK 0.65: give, reset or (null) remove a team member's Admin Mobile password. */
   setStaffPassword(
     input: SetMemberPasswordRequest & { membershipId: string },
@@ -3507,6 +3522,18 @@ export function createCommerceClient({
         request("/api/v1/me/password", AccountDoneSchema, { tenantId, method: "POST", body }),
       createRecoveryCode: (body) =>
         request("/api/v1/me/recovery-code", RecoveryCodeSchema, { tenantId, method: "POST", body }),
+      registerPushDevice: (body) =>
+        request("/api/v1/me/push-device", PushDeviceResponseSchema, {
+          tenantId,
+          method: "PUT",
+          body,
+        }),
+      unregisterPushDevice: (body) =>
+        request("/api/v1/me/push-device", PushDeviceResponseSchema, {
+          tenantId,
+          method: "DELETE",
+          body,
+        }),
       setStaffPassword: ({ membershipId, ...body }) =>
         request(`/api/v1/staff/${encodeURIComponent(membershipId)}/password`, AccountDoneSchema, {
           tenantId,
