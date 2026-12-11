@@ -4339,6 +4339,70 @@
         }
       }
     },
+    "/api/v1/me/push-device": {
+      "put": {
+        "operationId": "registerPushDevice",
+        "tags": ["me"],
+        "summary": "Get new-order alerts on this phone.",
+        "description": "Admin Mobile registers its Expo push token after sign-in. Requires orders.read. A token follows the member who signed in on that phone last.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "description": "The phone's Expo push token, platform and language.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RegisterPushDeviceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registered.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PushDeviceResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      },
+      "delete": {
+        "operationId": "unregisterPushDevice",
+        "tags": ["me"],
+        "summary": "Stop new-order alerts on this phone.",
+        "description": "Called on sign out. Only removes the signed-in member's own phone.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantIdHeader" }],
+        "requestBody": {
+          "required": true,
+          "description": "The phone's Expo push token.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UnregisterPushDeviceRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PushDeviceResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
     "/api/v1/staff/{membershipId}/password": {
       "put": {
         "operationId": "setStaffPassword",
@@ -15372,6 +15436,39 @@
         "type": "object",
         "properties": { "recoveryCode": { "type": "string", "minLength": 1 } },
         "required": ["recoveryCode"],
+        "additionalProperties": false
+      },
+      "RegisterPushDeviceRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]{8,190}\\]$"
+          },
+          "platform": { "type": "string", "enum": ["ios", "android"] },
+          "locale": { "default": "en", "type": "string", "enum": ["en", "ar"] }
+        },
+        "required": ["token", "platform", "locale"],
+        "additionalProperties": false
+      },
+      "UnregisterPushDeviceRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]{8,190}\\]$"
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "PushDeviceResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": { "registered": { "type": "boolean" } },
+        "required": ["registered"],
         "additionalProperties": false
       },
       "SetMemberPasswordRequest": {

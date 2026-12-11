@@ -456,6 +456,7 @@ export * from "./storefront/site-text";
 export * from "./storefront/translations";
 export * from "./storefront/subscribers";
 export * from "./management/subscribers";
+export * from "./management/push-devices";
 export * from "./storefront/after-purchase";
 export * from "./storefront/site";
 export * from "./management/return-requests";

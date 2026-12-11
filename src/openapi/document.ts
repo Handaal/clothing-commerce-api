@@ -29,6 +29,11 @@ import {
 } from "../contracts/management/onboarding";
 import { ActivateLicenseRequestSchema, LicenseStatusSchema } from "../contracts/licensing";
 import {
+  PushDeviceResponseSchema,
+  RegisterPushDeviceRequestSchema,
+  UnregisterPushDeviceRequestSchema,
+} from "../contracts/management/push-devices";
+import {
   ShopSetupSchema,
   SaveShopSetupStepRequestSchema,
   CompleteShopSetupRequestSchema,
@@ -2766,6 +2771,42 @@ export function generateOpenApiDocument() {
             statuses: [400, 401, 403, 413, 422, 429, 500],
           },
         ),
+      },
+      "/api/v1/me/push-device": {
+        put: {
+          operationId: "registerPushDevice",
+          tags: ["me"],
+          summary: "Get new-order alerts on this phone.",
+          description:
+            "Admin Mobile registers its Expo push token after sign-in. Requires orders.read. A token " +
+            "follows the member who signed in on that phone last.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          requestBody: jsonRequestBody(
+            "The phone's Expo push token, platform and language.",
+            "#/components/schemas/RegisterPushDeviceRequest",
+          ),
+          responses: {
+            "200": jsonResponse("Registered.", "#/components/schemas/PushDeviceResponse"),
+            ...errorResponses(400, 401, 403, 500),
+          },
+        },
+        delete: {
+          operationId: "unregisterPushDevice",
+          tags: ["me"],
+          summary: "Stop new-order alerts on this phone.",
+          description: "Called on sign out. Only removes the signed-in member's own phone.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          requestBody: jsonRequestBody(
+            "The phone's Expo push token.",
+            "#/components/schemas/UnregisterPushDeviceRequest",
+          ),
+          responses: {
+            "200": jsonResponse("Removed.", "#/components/schemas/PushDeviceResponse"),
+            ...errorResponses(400, 401, 403, 500),
+          },
+        },
       },
       "/api/v1/staff/{membershipId}/password": {
         put: credentialOperation(
@@ -5951,6 +5992,9 @@ export function generateOpenApiDocument() {
         ChangePasswordRequest: jsonSchema(ChangePasswordRequestSchema),
         CreateRecoveryCodeRequest: jsonSchema(CreateRecoveryCodeRequestSchema),
         RecoveryCode: jsonSchema(RecoveryCodeSchema),
+        RegisterPushDeviceRequest: jsonSchema(RegisterPushDeviceRequestSchema),
+        UnregisterPushDeviceRequest: jsonSchema(UnregisterPushDeviceRequestSchema),
+        PushDeviceResponse: jsonSchema(PushDeviceResponseSchema),
         SetMemberPasswordRequest: jsonSchema(SetMemberPasswordRequestSchema),
         AccountDone: jsonSchema(AccountDoneSchema),
         ShopSetup: jsonSchema(ShopSetupSchema),

@@ -56,6 +56,7 @@ describe("OpenAPI management surface", () => {
         "/api/v1/auth/recover",
         "/api/v1/me/password",
         "/api/v1/me/recovery-code",
+        "/api/v1/me/push-device",
         "/api/v1/staff/{membershipId}/password",
         "/api/v1/settings/setup",
         "/api/v1/settings/setup/steps",
