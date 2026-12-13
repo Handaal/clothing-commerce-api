@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import type { AuthorizationContext } from "../authorization";
 import { AuthorizationError } from "../authorization/errors";
+import type { CashShift } from "../contracts/pos-cash-shifts";
 import type { CheckoutResult } from "../contracts/storefront/checkout";
 import {
   RegisterPushDeviceRequestSchema,
@@ -88,11 +89,39 @@ export class SupabasePushDeviceRepository implements PushDeviceRepository {
     return DeviceListSchema.parse(data ?? []);
   }
 
+  /** SDK 0.79: the phones of people who may read reports; empty when this alert was already sent. */
+  async claimMoneyAlert(tenantId: string, reference: string): Promise<PushDevice[]> {
+    const { data, error } = await this.rpc("claim_money_alert", {
+      p_tenant: tenantId,
+      p_reference: reference,
+    });
+    if (error) throw new Error("An unexpected push alert error occurred.");
+    return DeviceListSchema.parse(data ?? []);
+  }
+
+  /** The end-of-day figures of every business whose day is ending and was not told yet. */
+  async claimDaySummaries(at: Date): Promise<DaySummary[]> {
+    const { data, error } = await this.rpc("claim_day_summaries", { p_at: at.toISOString() });
+    if (error) throw new Error("An unexpected push alert error occurred.");
+    return z.array(DaySummarySchema).parse(data ?? []);
+  }
+
   async forget(tokens: string[]) {
     if (tokens.length === 0) return;
     await this.rpc("forget_push_tokens", { p_tokens: tokens });
   }
 }
+
+const DaySummarySchema = z.object({
+  day: z.string(),
+  currency: z.string(),
+  orders: z.number().int(),
+  salesMinor: z.number().int(),
+  refundsMinor: z.number().int(),
+  drawerDifferenceMinor: z.number().int(),
+  devices: DeviceListSchema,
+});
+export type DaySummary = z.infer<typeof DaySummarySchema>;
 
 export function createSupabasePushDeviceRepository(configuration: {
   readonly url: string;
@@ -245,5 +274,99 @@ export async function alertNewOnlineOrder(
     await repository.forget(goneTokens);
   } catch {
     // Best-effort by design (see above).
+  }
+}
+
+/* ------------------------------------------------------------------ money alerts (SDK 0.79) */
+
+const message = (
+  device: PushDevice,
+  title: string,
+  body: string,
+  data: Record<string, string>,
+): PushMessage => ({ to: device.token, title, body, sound: "default", priority: "high", data });
+
+/** A till was closed and the counted cash is not what it should be. */
+export function drawerDifferenceMessages(devices: PushDevice[], shift: CashShift): PushMessage[] {
+  const difference = shift.differenceMinor ?? 0;
+  return devices.map((device) => {
+    const amount = formatAlertTotal(Math.abs(difference), shift.currency, device.locale);
+    const who = shift.cashierName ?? shift.openedByName ?? shift.registerName;
+    const arabic = device.locale === "ar";
+    const title = arabic
+      ? difference < 0
+        ? "نقص في درج النقدية"
+        : "زيادة في درج النقدية"
+      : difference < 0
+        ? "Cash drawer is short"
+        : "Cash drawer is over";
+    return message(device, title, `${amount} · ${who}`, {
+      kind: "drawer-difference",
+      href: "/reports/activity",
+    });
+  });
+}
+
+export function daySummaryMessages(summary: DaySummary): PushMessage[] {
+  return summary.devices.map((device) => {
+    const money = (minor: number) => formatAlertTotal(minor, summary.currency, device.locale);
+    const arabic = device.locale === "ar";
+    const parts = [
+      arabic
+        ? `المبيعات ${money(summary.salesMinor)} (${summary.orders} عملية)`
+        : `Sales ${money(summary.salesMinor)} (${summary.orders} ${summary.orders === 1 ? "sale" : "sales"})`,
+    ];
+    if (summary.refundsMinor > 0)
+      parts.push(`${arabic ? "المرتجعات" : "Refunds"} ${money(summary.refundsMinor)}`);
+    if (summary.drawerDifferenceMinor !== 0)
+      parts.push(
+        `${arabic ? "فرق الدرج" : "Drawer difference"} ${money(summary.drawerDifferenceMinor)}`,
+      );
+    return message(device, arabic ? "ملخص اليوم" : "Today at the shop", parts.join(" · "), {
+      kind: "day-summary",
+      href: "/reports",
+    });
+  });
+}
+
+type MoneyAlertRepository = Pick<
+  SupabasePushDeviceRepository,
+  "claimMoneyAlert" | "claimDaySummaries" | "forget"
+>;
+
+/** Best effort, like every alert: closing the till never depends on it. */
+export async function alertDrawerDifference(
+  repository: MoneyAlertRepository,
+  tenantId: string,
+  shift: CashShift,
+  send: PushSender = sendWithExpo,
+  environment: Record<string, string | undefined> = process.env,
+): Promise<void> {
+  if (environment.PUSH_ALERTS_DISABLED === "1" || !shift.differenceMinor) return;
+  try {
+    const devices = await repository.claimMoneyAlert(tenantId, `shift:${shift.id}`);
+    if (devices.length === 0) return;
+    const { goneTokens } = await send(drawerDifferenceMessages(devices, shift));
+    await repository.forget(goneTokens);
+  } catch {
+    // Best-effort by design.
+  }
+}
+
+/** Called every hour; the database answers once per business per day, from 21:00 its own time. */
+export async function sendDaySummaries(
+  repository: MoneyAlertRepository,
+  at = new Date(),
+  send: PushSender = sendWithExpo,
+  environment: Record<string, string | undefined> = process.env,
+): Promise<void> {
+  if (environment.PUSH_ALERTS_DISABLED === "1") return;
+  try {
+    for (const summary of await repository.claimDaySummaries(at)) {
+      const { goneTokens } = await send(daySummaryMessages(summary));
+      await repository.forget(goneTokens);
+    }
+  } catch {
+    // Best-effort by design.
   }
 }

@@ -70,6 +70,8 @@ import { ShopSetupService } from "../onboarding/shop-setup-service";
 import { createBusinessSetupRepository } from "../onboarding/repository";
 import { createSettingsRepository } from "../settings/repository";
 import { ReturnsService } from "../returns/service";
+import { ShopOperationsService } from "../shop-operations/service";
+import { createShopOperationsRepository } from "../shop-operations/repository";
 import { createReturnsRepository } from "../returns/repository";
 import { createSupabaseOrdersReadRepository } from "../orders/supabase-orders-read-repository";
 import {
@@ -180,6 +182,8 @@ export function createManagementApiBoundary(
     authorizationService,
     createSupabasePosSaleRepository(supabaseConfiguration),
     createPosApprovalRepository(supabaseConfiguration),
+    // SDK 0.79: a manager may approve with their till PIN (same check and lockout as signing in).
+    (username, pin) => posAuthService.reauthenticate(username, pin),
   );
   const returnsService = new ReturnsService(
     authorizationService,
@@ -318,6 +322,12 @@ export function createManagementApiBoundary(
       createCashShiftRepository(supabaseConfiguration),
     ),
     posApprovalService,
+    // SDK 0.79: refused deliveries, courier details, shop expenses, the activity report.
+    shopOperationsService: new ShopOperationsService(
+      authorizationService,
+      createShopOperationsRepository(supabaseConfiguration),
+      ordersReadService,
+    ),
     // SDK 0.71: database backups into the owner's folder (manual + daily, see instrumentation.ts).
     backupService: new BackupService(
       authorizationService,

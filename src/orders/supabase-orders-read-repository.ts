@@ -27,6 +27,7 @@ const OrderListRowSchema = z.object({
   customer_snapshot: z.unknown().optional(),
   delivery_snapshot: z.unknown().optional(),
   confirmed_at: z.string().nullable().optional(),
+  delivery_refused_at: z.string().nullable().optional(),
 });
 
 const ListLineRowSchema = z.object({
@@ -87,10 +88,12 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
   constructor(private readonly client: SupabaseClient) {}
 
   async getCommerceDetails(tenantId: string, orderId: string): Promise<OrderCommerceDetails> {
-    const [order, payment, reservations] = await Promise.all([
+    const [order, payment, reservations, shipment] = await Promise.all([
       this.client
         .from("orders")
-        .select("customer_id,customer_snapshot,delivery_snapshot,delivery_fee_minor")
+        .select(
+          "customer_id,customer_snapshot,delivery_snapshot,delivery_fee_minor,total_minor,gross_subtotal_minor,discount_total_minor,delivery_refused_at",
+        )
         .eq("tenant_id", tenantId)
         .eq("id", orderId)
         .single(),
@@ -109,14 +112,29 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
         .eq("tenant_id", tenantId)
         .eq("order_id", orderId)
         .order("variant_id"),
+      this.client
+        .from("order_shipments")
+        .select("courier_name,tracking_number")
+        .eq("tenant_id", tenantId)
+        .eq("order_id", orderId)
+        .maybeSingle(),
     ]);
-    for (const result of [order, payment, reservations]) requireNoQueryError(result.error);
+    for (const result of [order, payment, reservations, shipment])
+      requireNoQueryError(result.error);
+    const parcel = z
+      .object({ courier_name: z.string().nullable(), tracking_number: z.string().nullable() })
+      .nullable()
+      .parse(shipment.data);
     const o = z
       .object({
         customer_id: z.string().nullable(),
         customer_snapshot: z.unknown(),
         delivery_snapshot: z.unknown(),
         delivery_fee_minor: z.union([z.number(), z.string()]).optional(),
+        total_minor: z.union([z.number(), z.string()]),
+        gross_subtotal_minor: z.union([z.number(), z.string()]).nullable(),
+        discount_total_minor: z.union([z.number(), z.string()]).nullable(),
+        delivery_refused_at: z.string().nullable(),
       })
       .parse(order.data);
     const p =
@@ -146,6 +164,17 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
       .parse(reservations.data);
     return OrderCommerceDetailsSchema.parse({
       deliveryFeeMinor: toSafeInteger(o.delivery_fee_minor ?? 0),
+      grossSubtotalMinor: toSafeInteger(
+        o.gross_subtotal_minor ??
+          toSafeInteger(o.total_minor) - toSafeInteger(o.delivery_fee_minor ?? 0),
+      ),
+      discountTotalMinor: toSafeInteger(o.discount_total_minor ?? 0),
+      deliveryRefusedAt:
+        o.delivery_refused_at === null ? null : normalizeTimestampUtc(o.delivery_refused_at),
+      shipment:
+        parcel === null
+          ? null
+          : { courierName: parcel.courier_name, trackingNumber: parcel.tracking_number },
       customerId: o.customer_id,
       customer: o.customer_snapshot,
       delivery: o.delivery_snapshot,
@@ -235,13 +264,16 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
   private async memberName(tenantId: string, membershipId: string): Promise<string | null> {
     const member = await this.client
       .from("memberships")
-      .select("user_identity_id")
+      .select("user_identity_id,staff_display_name")
       .eq("tenant_id", tenantId)
       .eq("id", membershipId)
       .maybeSingle();
     requireNoQueryError(member.error);
     if (!member.data) return null;
-    const { user_identity_id } = z.object({ user_identity_id: z.string() }).parse(member.data);
+    const { user_identity_id, staff_display_name } = z
+      .object({ user_identity_id: z.string(), staff_display_name: z.string().nullable() })
+      .parse(member.data);
+    if (staff_display_name?.trim()) return staff_display_name.trim();
     const identity = await this.client
       .from("user_identities")
       .select("display_name")
@@ -425,7 +457,7 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
     let request = this.client
       .from("orders")
       .select(
-        "id,order_number,channel,status,brand_id,branch_id,currency,total_minor,delivery_fee_minor,placed_at,customer_snapshot,delivery_snapshot,confirmed_at",
+        "id,order_number,channel,status,brand_id,branch_id,currency,total_minor,delivery_fee_minor,placed_at,customer_snapshot,delivery_snapshot,confirmed_at,delivery_refused_at",
       )
       .eq("tenant_id", query.tenantId);
 
@@ -509,6 +541,7 @@ export class SupabaseOrdersReadRepository implements OrdersReadRepository {
           ? {
               paymentStatus: payments.get(row.id) ?? null,
               confirmedAt: row.confirmed_at ? normalizeTimestampUtc(row.confirmed_at) : null,
+              deliveryRefused: Boolean(row.delivery_refused_at),
             }
           : {}),
         customerName: snapshotText(row.customer_snapshot, "name"),

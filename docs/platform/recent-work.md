@@ -1,11 +1,11 @@
-# Recent integration work — November 27 to December 9, 2026
+# Recent integration work — November 27 to December 14, 2026
 
-Work after the November 26 repository commits. Everything through SDK 0.69.0 (December 8) is merged into
-`main` in all four repositories (API #40, POS #16, Admin Mobile #24, Storefront #10). SDK 0.70.0
-(December 9, cashier shifts and the business day) and SDK 0.71.0 (December 9, shift report, cash in/out,
-manager approvals, backups, leave deductions, receipt VAT) and SDK 0.72.0 (shop licence, December 9) are local and uncommitted. None of it is released or
-deployed. Start with
-[current V1 state](current-v1-state.md) for repository heads, client versions, and remaining work.
+Work after the November 26 repository commits. Everything through SDK 0.79.0 is in Git (API
+[Handaal/clothing-commerce-api#43](https://github.com/Handaal/clothing-commerce-api/pull/43), POS [Handaal/clothing-commerce-pos#18](https://github.com/Handaal/clothing-commerce-pos/pull/18), Admin Mobile
+[Handaal/clothing-commerce-admin-mobile#29](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/29), Storefront [Handaal/clothing-commerce-storefront#12](https://github.com/Handaal/clothing-commerce-storefront/pull/12)).
+None of it is released or deployed. Start with the [hand-over](handover.md) or the
+[current V1 state](current-v1-state.md). Sections below are dated; a note such as "uncommitted" or "needs
+applying" in an older section describes that day, not today.
 
 ## Why these changes exist
 
@@ -16,24 +16,31 @@ server contracts instead of adding client-owned inventory, discount, or money ru
 
 ## API, SDK, and migration map
 
-| Migration                                              | Behavior                                                                           | SDK introduction  |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------- | ----------------- |
-| `20261127120000_channel_order_numbers.sql`             | Per-tenant/channel order counters; original P-/O- formatting later superseded      | `0.55.0`          |
-| `20261127130000_report_profitability.sql`              | Current selling price versus unit cost; missing costs stay null                    | `0.55.0`          |
-| `20261128120000_report_insights.sql`                   | Payment mix, sales timing/category/customer, stock and balance insights            | `0.56.0`          |
-| `20261128150000_customer_dues_reminders_and_merge.sql` | Customer merge aliases, paydown methods, promised dates/reminders                  | `0.57.0`          |
-| `20261128170000_mixed_brand_orders.sql`                | Per-line brand attribution; home brand at order level                              | `0.58.0`          |
-| `20261129120000_pos_manual_discount.sql`               | Connected cashier discount after promotions; immutable discount/allocation history | `0.59.0`          |
-| `20261129130000_storefront_hero_layout.sql`            | Split/full-image hero and separate portrait image                                  | `0.59.0`          |
-| `20261129140000_report_daily_sales.sql`                | Tenant-local daily rows, payment mix, top items, returns/refunds, estimated profit | `0.59.0`          |
-| `20261129150000_storefront_hero_featured_product.sql`  | Chosen hero product/photo/label and optional price display                         | `0.60.0`          |
-| `20261201120000_channel_digit_order_numbers.sql`       | Numeric channel prefix: POS 11, 12, …; online 21, 22, …                            | No new contract   |
-| `20261201130000_low_stock_threshold.sql`               | Business threshold returned by settings/inventory; insights default follows it     | `0.61.0`          |
-| `20261202120000_product_reactivation.sql`              | Archived products may return to active/draft, remaining unpublished                | No new SDK method |
-| `20261207120000_storefront_control_audit_fixes.sql`    | Sale/offer fixes, code hints, save-conflict check, website brand flag              | `0.68.0`          |
-| `20261208120000_pos_cash_shifts.sql`                   | Till cash drawer shifts, expected vs counted cash                                  | `0.69.0`          |
-| `20261209120000_cashier_shifts_business_day.sql`       | Shifts per cashier; business day start hour for reports and shift end              | `0.70.0`          |
-| `20261210120000_shift_report_cash_moves_approvals.sql` | Shift numbers, cash in/out, shift summary, approvals, backups, leave deductions    | `0.71.0`          |
+| Migration                                              | Behavior                                                                                 | SDK introduction  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------- |
+| `20261127120000_channel_order_numbers.sql`             | Per-tenant/channel order counters; original P-/O- formatting later superseded            | `0.55.0`          |
+| `20261127130000_report_profitability.sql`              | Current selling price versus unit cost; missing costs stay null                          | `0.55.0`          |
+| `20261128120000_report_insights.sql`                   | Payment mix, sales timing/category/customer, stock and balance insights                  | `0.56.0`          |
+| `20261128150000_customer_dues_reminders_and_merge.sql` | Customer merge aliases, paydown methods, promised dates/reminders                        | `0.57.0`          |
+| `20261128170000_mixed_brand_orders.sql`                | Per-line brand attribution; home brand at order level                                    | `0.58.0`          |
+| `20261129120000_pos_manual_discount.sql`               | Connected cashier discount after promotions; immutable discount/allocation history       | `0.59.0`          |
+| `20261129130000_storefront_hero_layout.sql`            | Split/full-image hero and separate portrait image                                        | `0.59.0`          |
+| `20261129140000_report_daily_sales.sql`                | Tenant-local daily rows, payment mix, top items, returns/refunds, estimated profit       | `0.59.0`          |
+| `20261129150000_storefront_hero_featured_product.sql`  | Chosen hero product/photo/label and optional price display                               | `0.60.0`          |
+| `20261201120000_channel_digit_order_numbers.sql`       | Numeric channel prefix: POS 11, 12, …; online 21, 22, …                                  | No new contract   |
+| `20261201130000_low_stock_threshold.sql`               | Business threshold returned by settings/inventory; insights default follows it           | `0.61.0`          |
+| `20261202120000_product_reactivation.sql`              | Archived products may return to active/draft, remaining unpublished                      | No new SDK method |
+| `20261207120000_storefront_control_audit_fixes.sql`    | Sale/offer fixes, code hints, save-conflict check, website brand flag                    | `0.68.0`          |
+| `20261208120000_pos_cash_shifts.sql`                   | Till cash drawer shifts, expected vs counted cash                                        | `0.69.0`          |
+| `20261209120000_cashier_shifts_business_day.sql`       | Shifts per cashier; business day start hour for reports and shift end                    | `0.70.0`          |
+| `20261210120000_shift_report_cash_moves_approvals.sql` | Shift numbers, cash in/out, shift summary, approvals, backups, leave deductions          | `0.71.0`          |
+| `20261211120000_round_sale_prices.sql`                 | Percentage sale prices round down to a whole pound                                       | No new contract   |
+| `20261212120000_storefront_translations.sql`           | Owner-written Arabic for products, categories, collections, brands, offers               | `0.73.0`          |
+| `20261213120000_delete_deactivated_staff.sql`          | Delete or reactivate a deactivated person                                                | `0.74.0`          |
+| `20261214120000_management_push_devices.sql`           | Phones that get new-order alerts                                                         | `0.76.0`          |
+| `20261215120000_delivery_options_cash_on_delivery.sql` | Public delivery options report whether cash on delivery is on; editable promise boxes    | `0.77.0`          |
+| `20261216120000_split_payment_refunds.sql`             | Returns on sales paid several ways: one refund per payment, card/InstaPay/wallet refunds | `0.78.0`          |
+| `20261217120000_shop_operations_fixes.sql`             | Role audit fixes: payroll by day, refused deliveries, expenses, activity, and more       | `0.79.0`          |
 
 Migrations live in `supabase/migrations/`; public shapes in `src/contracts/`; OpenAPI in
 `openapi/openapi.json`; client methods and shared forms/messages in `packages/sdk/src/`.
@@ -436,3 +443,55 @@ intersects with Modar. Full design: [ADR-046](../decisions/ADR-046-shop-licence-
   out; licence notice on Home; licence rows in Business settings.
 - Verification: API 618 unit tests (licence 9), POS 608, Admin Mobile 1054, Storefront 258; lint, typecheck
   and format clean. Live API: licence status, refusals and a rejected fake key checked by hand.
+
+## December 10 to 14, SDK 0.73.0 to 0.79.0
+
+| SDK      | What it added                                                                                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0.73.0` | Arabic text boxes: `siteText.ar` and `storefront_translations`. A new customer-facing name needs an entity type in the contract and in `TRANSLATION_FIELDS`         |
+| `0.74.0` | `deleteStaff`: erased when the person has no history, hidden (`removed_at`) when they do. POS Staff became one page (Team, Attendance, Payroll)                     |
+| `0.75.0` | `arabicWebsite` switch in the site text, **off by default**                                                                                                         |
+| `0.76.0` | Phone alerts for new website orders (`PUT/DELETE /me/push-device`), used by Admin Mobile with scanning, fast lists, offline notice, cached photos and device unlock |
+| `0.77.0` | Home page promise boxes: wording, show/hide, and automatic hiding when cash on delivery or returns are off                                                          |
+| `0.78.0` | Split refunds: one refund per original payment (`refunds`, `REFUND_EXCEEDS_PAID`)                                                                                   |
+| `0.79.0` | The role audit fixes below                                                                                                                                          |
+
+Also in this period, without a contract change: the instant-discount limit now covers managers (only the
+protected Owner role is exempt); POS Save buttons appear only after a change (`src/renderer/shell/SaveBar.tsx`);
+Admin Mobile asks for Face ID by itself and has a lint rule against text outside `<Text>`.
+
+## Role audit fixes — December 14, SDK 0.79.0
+
+On December 13 the shop was used as a customer, a cashier, a manager and the owner on a separate copy.
+This slice fixes what that found. SDK `0.79.0` (SHA-256 `03e072723b973685fed15184f0073e75675a357669d85b4f72fc19da985eba88`) is vendored in all three apps.
+Server code is in `src/shop-operations/` and `src/contracts/management/shop-operations.ts`.
+
+**Broken before, works now**
+
+| Problem                                                        | Fix                                                                                                                                                                                                         |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supplier purchases could not be recorded in any app            | The till asked for too many products at once, **and** the database role `suppliers_writer` lacked two permissions, so every purchase ended in a server error. Both fixed; receiving history is newest first |
+| A cashier could never do a return, even with a manager present | The cashier starts it; a manager approves with their PIN                                                                                                                                                    |
+| Payroll charged a full month for any dates                     | Share of the month by day, from `employed_from`; people who left are not paid after leaving                                                                                                                 |
+| A parcel the customer refused could not be recorded            | `POST /orders/{id}/delivery-refused` closes the order, cancels the cash due and returns the items to stock unless told not to                                                                               |
+| Items bought on instalments could not be returned              | The returned value first comes off the balance (`customer_debt_credits`), the rest is refunded                                                                                                              |
+| A failed scan spoiled the next one                             | The box clears and the till names the unknown code                                                                                                                                                          |
+| The next person landed on the last person's page               | Signing out always returns to the first page that person may open                                                                                                                                           |
+| "Net sales" ignored refunds                                    | Sales after refunds, in the POS and Admin Mobile                                                                                                                                                            |
+
+**Protecting money:** cash out is limited to what the drawer holds and can be undone; closing the window with an
+unsaved amount asks first; vouchers and instant discounts count together against the limit; an approval covers
+only the amount the manager saw; `GET /reports/activity` lists refunds, approvals, cash movements, drawer
+differences, price, settings and staff changes from all devices; phones with report access get one alert for a
+drawer that does not match and one end-of-day summary.
+
+**Saving time:** receive a whole delivery at once (`POST /inventory/receipts/bulk`), find products that never had
+stock (`GET /inventory/unstocked`), past sales with receipt reprint, named held carts, expenses, courier and
+tracking number, a till sign-in for existing staff, reasons for stock corrections, grouped report tabs,
+and one request for many product details (`GET /products/details`) so a till with a big catalogue opens quickly.
+
+**Website:** delivery time and return days on the product page, size guide beside the size, search that forgives
+small typing mistakes, cancelling an unconfirmed order, courier details on the tracking page, and clear wording for
+orders that came back.
+
+Not changed on purpose (owner decisions): see [what to do next](handover.md#7-what-to-do-next).

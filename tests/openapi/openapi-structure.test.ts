@@ -49,6 +49,18 @@ describe("OpenAPI management surface", () => {
     expect(Object.keys(paths).sort()).toEqual(
       [
         "/api/v1/health",
+        // SDK 0.79 shop operations.
+        "/api/v1/reports/activity",
+        "/api/v1/expenses",
+        "/api/v1/expenses/{expenseId}",
+        "/api/v1/orders/{orderId}/delivery-refused",
+        "/api/v1/orders/{orderId}/shipment",
+        "/api/v1/pos/approvers",
+        "/api/v1/pos/staff-logins/{membershipId}/add",
+        "/api/v1/inventory/receipts/bulk",
+        "/api/v1/inventory/unstocked",
+        "/api/v1/products/details",
+        "/api/v1/storefront/orders/cancel",
         "/api/v1/setup",
         "/api/v1/license",
         "/api/v1/auth/login",

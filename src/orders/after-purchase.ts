@@ -29,6 +29,7 @@ const errors = {
   INVALID_RETURN_REQUEST: [400, "The return request is not valid."],
   RETURN_QUANTITY_EXCEEDED: [409, "That is more than can still be returned from this order."],
   RETURNS_DISABLED: [422, "This store isn't accepting online return requests."],
+  TOO_LATE_TO_CANCEL: [409, "This order is already on its way, so it can't be cancelled here."],
   ORDER_CANCELLED: [422, "This order was cancelled."],
   RETURN_WINDOW_EXPIRED: [422, "The return window for this order has ended."],
   NOT_YET_DELIVERED: [422, "Items can be returned once they have been delivered."],
@@ -78,6 +79,12 @@ export const TrackedOrderRowSchema = z.object({
   recipientName: z.string(),
   deliveryCity: z.string().nullable(),
   deliveryRegion: z.string().nullable(),
+  canCancel: z.boolean().default(false),
+  deliveryRefused: z.boolean().default(false),
+  shipment: z
+    .object({ courierName: z.string().nullable(), trackingNumber: z.string().nullable() })
+    .nullable()
+    .default(null),
   lines: z.array(
     z.object({
       lineNumber: z.number().int(),
@@ -115,6 +122,7 @@ const iso = (value: string | null) => (value === null ? null : new Date(value).t
 
 /** Pure: where the order is, for the shopper. */
 export function trackingStage(row: TrackedOrderRow): TrackingStage {
+  if (row.deliveryRefused) return "returned_to_shop";
   if (row.status === "cancelled") return "cancelled";
   const ordered = row.lines.reduce((sum, line) => sum + line.quantity, 0);
   const shipped = row.lines.reduce((sum, line) => sum + line.fulfilledQuantity, 0);
@@ -140,6 +148,8 @@ export function toTrackedOrder(row: TrackedOrderRow): StorefrontTrackedOrder {
     recipientName: row.recipientName,
     deliveryCity: row.deliveryCity,
     deliveryRegion: row.deliveryRegion,
+    canCancel: row.canCancel,
+    shipment: row.shipment,
     lines: row.lines.map((line) => ({
       lineNumber: line.lineNumber,
       productName: line.productName,
@@ -180,6 +190,12 @@ export interface AfterPurchaseRepository {
     orderReference: string;
     phone: string;
   }): Promise<TrackedOrderRow | null>;
+  cancel(input: {
+    tenantId: string;
+    brandId: string | null;
+    orderReference: string;
+    phone: string;
+  }): Promise<"not_found" | "cancelled" | "too_late">;
   requestReturn(input: {
     tenantId: string;
     brandId: string | null;
@@ -224,6 +240,19 @@ export class SupabaseAfterPurchaseRepository implements AfterPurchaseRepository 
       });
     if (error) throw databaseError(error);
     return data ? TrackedOrderRowSchema.parse(data) : null;
+  }
+
+  async cancel(input: Parameters<AfterPurchaseRepository["cancel"]>[0]) {
+    const { data, error } = await this.client
+      .schema("online_private")
+      .rpc("cancel_storefront_order", {
+        p_tenant: input.tenantId,
+        p_brand: input.brandId,
+        p_reference: input.orderReference,
+        p_phone: input.phone,
+      });
+    if (error) throw databaseError(error);
+    return z.enum(["not_found", "cancelled", "too_late"]).parse(data);
   }
 
   async requestReturn(input: Parameters<AfterPurchaseRepository["requestReturn"]>[0]) {
@@ -319,6 +348,19 @@ export class AfterPurchaseService {
     });
     if (!row) throw new AfterPurchaseError("ORDER_NOT_FOUND");
     return toTrackedOrder(row);
+  }
+
+  /** PUBLIC (SDK 0.79). The shopper cancels their own order while nothing has been shipped or paid. */
+  async cancel(input: StorefrontTrackOrderRequest): Promise<StorefrontTrackedOrder> {
+    const outcome = await this.repository.cancel({
+      tenantId: input.tenantId,
+      brandId: input.brandId ?? null,
+      orderReference: input.orderReference,
+      phone: input.phone,
+    });
+    if (outcome === "not_found") throw new AfterPurchaseError("ORDER_NOT_FOUND");
+    if (outcome === "too_late") throw new AfterPurchaseError("TOO_LATE_TO_CANCEL");
+    return this.track(input);
   }
 
   /** PUBLIC. The admin-editable return window, for website copy. Unknown tenant → not accepting. */

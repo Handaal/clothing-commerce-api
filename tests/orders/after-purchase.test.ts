@@ -53,6 +53,9 @@ function row(overrides: Partial<TrackedOrderRow> = {}): TrackedOrderRow {
     ],
     returns: { accepting: false, reason: "NOT_YET_DELIVERED", windowDays: 14, windowEndsAt: null },
     returnRequests: [],
+    canCancel: true,
+    deliveryRefused: false,
+    shipment: null,
     ...overrides,
   };
 }
@@ -60,6 +63,7 @@ function row(overrides: Partial<TrackedOrderRow> = {}): TrackedOrderRow {
 function setup(permissionKeys: string[] = []) {
   const repository: AfterPurchaseRepository = {
     track: vi.fn(async () => row()),
+    cancel: vi.fn(async () => "cancelled" as const),
     requestReturn: vi.fn(async () => ({
       request: { reference: "1042-R1", status: "requested" as const },
     })),
@@ -247,6 +251,38 @@ describe("staff return requests", () => {
       {
         code: "RETURN_REQUEST_NOT_FOUND",
       },
+    );
+  });
+});
+
+describe("shopper cancels their own order (SDK 0.79)", () => {
+  const lookup = { tenantId: TENANT, orderReference: "1042", phone: "+201001112223" };
+
+  it("answers with the cancelled order", async () => {
+    const { service, repository } = setup();
+    vi.mocked(repository.track).mockResolvedValueOnce(
+      row({ status: "cancelled", cancelledAt: "2026-11-19T12:00:00.000+00:00", canCancel: false }),
+    );
+    await expect(service.cancel(lookup)).resolves.toMatchObject({
+      stage: "cancelled",
+      canCancel: false,
+    });
+  });
+
+  it("refuses a wrong phone and an order that already left", async () => {
+    const { service, repository } = setup();
+    vi.mocked(repository.cancel).mockResolvedValueOnce("not_found");
+    await expect(service.cancel(lookup)).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
+    vi.mocked(repository.cancel).mockResolvedValueOnce("too_late");
+    await expect(service.cancel(lookup)).rejects.toMatchObject({
+      code: "TOO_LATE_TO_CANCEL",
+      httpStatus: 409,
+    });
+  });
+
+  it("shows a parcel refused at the door as back at the shop, not just cancelled", () => {
+    expect(trackingStage(row({ status: "cancelled", deliveryRefused: true }))).toBe(
+      "returned_to_shop",
     );
   });
 });

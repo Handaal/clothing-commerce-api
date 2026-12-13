@@ -4,6 +4,7 @@ import {
   balanceReminderMessage,
   customerOrderConfirmMessage,
   orderConfirmationMessage,
+  orderDeliveredMessage,
   orderShippedMessage,
   smsLink,
   whatsAppLink,
@@ -111,5 +112,29 @@ describe("balanceReminderMessage", () => {
     expect(
       balanceReminderMessage({ storeName: "Zee", balanceLabel: "EGP 1", language: "ar" }),
     ).toContain("المتبقي من حسابك EGP 1");
+  });
+});
+
+describe("orderDeliveredMessage", () => {
+  it("thanks the customer and never asks for money again", () => {
+    for (const language of ["en", "ar"] as const) {
+      const text = orderDeliveredMessage({ storeName: "Zee", orderReference: "7", language });
+      expect(text).toContain("7");
+      expect(text).not.toMatch(/ready|on its way|جاهز|في الطريق/u);
+    }
+  });
+});
+
+describe("courier details", () => {
+  it("names the courier and tracking number when they are known", () => {
+    const text = orderShippedMessage({
+      storeName: "Zee",
+      orderReference: "7",
+      language: "en",
+      courierName: "Bosta",
+      trackingNumber: "BX-77",
+    });
+    expect(text).toContain("Bosta");
+    expect(text).toContain("BX-77");
   });
 });

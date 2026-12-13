@@ -59,3 +59,9 @@ deny-by-default. No new environment variable or server secret is introduced.
 Run `pnpm typecheck`, `pnpm test`, `pnpm test:openapi`, `pnpm test:sdk`, and the supplier persistence,
 RLS and integration gates. The local persistence gates require Docker Desktop and their isolated,
 ownership-checked Supabase runner; never reset or stop the normal development project to run them.
+
+## Database permissions (migration `20261217120000`)
+
+Recording a purchase locks the receiving location and calls `inventory_private.record_operation`. The function's role,
+`suppliers_writer`, needs UPDATE on one column of `inventory_locations` (PostgreSQL requires it for a row lock) and USAGE
+on `inventory_private`. Both were missing, so every purchase failed outside superuser tests.

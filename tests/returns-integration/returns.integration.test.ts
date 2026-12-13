@@ -254,8 +254,22 @@ describe.sequential("canonical returns over real HTTP and PostgreSQL", () => {
     ]) {
       const denied = createCommerceClient({ baseUrl: url!, getToken: () => token }).withTenant(T);
       await expect(denied.createReturn(command)).rejects.toMatchObject({ status: 403 });
-      await expect(denied.getReturnEligibility(s.order.id)).rejects.toMatchObject({ status: 403 });
+      // At a till it is not refused outright, but nothing happens without a manager's approval.
+      const before = counts();
+      await expect(denied.createReturn({ ...command, registerId: R })).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(counts()).toBe(before);
     }
+    const viewer = (token: string | undefined) =>
+      createCommerceClient({ baseUrl: url!, getToken: () => token }).withTenant(T);
+    // Someone who sells in this branch may see that it needs approval; another branch sees nothing.
+    expect(
+      await viewer(process.env.RETURNS_TEST_DENIED_TOKEN).getReturnEligibility(s.order.id),
+    ).toMatchObject({ approvalRequired: true });
+    await expect(
+      viewer(process.env.RETURNS_TEST_SCOPED_TOKEN).getReturnEligibility(s.order.id),
+    ).rejects.toMatchObject({ status: 403 });
     const result = await client.createReturn(command);
     await expect(
       sdk.withTenant("2a000001-0000-4000-8000-000000000002").getReturn(result.id),
@@ -395,8 +409,46 @@ describe.sequential("canonical returns over real HTTP and PostgreSQL", () => {
     const before = counts();
     await expect(
       client.createReturn(intent(s.order.id, s.order.lines[0].id)),
-    ).rejects.toMatchObject({ code: "REFUND_CONFLICT" });
+    ).rejects.toMatchObject({ code: "REFUND_EXCEEDS_PAID" });
     expect(counts()).toBe(before);
+  });
+  it("refunds a sale paid in cash and InstaPay across both payments", async () => {
+    const s = await client.createPosSale({
+      registerId: R,
+      lines: [{ variantId: V, quantity: 2 }],
+      expectedTotalMinor: 5000,
+      tenders: [
+        { method: "cash", amountMinor: 2000, cashReceivedMinor: 2000 },
+        { method: "instapay", amountMinor: 3000 },
+      ],
+      idempotencyKey: key(),
+    });
+    const eligible = await client.getReturnEligibility(s.order.id);
+    expect(eligible.maxRefundableMinor).toBe(5000);
+    expect(eligible.payments).toMatchObject([
+      { method: "cash", paidMinor: 2000, refundableMinor: 2000 },
+      { method: "instapay", paidMinor: 3000, refundableMinor: 3000 },
+    ]);
+    const command = intent(s.order.id, s.order.lines[0].id, {
+      refundMode: "pending",
+      settlementReference: null,
+      lines: [
+        { orderLineId: s.order.lines[0].id, quantity: 2, reason: "size", disposition: "restock" },
+      ],
+    });
+    const created = await client.createReturn(command);
+    expect(created.refund).toMatchObject({ status: "pending", amountMinor: 5000 });
+    expect(created.refunds).toMatchObject([
+      { method: "cash", amountMinor: 2000, status: "pending" },
+      { method: "instapay", amountMinor: 3000, status: "pending" },
+    ]);
+    const settlement = { returnId: created.id, idempotencyKey: key(), settlementReference: "Till" };
+    const settled = await client.settleRefund(settlement);
+    expect(settled.refund).toMatchObject({ status: "succeeded", amountMinor: 5000 });
+    expect(settled.refunds?.map((part) => part.status)).toEqual(["succeeded", "succeeded"]);
+    expect(await client.settleRefund(settlement)).toEqual(settled);
+    expect(await client.createReturn(command)).toEqual(settled);
+    expect((await client.getOrder(s.order.id)).returns?.refundedMinor).toBe(5000);
   });
   it("ONLINE pending COD has no refundable cash; captured/fulfilled COD uses the same return domain", async () => {
     const receipt = await sdk.checkout({

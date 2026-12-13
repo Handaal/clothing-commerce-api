@@ -1,3 +1,4 @@
+import { ShopOperationError } from "../shop-operations/errors";
 import { z } from "zod";
 
 import type { AuthorizationContext } from "../authorization";
@@ -260,6 +261,7 @@ function mapError(error: unknown, requestId: string, request?: Request): Respons
     error instanceof AttendanceError ||
     error instanceof CashShiftError ||
     error instanceof PosApprovalError ||
+    error instanceof ShopOperationError ||
     error instanceof BackupError ||
     error instanceof PromotionError ||
     error instanceof MerchandisingError ||

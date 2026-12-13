@@ -1608,6 +1608,8 @@ export const CreatePosLoginRequestSchema = z
   })
   .strict();
 
+/** SDK 0.79: give a till sign-in to someone who was added without one. */
+export const AddPosLoginRequestSchema = CreatePosLoginRequestSchema.omit({ displayName: true });
 export const UpdatePosLoginRequestSchema = z
   .object({
     displayName: z.string().trim().min(1).max(120).optional(),
@@ -1643,6 +1645,7 @@ export type PosLoginRequest = z.infer<typeof PosLoginRequestSchema>;
 export type PosOperator = z.infer<typeof PosOperatorSchema>;
 export type PosLoginResponse = z.infer<typeof PosLoginResponseSchema>;
 export type CreatePosLoginRequest = z.infer<typeof CreatePosLoginRequestSchema>;
+export type AddPosLoginRequest = z.infer<typeof AddPosLoginRequestSchema>;
 export type UpdatePosLoginRequest = z.infer<typeof UpdatePosLoginRequestSchema>;
 export type SetPosLoginPinRequest = z.infer<typeof SetPosLoginPinRequestSchema>;
 export type SetPosLoginPinResponse = z.infer<typeof SetPosLoginPinResponseSchema>;

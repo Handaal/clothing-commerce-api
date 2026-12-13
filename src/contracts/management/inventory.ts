@@ -20,6 +20,8 @@ export const InventoryBalanceSchema = z.object({
   brandId: UuidSchema,
   productName: z.string(),
   sku: z.string(),
+  /** SDK 0.79: the chosen size and colour, readable ("M · Navy"). Null when the item has none. */
+  optionSummary: z.string().nullable().optional(),
   barcode: z.string().nullable().optional(),
   onHand: NonNegativeIntegerSchema,
   // Current cost basis and active selling price in minor units; null when unset for the variant.

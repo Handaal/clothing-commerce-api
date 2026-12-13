@@ -6396,7 +6396,7 @@
       "get": {
         "operationId": "getStorefrontSiteText",
         "summary": "getStorefrontSiteText",
-        "description": "Storefront site text (promo bar, home section titles, brand note, sign-up box, footer, SEO, contact, FAQ / Terms / Shipping & returns pages). Requires a tenant-wide catalog.author grant.",
+        "description": "Storefront site text (promo bar, home section titles, brand note, sign-up box, promise boxes, footer, SEO, contact, FAQ / Terms / Shipping & returns pages). Requires a tenant-wide catalog.author grant.",
         "tags": ["storefront-content"],
         "security": [{ "accountToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/TenantIdHeader" }],
@@ -6419,7 +6419,7 @@
       "put": {
         "operationId": "updateStorefrontSiteText",
         "summary": "updateStorefrontSiteText",
-        "description": "Replaces the whole site text document; null or missing keys mean the website's built-in text. Requires a tenant-wide catalog.author grant and Idempotency-Key.",
+        "description": "Replaces the whole site text document; null or missing keys mean the website's built-in text. A missing ar, arabicWebsite or hiddenBoxes keeps the saved choice. Requires a tenant-wide catalog.author grant and Idempotency-Key.",
         "tags": ["storefront-content"],
         "security": [{ "accountToken": [] }],
         "parameters": [
@@ -7896,12 +7896,514 @@
         }
       }
     },
+    "/api/v1/reports/activity": {
+      "get": {
+        "operationId": "getActivityReport",
+        "tags": ["reports"],
+        "summary": "getActivityReport",
+        "description": "SDK 0.79: who did what in the period, newest first: cash in/out of a drawer, closed shifts with their difference, approvals (granted and refused), instant discounts, returns, refunds paid, cancelled and refused orders, customer payments, price changes, stock corrections, expenses, payroll, settings and staff changes. attention=true keeps only what deserves an owner's look. Requires a tenant-wide reports.read grant.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive tenant-local calendar date (YYYY-MM-DD); resolved to a UTC range via the tenant timezone.",
+            "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive tenant-local calendar date (YYYY-MM-DD); resolved to a UTC range via the tenant timezone.",
+            "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "description": "true = only what deserves a look.",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum items per page (1-200, default 50).",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque forward-pagination cursor from a previous page's nextCursor.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ActivityReportResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" }
+        }
+      }
+    },
+    "/api/v1/expenses": {
+      "get": {
+        "operationId": "listExpenses",
+        "tags": ["reports"],
+        "summary": "listExpenses",
+        "description": "SDK 0.79: the shop's running costs (rent, electricity, supplies…) of the period with their total, newest first; removed ones are left out. Requires a tenant-wide reports.read grant.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "startDate",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive tenant-local calendar date (YYYY-MM-DD); resolved to a UTC range via the tenant timezone.",
+            "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive tenant-local calendar date (YYYY-MM-DD); resolved to a UTC range via the tenant timezone.",
+            "schema": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ExpenseListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" }
+        }
+      }
+    },
+    "/api/v1/expenses/{expenseId}": {
+      "put": {
+        "operationId": "recordExpense",
+        "tags": ["settings"],
+        "summary": "Record a shop expense.",
+        "description": "SDK 0.79. The caller makes the id, so sending the same expense again changes nothing; the same id with other details is a 409. Requires settings.manage.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The expense.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RecordExpenseRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The recorded expense.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Expense" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      },
+      "delete": {
+        "operationId": "removeExpense",
+        "tags": ["settings"],
+        "summary": "Remove a shop expense recorded by mistake.",
+        "description": "SDK 0.79. It stops counting but stays in the activity report. Requires settings.manage.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "expenseId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/VoidExpenseResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/delivery-refused": {
+      "post": {
+        "operationId": "refuseDelivery",
+        "tags": ["orders"],
+        "summary": "Record that the customer refused the parcel.",
+        "description": "SDK 0.79. Shipped, unpaid online orders only: closes the order, cancels its cash-on-delivery payment and, with restock, puts the items back where they were shipped from. Recording it twice changes nothing. Requires orders.fulfill on the order's brand. 409 when nothing was shipped, the order was cancelled, or the money was collected (record a return instead).",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "What happened.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RefuseDeliveryRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The refreshed order detail.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderDetailResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/orders/{orderId}/shipment": {
+      "put": {
+        "operationId": "setOrderShipment",
+        "tags": ["orders"],
+        "summary": "Save the courier and tracking number of an online order.",
+        "description": "SDK 0.79. Shown to staff and to the customer on the tracking page; may be corrected later. Requires orders.fulfill on the order's brand.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Courier and tracking number.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SetOrderShipmentRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The refreshed order detail.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OrderDetailResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/pos/approvers": {
+      "get": {
+        "operationId": "listPosApprovers",
+        "tags": ["pos"],
+        "summary": "Who may approve at a till.",
+        "description": "SDK 0.79: active people who may approve a discount or a return on this till and have a PIN or override password, so the cashier picks a name. Never includes the caller. Requires orders.create on the till's branch.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "description": "",
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people who may approve.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PosApproverListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/pos/staff-logins/{membershipId}/add": {
+      "post": {
+        "operationId": "addPosLogin",
+        "tags": ["pos"],
+        "summary": "Give someone already on the team a till sign-in.",
+        "description": "SDK 0.79. Sets a username and PIN, and adds the role, for a person who was added without a sign-in (409 when they already have one). Requires tenant-wide staff.manage; nobody can hand out permissions they do not hold.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          { "$ref": "#/components/parameters/IdempotencyKeyHeader" },
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The sign-in.",
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/AddPosLoginRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The refreshed staff detail.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/StaffDetail" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/inventory/receipts/bulk": {
+      "post": {
+        "operationId": "receiveInventoryMany",
+        "tags": ["inventory"],
+        "summary": "Receive every size of a delivery at once.",
+        "description": "SDK 0.79. One location, up to 200 sizes, all or nothing, in a single stock movement. Requires inventory.receive on the location and an Idempotency-Key.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          { "$ref": "#/components/parameters/IdempotencyKeyHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The delivery.",
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/ReceiveManyRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The recorded delivery.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReceiveManyResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/inventory/unstocked": {
+      "get": {
+        "operationId": "listUnstockedVariants",
+        "tags": ["inventory"],
+        "summary": "Sizes that never had stock at a location.",
+        "description": "SDK 0.79: at most 1,000 active sizes without a stock record at the location, so a new product can be found and received. Requires inventory.read on the location.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "inventoryLocationId",
+            "in": "query",
+            "required": true,
+            "description": "",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Part of a product name, SKU or barcode.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sizes.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UnstockedVariantsResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/products/details": {
+      "get": {
+        "operationId": "listProductDetails",
+        "tags": ["products"],
+        "summary": "List products with their full details.",
+        "description": "SDK 0.79: the product list (same filters, visibility and cursor) with sizes, prices, options, media and codes, so a till loads its shelf in a few requests.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "brandId",
+            "in": "query",
+            "required": false,
+            "description": "Restrict to a single in-tenant brand.",
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Restrict to a product status.",
+            "schema": { "type": "string", "enum": ["draft", "active", "archived"] }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum items per page (1-100, default 25).",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque forward-pagination cursor from a previous page's nextCursor.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of products.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProductDetailListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/storefront/orders/cancel": {
+      "post": {
+        "operationId": "cancelStorefrontOrder",
+        "tags": ["storefront"],
+        "summary": "The shopper cancels their own order.",
+        "description": "Public, unauthenticated (SDK 0.79). Proven by order number and checkout phone, like tracking. Only while nothing was shipped or paid; otherwise 409 TOO_LATE_TO_CANCEL. Releases the reserved stock.",
+        "requestBody": {
+          "required": true,
+          "description": "Tenant, optional brand, order number and phone.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/StorefrontTrackOrderRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cancelled order.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/StorefrontTrackedOrder" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "409": { "$ref": "#/components/responses/Error409" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
     "/api/v1/pos/approvals": {
       "post": {
         "operationId": "requestPosApproval",
         "tags": ["pos"],
         "summary": "A manager approves an over-limit discount or a return at the till.",
-        "description": "The manager types their POS username and override password on the till. Answers with a one-use approval id (10 minutes) for the sale's or return's approvalId. Five wrong tries on a till lock it for 10 minutes (429).",
+        "description": "The manager picks their name and types their till PIN or override password. Answers with a one-use approval id (10 minutes) for the sale's or return's approvalId. Five wrong tries on a till lock it for 10 minutes (429).",
         "security": [{ "accountToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/TenantIdHeader" }],
         "requestBody": {
@@ -10758,6 +11260,7 @@
           "status": { "type": "string", "const": "accepted" },
           "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
           "amountMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "debtCreditMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
           "inventoryLocationId": {
             "anyOf": [
               {
@@ -10825,16 +11328,24 @@
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
               "paymentId": {
-                "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  { "type": "null" }
+                ]
               },
               "returnId": {
                 "type": "string",
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
-              "method": { "type": "string", "enum": ["cash", "cash_on_delivery", "electronic"] },
+              "method": {
+                "type": "string",
+                "enum": ["cash", "cash_on_delivery", "electronic", "card", "instapay", "wallet"]
+              },
               "status": { "type": "string", "enum": ["pending", "succeeded", "failed"] },
               "amountMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
               "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
@@ -10862,6 +11373,65 @@
               "settledAt"
             ],
             "additionalProperties": false
+          },
+          "refunds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "paymentId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "returnId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": ["cash", "cash_on_delivery", "electronic", "card", "instapay", "wallet"]
+                },
+                "status": { "type": "string", "enum": ["pending", "succeeded", "failed"] },
+                "amountMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                "settlementReference": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "settledAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "paymentId",
+                "returnId",
+                "method",
+                "status",
+                "amountMinor",
+                "currency",
+                "settlementReference",
+                "settledAt"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -10894,6 +11464,50 @@
           "eligible": { "type": "boolean" },
           "reason": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "maxRefundableMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "debt": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "owedMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "balancePaidMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "balanceMethod": {
+                    "type": "string",
+                    "enum": ["cash", "cash_on_delivery", "electronic", "card", "instapay", "wallet"]
+                  }
+                },
+                "required": ["owedMinor", "balancePaidMinor", "balanceMethod"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "approvalRequired": { "type": "boolean" },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "paymentId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "method": {
+                  "type": "string",
+                  "enum": ["cash", "cash_on_delivery", "electronic", "card", "instapay", "wallet"]
+                },
+                "paidMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "refundableMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["paymentId", "method", "paidMinor", "refundableMinor"],
+              "additionalProperties": false
+            }
+          },
           "policy": {
             "type": "object",
             "properties": {
@@ -11014,6 +11628,7 @@
                 "status": { "type": "string", "const": "accepted" },
                 "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
                 "amountMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                "debtCreditMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "inventoryLocationId": {
                   "anyOf": [
                     {
@@ -11089,9 +11704,14 @@
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
                     "paymentId": {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        { "type": "null" }
+                      ]
                     },
                     "returnId": {
                       "type": "string",
@@ -11100,7 +11720,14 @@
                     },
                     "method": {
                       "type": "string",
-                      "enum": ["cash", "cash_on_delivery", "electronic"]
+                      "enum": [
+                        "cash",
+                        "cash_on_delivery",
+                        "electronic",
+                        "card",
+                        "instapay",
+                        "wallet"
+                      ]
                     },
                     "status": { "type": "string", "enum": ["pending", "succeeded", "failed"] },
                     "amountMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
@@ -11129,6 +11756,78 @@
                     "settledAt"
                   ],
                   "additionalProperties": false
+                },
+                "refunds": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "paymentId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "returnId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "cash",
+                          "cash_on_delivery",
+                          "electronic",
+                          "card",
+                          "instapay",
+                          "wallet"
+                        ]
+                      },
+                      "status": { "type": "string", "enum": ["pending", "succeeded", "failed"] },
+                      "amountMinor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                      "settlementReference": {
+                        "anyOf": [{ "type": "string" }, { "type": "null" }]
+                      },
+                      "settledAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "paymentId",
+                      "returnId",
+                      "method",
+                      "status",
+                      "amountMinor",
+                      "currency",
+                      "settlementReference",
+                      "settledAt"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
@@ -13085,6 +13784,16 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "returnedValueMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "returnedProfitMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -14609,6 +15318,638 @@
         "required": ["registerId", "kind", "amountMinor", "reason", "occurredAt"],
         "additionalProperties": false
       },
+      "ActivityReportResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "cash_in",
+                    "cash_out",
+                    "shift_closed",
+                    "approval_granted",
+                    "approval_refused",
+                    "discount",
+                    "return",
+                    "refund_paid",
+                    "order_cancelled",
+                    "delivery_refused",
+                    "customer_payment",
+                    "price_changed",
+                    "stock_adjusted",
+                    "expense",
+                    "payroll_paid",
+                    "setting_changed",
+                    "staff_changed"
+                  ]
+                },
+                "attention": { "type": "boolean" },
+                "actorName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "amountMinor": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                "details": {
+                  "type": "object",
+                  "properties": {
+                    "reason": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "orderId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "orderNumber": { "type": "string" },
+                    "productId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "productName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "sku": { "type": "string" },
+                    "customerName": { "type": "string" },
+                    "method": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "percent": { "anyOf": [{ "type": "number" }, { "type": "null" }] },
+                    "units": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "previousMinor": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "expectedMinor": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        { "type": "null" }
+                      ]
+                    },
+                    "countedMinor": {
+                      "anyOf": [
+                        { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "shiftNumber": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                    "approvalFor": { "type": "string" },
+                    "requestedBy": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "category": { "type": "string" },
+                    "setting": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "fields": { "type": "array", "items": { "type": "string" } },
+                    "action": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "staffName": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "at",
+                "kind",
+                "attention",
+                "actorName",
+                "amountMinor",
+                "currency",
+                "details"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "pageInfo": {
+            "type": "object",
+            "properties": {
+              "nextCursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "hasMore": { "type": "boolean" }
+            },
+            "required": ["nextCursor", "hasMore"],
+            "additionalProperties": false
+          },
+          "period": {
+            "type": "object",
+            "properties": {
+              "timezone": { "type": "string" },
+              "fromInclusive": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              },
+              "toExclusive": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+              }
+            },
+            "required": ["timezone", "fromInclusive", "toExclusive"],
+            "additionalProperties": false
+          },
+          "totalCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "attentionCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        "required": ["items", "pageInfo", "period", "totalCount", "attentionCount"],
+        "additionalProperties": false
+      },
+      "ExpenseListResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "spentOn": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "rent",
+                    "utilities",
+                    "supplies",
+                    "marketing",
+                    "delivery",
+                    "maintenance",
+                    "other"
+                  ]
+                },
+                "amountMinor": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "byName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                }
+              },
+              "required": [
+                "id",
+                "spentOn",
+                "category",
+                "amountMinor",
+                "currency",
+                "note",
+                "byName",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totalMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+        },
+        "required": ["items", "totalMinor", "currency"],
+        "additionalProperties": false
+      },
+      "RecordExpenseRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "spentOn": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "category": {
+            "type": "string",
+            "enum": [
+              "rent",
+              "utilities",
+              "supplies",
+              "marketing",
+              "delivery",
+              "maintenance",
+              "other"
+            ]
+          },
+          "amountMinor": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "note": { "anyOf": [{ "type": "string", "maxLength": 300 }, { "type": "null" }] }
+        },
+        "required": ["spentOn", "category", "amountMinor"],
+        "additionalProperties": false
+      },
+      "Expense": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "spentOn": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "category": {
+            "type": "string",
+            "enum": [
+              "rent",
+              "utilities",
+              "supplies",
+              "marketing",
+              "delivery",
+              "maintenance",
+              "other"
+            ]
+          },
+          "amountMinor": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+          "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+          "note": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "byName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "spentOn",
+          "category",
+          "amountMinor",
+          "currency",
+          "note",
+          "byName",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "VoidExpenseResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": { "removed": { "type": "boolean" } },
+        "required": ["removed"],
+        "additionalProperties": false
+      },
+      "RefuseDeliveryRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "restock": { "type": "boolean" },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 500 }
+        },
+        "required": ["restock"],
+        "additionalProperties": false
+      },
+      "SetOrderShipmentRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "courierName": { "anyOf": [{ "type": "string", "maxLength": 80 }, { "type": "null" }] },
+          "trackingNumber": { "anyOf": [{ "type": "string", "maxLength": 80 }, { "type": "null" }] }
+        },
+        "required": ["courierName", "trackingNumber"],
+        "additionalProperties": false
+      },
+      "ReceiveManyRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "inventoryLocationId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "lines": {
+            "minItems": 1,
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "variantId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "quantity": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+              },
+              "required": ["variantId", "quantity"],
+              "additionalProperties": false
+            }
+          },
+          "supplierId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "supplierReference": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "note": { "type": "string", "minLength": 1, "maxLength": 500 }
+        },
+        "required": ["inventoryLocationId", "lines"],
+        "additionalProperties": false
+      },
+      "ReceiveManyResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "totalQuantity": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        },
+        "required": ["operationId", "totalQuantity"],
+        "additionalProperties": false
+      },
+      "UnstockedVariantsResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "variantId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "productId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "brandId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "productName": { "type": "string" },
+                "sku": { "type": "string" },
+                "barcode": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "optionSummary": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                "unitCostMinor": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "sellingPriceMinor": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "variantId",
+                "productId",
+                "brandId",
+                "productName",
+                "sku",
+                "barcode",
+                "optionSummary",
+                "unitCostMinor",
+                "sellingPriceMinor"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      },
+      "ProductDetailListResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "product": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": { "type": "string" },
+                    "styleCode": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                    "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+                    "brandId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "storefrontStatus": { "type": "string", "enum": ["unpublished", "published"] }
+                  },
+                  "required": ["id", "name", "styleCode", "status", "brandId"],
+                  "additionalProperties": false
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "sku": { "type": "string" },
+                      "barcode": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                      "displayName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                      "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+                      "optionValues": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "optionId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "valueId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            }
+                          },
+                          "required": ["optionId", "valueId"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["id", "sku", "displayName", "status"],
+                    "additionalProperties": false
+                  }
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": { "type": "string" },
+                      "values": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "value": { "type": "string" },
+                            "swatchHex": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                            "position": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": ["id", "value"],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["id", "name", "values"],
+                    "additionalProperties": false
+                  }
+                },
+                "prices": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "variantId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                      "amountMinor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["variantId", "currency", "amountMinor"],
+                    "additionalProperties": false
+                  }
+                },
+                "categoryIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "vendorId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["product", "variants", "options", "prices"],
+              "additionalProperties": false
+            }
+          },
+          "pageInfo": {
+            "type": "object",
+            "properties": {
+              "nextCursor": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "hasMore": { "type": "boolean" }
+            },
+            "required": ["nextCursor", "hasMore"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["items", "pageInfo"],
+        "additionalProperties": false
+      },
+      "PosApproverListResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "username": { "type": "string" },
+                "displayName": { "type": "string" },
+                "kinds": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["discount", "refund"] }
+                },
+                "hasPin": { "type": "boolean" },
+                "hasPassword": { "type": "boolean" }
+              },
+              "required": ["username", "displayName", "kinds", "hasPin", "hasPassword"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      },
+      "AddPosLoginRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "username": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,30}$" },
+          "pin": { "type": "string", "minLength": 4, "pattern": "^[0-9]+$" },
+          "roleId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "accessScopeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "posRole": { "type": "string", "enum": ["admin", "cashier"] },
+          "posPermissions": {
+            "default": [],
+            "maxItems": 64,
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        },
+        "required": ["username", "pin", "roleId", "accessScopeId", "posRole", "posPermissions"],
+        "additionalProperties": false
+      },
       "PosApprovalRequest": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -14620,9 +15961,11 @@
           },
           "kind": { "type": "string", "enum": ["discount", "refund"] },
           "username": { "type": "string", "minLength": 1, "maxLength": 100 },
-          "password": { "type": "string", "minLength": 1, "maxLength": 500 }
+          "password": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "pin": { "type": "string", "pattern": "^\\d{4,200}$" },
+          "amountMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
         },
-        "required": ["registerId", "kind", "username", "password"],
+        "required": ["registerId", "kind", "username"],
         "additionalProperties": false
       },
       "PosApprovalResponse": {
@@ -16911,6 +18254,7 @@
           },
           "productName": { "type": "string" },
           "sku": { "type": "string" },
+          "optionSummary": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "barcode": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "onHand": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
           "unitCostMinor": {
@@ -16972,6 +18316,7 @@
                 },
                 "productName": { "type": "string" },
                 "sku": { "type": "string" },
+                "optionSummary": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "barcode": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                 "onHand": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
                 "unitCostMinor": {
@@ -18325,6 +19670,7 @@
             "type": "string",
             "enum": [
               "cancelled",
+              "returned_to_shop",
               "placed",
               "confirmed",
               "partially_shipped",
@@ -18395,6 +19741,21 @@
           "recipientName": { "type": "string" },
           "deliveryCity": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "deliveryRegion": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "canCancel": { "type": "boolean" },
+          "shipment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "courierName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "trackingNumber": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                },
+                "required": ["courierName", "trackingNumber"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -21048,6 +22409,51 @@
               "collectionsLink": {
                 "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 40 }, { "type": "null" }]
               },
+              "trustCodTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustCodBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustDeliveryTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustDeliveryBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustReturnsTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustReturnsBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustWhatsappTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustWhatsappBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustHelpTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustHelpBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
               "brandNoteEyebrow": {
                 "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 60 }, { "type": "null" }]
               },
@@ -21344,6 +22750,66 @@
                           { "type": "null" }
                         ]
                       },
+                      "trustCodTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustCodBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustDeliveryTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustDeliveryBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustReturnsTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustReturnsBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustWhatsappTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustWhatsappBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustHelpTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustHelpBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
                       "brandNoteEyebrow": {
                         "anyOf": [
                           { "type": "string", "minLength": 1, "maxLength": 60 },
@@ -21554,7 +23020,17 @@
                   { "type": "null" }
                 ]
               },
-              "arabicWebsite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+              "arabicWebsite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+              "hiddenBoxes": {
+                "anyOf": [
+                  {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["cod", "delivery", "returns", "help"] }
+                  },
+                  { "type": "null" }
+                ]
+              }
             },
             "additionalProperties": false
           },
@@ -21810,6 +23286,51 @@
               "collectionsLink": {
                 "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 40 }, { "type": "null" }]
               },
+              "trustCodTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustCodBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustDeliveryTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustDeliveryBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustReturnsTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustReturnsBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustWhatsappTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustWhatsappBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustHelpTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustHelpBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
               "brandNoteEyebrow": {
                 "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 60 }, { "type": "null" }]
               },
@@ -22106,6 +23627,66 @@
                           { "type": "null" }
                         ]
                       },
+                      "trustCodTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustCodBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustDeliveryTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustDeliveryBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustReturnsTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustReturnsBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustWhatsappTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustWhatsappBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustHelpTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustHelpBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
                       "brandNoteEyebrow": {
                         "anyOf": [
                           { "type": "string", "minLength": 1, "maxLength": 60 },
@@ -22316,7 +23897,17 @@
                   { "type": "null" }
                 ]
               },
-              "arabicWebsite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+              "arabicWebsite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+              "hiddenBoxes": {
+                "anyOf": [
+                  {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["cod", "delivery", "returns", "help"] }
+                  },
+                  { "type": "null" }
+                ]
+              }
             },
             "additionalProperties": false
           }
@@ -22398,6 +23989,51 @@
               "collectionsLink": {
                 "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 40 }, { "type": "null" }]
               },
+              "trustCodTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustCodBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustDeliveryTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustDeliveryBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustReturnsTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustReturnsBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustWhatsappTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustWhatsappBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
+              "trustHelpTitle": {
+                "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }]
+              },
+              "trustHelpBody": {
+                "anyOf": [
+                  { "type": "string", "minLength": 1, "maxLength": 200 },
+                  { "type": "null" }
+                ]
+              },
               "brandNoteEyebrow": {
                 "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 60 }, { "type": "null" }]
               },
@@ -22694,6 +24330,66 @@
                           { "type": "null" }
                         ]
                       },
+                      "trustCodTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustCodBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustDeliveryTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustDeliveryBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustReturnsTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustReturnsBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustWhatsappTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustWhatsappBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustHelpTitle": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 80 },
+                          { "type": "null" }
+                        ]
+                      },
+                      "trustHelpBody": {
+                        "anyOf": [
+                          { "type": "string", "minLength": 1, "maxLength": 200 },
+                          { "type": "null" }
+                        ]
+                      },
                       "brandNoteEyebrow": {
                         "anyOf": [
                           { "type": "string", "minLength": 1, "maxLength": 60 },
@@ -22904,7 +24600,17 @@
                   { "type": "null" }
                 ]
               },
-              "arabicWebsite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] }
+              "arabicWebsite": { "anyOf": [{ "type": "boolean" }, { "type": "null" }] },
+              "hiddenBoxes": {
+                "anyOf": [
+                  {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["cod", "delivery", "returns", "help"] }
+                  },
+                  { "type": "null" }
+                ]
+              }
             },
             "additionalProperties": false
           }
@@ -23481,7 +25187,8 @@
               },
               { "type": "null" }
             ]
-          }
+          },
+          "deliveryRefused": { "type": "boolean" }
         },
         "required": [
           "id",
@@ -23572,7 +25279,8 @@
                     },
                     { "type": "null" }
                   ]
-                }
+                },
+                "deliveryRefused": { "type": "boolean" }
               },
               "required": [
                 "id",
@@ -23685,6 +25393,31 @@
             "type": "object",
             "properties": {
               "deliveryFeeMinor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "grossSubtotalMinor": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "discountTotalMinor": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "deliveryRefusedAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+              "shipment": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "courierName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                      "trackingNumber": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                    },
+                    "required": ["courierName", "trackingNumber"],
+                    "additionalProperties": false
+                  },
+                  { "type": "null" }
+                ]
+              },
               "customerId": {
                 "anyOf": [
                   {
@@ -23909,7 +25642,8 @@
                   },
                   { "type": "null" }
                 ]
-              }
+              },
+              "deliveryRefused": { "type": "boolean" }
             },
             "required": [
               "id",
@@ -31178,7 +32912,8 @@
               "required": ["code", "name", "feeMinor"],
               "additionalProperties": false
             }
-          }
+          },
+          "cashOnDelivery": { "type": "boolean" }
         },
         "required": ["currency", "freeDeliveryThresholdMinor", "zones"],
         "additionalProperties": false

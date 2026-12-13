@@ -18,8 +18,11 @@ server-derived amount/currency and timestamp. The Return links to its canonical 
 one exists. Its policy snapshot records the settings used at acceptance. Source is audit metadata,
 never an authorization credential.
 
-Each accepted Return has exactly one Refund referencing that Return and its original Payment, with
-composite tenant/order foreign keys. `pending` means settlement is still owed; `succeeded` means
+Each accepted Return has one Refund per original Payment it gives money back to (SDK 0.78; one for a
+sale paid one way), with composite tenant/order foreign keys. The amount is allocated to the captured
+payments in the order they were taken, each up to what is left on it. In the API `refund` is the whole
+refund (total amount, combined status) and `refunds` lists the parts; `payments` on the eligibility
+response shows what is left on each payment. All parts are settled together by one settlement command. `pending` means settlement is still owed; `succeeded` means
 settlement has been recorded. `failed` is reserved for verified future provider outcomes and still
 reserves the amount. There is no hard delete or withdrawal API that could free quantities for replay.
 
@@ -36,8 +39,8 @@ OrderLine snapshot. Current catalog prices, client prices, submitted totals, act
 IDs cannot override it. This matches the current no-discount/no-tax allocation contract; a future
 discount or tax engine must extend the original pricing allocation before extending this formula.
 
-The payment ceiling is `min(original captured payment amount, original order total) - all committed
-refund amounts`. Pending and failed refunds count too: they cannot release money for another refund
+The payment ceiling is `min(sum of captured payments, original order total) - all committed refund
+amounts`. A return worth more is refused with `REFUND_EXCEEDS_PAID` (409). Pending and failed refunds count too: they cannot release money for another refund
 while returned merchandise is already recorded. Quantity and monetary ceilings are checked separately
 inside the same serialized transaction. No rounding, percentage refund or price override is invented.
 
@@ -135,7 +138,7 @@ refund state, reason and disposition. History uses ascending stable UUID cursor 
 items and caps at 100. It is not a report or a globally complete first page.
 
 Expected errors include `RETURN_NOT_FOUND` (404), `INVALID_RETURN` (400),
-`RETURN_QUANTITY_EXCEEDED`, `REFUND_CONFLICT`, `IDEMPOTENCY_CONFLICT` (409), and explicit policy,
+`RETURN_QUANTITY_EXCEEDED`, `REFUND_CONFLICT`, `REFUND_EXCEEDS_PAID`, `IDEMPOTENCY_CONFLICT` (409), and explicit policy,
 payment, line-containment and location errors (422). Existing permission/scope errors remain 403.
 Raw SQL messages, credentials and customer data never appear in errors.
 
@@ -168,3 +171,13 @@ replay and rollback; mock tests cannot establish these invariants. Append future
 than editing deployed history. Unknown 500 errors require server-side investigation; do not expose DB
 diagnostics. A policy rejection is not a transport retry, and an ambiguous timeout must reuse the same
 key. See [validation](../development/phase-2m-validation.md) for executed tests and operational notes.
+
+## Sales with a balance and cashier returns (SDK 0.79, migration `20261217120000`)
+
+- **Instalment sales** can be returned before they are fully paid. What is returned first comes off what the
+  customer still owes on that sale (`customer_debt_credits`, shown as `debtCreditMinor`); only the rest is
+  refunded. Money the customer paid later towards the balance is refundable too; such a refund has no original
+  payment (`refunds.payment_id` is null). A lock on the customer stops a paydown and a return using one balance.
+- **Cashiers** start a return at the till. When the shop asks for approval, a manager or the owner approves with
+  their till PIN (`GET /pos/approvers` lists who can); the server checks the approval again and uses it once.
+- A parcel the customer refused at the door is not a return: see [order lifecycle](../orders/order-lifecycle.md).

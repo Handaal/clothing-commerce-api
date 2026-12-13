@@ -95,3 +95,10 @@ payments at a till count toward its drawer. Older clients and earlier records ha
   count is sent. The receipt page can preview it.
 - **Clock out everyone** (a checkbox when ending a shift) ends the attendance of every staff member still
   clocked in (needs attendance.manage).
+
+## Since 0.79.0: limits and alerts
+
+- Cash taken out now can never be more than the drawer holds. A movement made offline and synced later is always
+  stored, because the cash already left.
+- A wrong movement is undone by its opposite; both stay in the report.
+- A drawer that does not match sends one alert to the phones of people who may read reports.

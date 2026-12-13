@@ -309,6 +309,7 @@ export {
   PosOperatorSchema,
   PosOperatorRoleSchema,
   PosLoginResponseSchema,
+  AddPosLoginRequestSchema,
   CreatePosLoginRequestSchema,
   UpdatePosLoginRequestSchema,
   SetPosLoginPinRequestSchema,
@@ -383,6 +384,7 @@ export {
   type PosLoginRequest,
   type PosOperator,
   type PosLoginResponse,
+  type AddPosLoginRequest,
   type CreatePosLoginRequest,
   type UpdatePosLoginRequest,
   type SetPosLoginPinRequest,
@@ -439,6 +441,8 @@ export * from "./management/payroll-cycle";
 export * from "./management/attendance";
 
 export * from "./management/attendance-payroll";
+
+export * from "./management/shop-operations";
 
 export * from "./management/reporting";
 

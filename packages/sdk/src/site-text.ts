@@ -1,6 +1,7 @@
 import type {
   SiteText,
   SiteTextArabic,
+  SiteTextBoxId,
   SiteTextFaqItem,
   SiteTextSection,
 } from "../../../src/contracts/storefront/site-text";
@@ -134,6 +135,76 @@ export const SITE_TEXT_FIELDS: Readonly<
     kind: "text",
     max: 40,
     label: L("Collections — link text", "المجموعات — نص الرابط"),
+  },
+  trustCodTitle: {
+    kind: "text",
+    max: 80,
+    label: L("Cash on delivery box — title", "صندوق الدفع عند الاستلام — العنوان"),
+  },
+  trustCodBody: {
+    kind: "text",
+    max: 200,
+    label: L("Cash on delivery box — text", "صندوق الدفع عند الاستلام — النص"),
+  },
+  trustDeliveryTitle: {
+    kind: "text",
+    max: 80,
+    label: L("Delivery box — title", "صندوق التوصيل — العنوان"),
+    hint: L(
+      "{freeDeliveryOver} = your free-delivery amount. With no amount set, the website says “Delivery across Egypt” instead.",
+      "‎{freeDeliveryOver}‎ = حد التوصيل المجاني. إذا لم تحدد مبلغًا، يعرض الموقع «التوصيل لجميع أنحاء مصر» بدلًا منه.",
+    ),
+  },
+  trustDeliveryBody: {
+    kind: "text",
+    max: 200,
+    label: L("Delivery box — text", "صندوق التوصيل — النص"),
+    hint: L(
+      "{deliveryFrom} = your cheapest delivery fee. With no fees set, the website says the courier will call instead.",
+      "‎{deliveryFrom}‎ = أقل رسوم توصيل لديك. إذا لم تحدد رسومًا، يعرض الموقع أن المندوب سيتصل بدلًا منه.",
+    ),
+  },
+  trustReturnsTitle: {
+    kind: "text",
+    max: 80,
+    label: L("Returns box — title", "صندوق الاسترجاع — العنوان"),
+    hint: L(
+      "{returnDays} = your return window in days. With no window set, the website says “Easy returns” instead.",
+      "‎{returnDays}‎ = مدة الاسترجاع بالأيام. إذا لم تحدد مدة، يعرض الموقع «استرجاع سهل» بدلًا منه.",
+    ),
+  },
+  trustReturnsBody: {
+    kind: "text",
+    max: 200,
+    label: L("Returns box — text", "صندوق الاسترجاع — النص"),
+    hint: L("[Text](/path) makes a link.", "‎[نص](/path)‎ ينشئ رابطًا."),
+  },
+  trustWhatsappTitle: {
+    kind: "text",
+    max: 80,
+    label: L("Help box with WhatsApp — title", "صندوق المساعدة مع واتساب — العنوان"),
+    hint: L(
+      "Shown when you have a WhatsApp number (set it under Contact details).",
+      "يظهر عند وجود رقم واتساب (أضفه في بيانات التواصل).",
+    ),
+  },
+  trustWhatsappBody: {
+    kind: "text",
+    max: 200,
+    label: L("Help box with WhatsApp — text", "صندوق المساعدة مع واتساب — النص"),
+    hint: L("The whole text opens a WhatsApp chat.", "النص كله يفتح محادثة واتساب."),
+  },
+  trustHelpTitle: {
+    kind: "text",
+    max: 80,
+    label: L("Help box without WhatsApp — title", "صندوق المساعدة بدون واتساب — العنوان"),
+    hint: L("Shown when there is no WhatsApp number.", "يظهر عند عدم وجود رقم واتساب."),
+  },
+  trustHelpBody: {
+    kind: "text",
+    max: 200,
+    label: L("Help box without WhatsApp — text", "صندوق المساعدة بدون واتساب — النص"),
+    hint: L("[Text](/path) makes a link.", "‎[نص](/path)‎ ينشئ رابطًا."),
   },
   brandNoteEyebrow: {
     kind: "text",
@@ -303,6 +374,42 @@ export interface SiteTextGroup {
   fields: readonly (SiteTextTextKey | SiteTextListKey)[];
 }
 
+export interface SiteTextBox {
+  id: SiteTextBoxId;
+  label: Bilingual;
+  fields: readonly SiteTextTextKey[];
+}
+
+/**
+ * SDK 0.77: the home page promise boxes. Both editors show one block per box: its show/hide switch
+ * (`hiddenBoxes`), then its texts. The website also leaves a box out by itself when it would be untrue:
+ * cash on delivery when that is switched off, returns when the store does not accept them.
+ */
+export const SITE_TEXT_BOXES: readonly SiteTextBox[] = [
+  {
+    id: "cod",
+    label: L("Cash on delivery box", "صندوق الدفع عند الاستلام"),
+    fields: ["trustCodTitle", "trustCodBody"],
+  },
+  {
+    id: "delivery",
+    label: L("Delivery box", "صندوق التوصيل"),
+    fields: ["trustDeliveryTitle", "trustDeliveryBody"],
+  },
+  {
+    id: "returns",
+    label: L("Returns box", "صندوق الاسترجاع"),
+    fields: ["trustReturnsTitle", "trustReturnsBody"],
+  },
+  {
+    id: "help",
+    label: L("Help box", "صندوق المساعدة"),
+    fields: ["trustWhatsappTitle", "trustWhatsappBody", "trustHelpTitle", "trustHelpBody"],
+  },
+];
+/** The editor group that holds the promise boxes (rendered box by box). */
+export const SITE_TEXT_BOX_GROUP_ID = "promises";
+
 /** Editor sections, in the order a store owner meets them on the website. */
 export const SITE_TEXT_GROUPS: readonly SiteTextGroup[] = [
   {
@@ -330,6 +437,11 @@ export const SITE_TEXT_GROUPS: readonly SiteTextGroup[] = [
       "emptyStoreTitle",
       "emptyStoreBody",
     ],
+  },
+  {
+    id: SITE_TEXT_BOX_GROUP_ID,
+    label: L("Home page promise boxes", "صناديق الوعود في الصفحة الرئيسية"),
+    fields: SITE_TEXT_BOXES.flatMap((box) => box.fields),
   },
   {
     id: "brand",
@@ -408,6 +520,16 @@ export const SITE_TEXT_DEFAULTS: Readonly<Record<SiteTextTextKey, string>> = {
   collectionsEyebrow: "Drops & edits",
   collectionsTitle: "Shop the edits",
   collectionsLink: "All collections",
+  trustCodTitle: "Cash on delivery",
+  trustCodBody: "Pay the courier when your order arrives.",
+  trustDeliveryTitle: "Free delivery over {freeDeliveryOver}",
+  trustDeliveryBody: "Otherwise from {deliveryFrom}, by governorate.",
+  trustReturnsTitle: "{returnDays}-day returns",
+  trustReturnsBody: "Not right? [See how returns work](/shipping-returns).",
+  trustWhatsappTitle: "Help on WhatsApp",
+  trustWhatsappBody: "Message us about sizes or orders",
+  trustHelpTitle: "Real people, quick answers",
+  trustHelpBody: "[Get in touch](/contact) about sizes or orders.",
   brandNoteEyebrow: "{storeName}",
   brandNoteTitle: "Everyday menswear, minus the guesswork.",
   brandNoteBody:
@@ -833,18 +955,28 @@ export function buildSiteTextArabicRequest(form: SiteTextForm): SiteTextArabic |
 /**
  * SDK 0.73: the whole PUT body from the English and Arabic editor states. SDK 0.75: pass
  * `arabicWebsite` to save the Arabic-website switch too (left out, the saved choice is kept).
+ * SDK 0.77: the same for `hiddenBoxes`, the promise boxes switched off.
  */
 export function buildSiteTextDocument(
   english: SiteTextForm,
   arabic: SiteTextForm,
   arabicWebsite?: boolean,
+  hiddenBoxes?: readonly SiteTextBoxId[],
 ): SiteText {
   const doc: SiteText = {
     ...buildSiteTextRequest(english),
     ar: buildSiteTextArabicRequest(arabic),
   };
   if (arabicWebsite !== undefined) doc.arabicWebsite = arabicWebsite;
+  // Always in website order, so switching a box off and on again is not a change.
+  if (hiddenBoxes !== undefined)
+    doc.hiddenBoxes = SITE_TEXT_BOXES.map((box) => box.id).filter((id) => hiddenBoxes.includes(id));
   return doc;
+}
+
+/** SDK 0.77: the promise boxes the owner switched off (none by default). */
+export function hiddenSiteTextBoxes(document: SiteText | null | undefined): SiteTextBoxId[] {
+  return [...(document?.hiddenBoxes ?? [])];
 }
 
 /**

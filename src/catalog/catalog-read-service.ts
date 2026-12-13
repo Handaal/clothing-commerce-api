@@ -75,6 +75,21 @@ export class CatalogReadService {
     );
   }
 
+  /** SDK 0.79: one page of products with their full detail (same filters and visibility as the list). */
+  async listProductDetails(
+    context: AuthorizationContext,
+    params: ProductListParams,
+  ): Promise<Paginated<ProductDetailResponse>> {
+    const page = await this.listProducts(context, params);
+    const details = await Promise.all(
+      page.items.map((product) => this.repository.loadProductDetail(context.tenant.id, product.id)),
+    );
+    return {
+      items: details.filter((detail): detail is ProductDetailResponse => detail !== null),
+      pageInfo: page.pageInfo,
+    };
+  }
+
   async getProduct(
     context: AuthorizationContext,
     productId: string,

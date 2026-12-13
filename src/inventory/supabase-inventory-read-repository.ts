@@ -10,6 +10,13 @@ import type {
 
 const IdRowSchema = z.object({ id: z.string().uuid() });
 const BarcodeRowSchema = z.object({ variant_id: z.string().uuid(), value: z.string() });
+const OptionRowSchema = z.object({
+  variant_id: z.string().uuid(),
+  product_option_values: z.object({
+    display_value: z.string(),
+    product_options: z.object({ position: z.number().int() }),
+  }),
+});
 const ThresholdRowSchema = z.object({ low_stock_threshold: z.number().int() });
 
 // One joined statement: the on-hand balance plus the variant SKU/cost, the product identity (id, brand,
@@ -23,6 +30,7 @@ const BalanceListRowSchema = z.object({
   version: z.union([z.number(), z.string()]),
   product_variants: z.object({
     sku: z.string(),
+    display_name: z.string().nullable(),
     unit_cost_minor: z.union([z.number(), z.string()]).nullable(),
     products: z.object({ id: z.string().uuid(), brand_id: z.string().uuid(), name: z.string() }),
     variant_prices: z.array(z.object({ amount_minor: z.union([z.number(), z.string()]) })),
@@ -74,11 +82,39 @@ export class SupabaseInventoryReadRepository implements InventoryReadRepository 
     return rows[0]!.low_stock_threshold;
   }
 
+  /** "M · Navy" per variant, in the product's own option order. */
+  private async optionSummaries(
+    tenantId: string,
+    variantIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    if (variantIds.length === 0) return result;
+    const { data, error } = await this.client
+      .from("variant_option_values")
+      .select(
+        "variant_id,product_option_values!inner(display_value,product_options!inner(position))",
+      )
+      .eq("tenant_id", tenantId)
+      .in("variant_id", [...variantIds]);
+    requireNoQueryError(error);
+    const rows = parseRows(OptionRowSchema, data).sort(
+      (a, b) =>
+        a.product_option_values.product_options.position -
+        b.product_option_values.product_options.position,
+    );
+    for (const row of rows) {
+      const value = row.product_option_values.display_value;
+      const current = result.get(row.variant_id);
+      result.set(row.variant_id, current ? `${current} · ${value}` : value);
+    }
+    return result;
+  }
+
   async listBalances(query: InventoryListQuery): Promise<InventoryListRow[]> {
     let request = this.client
       .from("inventory_balances")
       .select(
-        "inventory_location_id,variant_id,on_hand_quantity,version,product_variants!inner(sku,unit_cost_minor,products!inner(id,brand_id,name),variant_prices(amount_minor))",
+        "inventory_location_id,variant_id,on_hand_quantity,version,product_variants!inner(sku,display_name,unit_cost_minor,products!inner(id,brand_id,name),variant_prices(amount_minor))",
       )
       .eq("tenant_id", query.tenantId)
       // Only the active price row contributes the selling price; archived history is excluded.
@@ -124,6 +160,8 @@ export class SupabaseInventoryReadRepository implements InventoryReadRepository 
       parseRows(BarcodeRowSchema, barcodeResult.data).map((row) => [row.variant_id, row.value]),
     );
 
+    const options = await this.optionSummaries(query.tenantId, variantIds);
+
     return balances.map((row) => ({
       balance: {
         inventoryLocationId: row.inventory_location_id,
@@ -132,6 +170,7 @@ export class SupabaseInventoryReadRepository implements InventoryReadRepository 
         brandId: row.product_variants.products.brand_id,
         productName: row.product_variants.products.name,
         sku: row.product_variants.sku,
+        optionSummary: options.get(row.variant_id) ?? row.product_variants.display_name,
         barcode: barcodes.get(row.variant_id) ?? null,
         onHand: toSafeInteger(row.on_hand_quantity),
         unitCostMinor:

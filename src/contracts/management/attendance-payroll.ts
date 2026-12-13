@@ -22,7 +22,15 @@ export const PayrollRowSchema = z.object({
   workedDays: NonNegativeNumber.nullable(),
   normalHours: NonNegativeNumber,
   overtimeHours: NonNegativeNumber,
+  /** The monthly salary. */
   baseSalaryMinor: NonNegativeIntegerSchema,
+  /**
+   * SDK 0.79: the part of that salary earned in this period (a whole month = the monthly salary), counted
+   * from the day the person is paid from to the day they left. This is what `netPayMinor` uses.
+   */
+  basePayMinor: NonNegativeIntegerSchema.optional(),
+  /** SDK 0.79: first day the person is paid for. */
+  employedFrom: CalendarDateSchema.nullable().optional(),
   overtimeRateMinor: NonNegativeIntegerSchema,
   overtimeAmountMinor: NonNegativeIntegerSchema,
   bonusMinor: NonNegativeIntegerSchema,
@@ -34,6 +42,7 @@ export const PayrollRowSchema = z.object({
   currency: CurrencySchema,
 });
 export const PayrollTotalsSchema = z.object({
+  /** SDK 0.79: salaries for the period (the sum of `basePayMinor`), not whole months. */
   baseSalaryMinor: SafeIntegerSchema,
   overtimeAmountMinor: SafeIntegerSchema,
   bonusMinor: SafeIntegerSchema,
@@ -53,6 +62,8 @@ export const EmployeeCompensationSchema = z.object({
   overtimeRateMinor: NonNegativeIntegerSchema,
   normalHours: NonNegativeNumber,
   currency: CurrencySchema,
+  /** SDK 0.79: first day this person is paid for; null = the day they were added. */
+  employedFrom: CalendarDateSchema.nullable().optional(),
   updatedAt: DateTimeSchema,
 });
 export const SetCompensationRequestSchema = z
@@ -61,6 +72,8 @@ export const SetCompensationRequestSchema = z
     overtimeRateMinor: NonNegativeIntegerSchema,
     normalHours: NonNegativeNumber.max(10000),
     currency: CurrencySchema,
+    /** SDK 0.79: leave out to keep the stored date. */
+    employedFrom: CalendarDateSchema.optional(),
   })
   .strict();
 

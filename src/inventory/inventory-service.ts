@@ -7,6 +7,11 @@ import {
   type AuthorizationService,
   type AuthorizedOperationContext,
 } from "../authorization";
+import {
+  ReceiveManyRequestSchema,
+  type ReceiveManyRequest,
+  type ReceiveManyResponse,
+} from "../contracts/management/shop-operations";
 import { InventoryError } from "./errors";
 import {
   AdjustInventoryInputSchema,
@@ -184,6 +189,51 @@ export class InventoryService {
           idempotencyKey: command.idempotencyKey,
           note: command.note,
         });
+      },
+    });
+  }
+
+  /** SDK 0.79: receive a whole delivery (every style and size) at once. All lines or none. */
+  async receiveMany(
+    context: AuthorizationContext,
+    input: ReceiveManyRequest,
+    idempotencyKey: string,
+  ): Promise<ReceiveManyResponse> {
+    const command = parseInput(ReceiveManyRequestSchema, input);
+    const quantities = new Map<string, number>();
+    for (const line of command.lines)
+      quantities.set(line.variantId, (quantities.get(line.variantId) ?? 0) + line.quantity);
+    const lines = [...quantities].map(([variantId, quantity]) => ({ variantId, quantity }));
+    return executeAuthorizedOperation({
+      authorizationService: this.authorizationService,
+      context,
+      request: {
+        permissionKey: InventoryPermission.receive,
+        resources: [locationResource(command.inventoryLocationId)],
+      },
+      operation: async (proof) => {
+        for (const line of lines)
+          await this.requireActiveVariant(proof, context.tenant.id, line.variantId);
+        const location = await this.requireLocationForEntry(
+          proof,
+          context.tenant.id,
+          command.inventoryLocationId,
+        );
+        if (!location.isReceivingEnabled) throw new InventoryError("LOCATION_CAPABILITY_DENIED");
+        const operationId = await this.repository.recordReceipts(proof, {
+          tenantId: context.tenant.id,
+          inventoryLocationId: command.inventoryLocationId,
+          lines,
+          supplierId: command.supplierId,
+          supplierReference: command.supplierReference,
+          actorMembershipId: context.membership.id,
+          idempotencyKey,
+          note: command.note,
+        });
+        return {
+          operationId,
+          totalQuantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+        };
       },
     });
   }

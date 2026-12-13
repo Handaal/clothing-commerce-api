@@ -135,3 +135,13 @@ and Admin Mobile (Reports → sales per day).
 default 5; previously a fixed 3). The response's `stock.lowStockThreshold` echoes the value used. The
 same saved value drives the POS Inventory row highlighting (see
 [operational settings](../settings/operational-settings-core.md)).
+
+## Activity, expenses and end of day (SDK 0.79, migration `20261217120000`)
+
+- `GET /reports/activity` reads refunds, approvals, cash movements, drawer differences, discounts, price, stock,
+  settings and staff changes from the records those actions wrote. It covers the past, every till and phone, and
+  cannot be cleared. `attention` keeps only the items worth a look.
+- `GET/POST /expenses` and `DELETE /expenses/{id}` hold shop expenses; removing one voids it. Insights show what the
+  shop keeps after goods, staff pay and expenses.
+- Sales figures in the daily and overview reports are after refunds.
+- From 21:00 shop time, one end-of-day summary per business goes to phones with `reports.read`.

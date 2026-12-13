@@ -19,6 +19,9 @@ export interface OrderMessageInput {
   deliveryCity?: string | null;
   /** Page where the customer can track this order, e.g. "https://zee.store/track". */
   trackingUrl?: string | null;
+  /** SDK 0.79: the courier carrying it and its tracking number, once known. */
+  courierName?: string | null;
+  trackingNumber?: string | null;
   language?: MessageLanguage;
 }
 
@@ -65,6 +68,9 @@ export function orderShippedMessage(input: OrderMessageInput): string {
     return [
       name ? `أهلاً ${name}،` : "أهلاً،",
       `طلبك رقم ${ref} من ${input.storeName} اتشحن وفي الطريق ليك${input.deliveryCity ? ` على ${input.deliveryCity}` : ""}.`,
+      input.courierName || input.trackingNumber
+        ? `شركة الشحن: ${[input.courierName, input.trackingNumber].filter(Boolean).join(" · ")}.`
+        : null,
       input.totalLabel ? `جهّز ${input.totalLabel} للدفع عند الاستلام.` : null,
       input.trackingUrl ? `تقدر تتابع طلبك من هنا: ${input.trackingUrl}` : null,
     ]
@@ -74,11 +80,32 @@ export function orderShippedMessage(input: OrderMessageInput): string {
   return [
     name ? `Hi ${name},` : "Hi,",
     `Good news: your ${input.storeName} order ${ref} is on its way${input.deliveryCity ? ` to ${input.deliveryCity}` : ""}.`,
+    input.courierName || input.trackingNumber
+      ? `Courier: ${[input.courierName, input.trackingNumber].filter(Boolean).join(" · ")}.`
+      : null,
     input.totalLabel ? `Please have ${input.totalLabel} ready to pay on delivery.` : null,
     input.trackingUrl ? `Track your order any time: ${input.trackingUrl}` : null,
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Staff -> customer: a thank-you once the order arrived and was paid (SDK 0.79). Asks for no money. */
+export function orderDeliveredMessage(input: OrderMessageInput): string {
+  const name = firstName(input.customerName);
+  const ref = `#${input.orderReference.replace(/^#/u, "")}`;
+  if (input.language === "ar") {
+    return [
+      name ? `أهلاً ${name}،` : "أهلاً،",
+      `شكراً لتسوقك من ${input.storeName}. طلبك رقم ${ref} وصل.`,
+      "لو فيه أي حاجة مش مظبوطة، رد علينا هنا وهنساعدك.",
+    ].join("\n");
+  }
+  return [
+    name ? `Hi ${name},` : "Hi,",
+    `Thanks for shopping with ${input.storeName}! Your order ${ref} has been delivered.`,
+    "If anything isn't right, just reply here and we'll help.",
+  ].join("\n");
 }
 
 /** Shopper -> store: sent from the order confirmation page to confirm a cash-on-delivery order. */

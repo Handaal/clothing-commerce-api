@@ -307,6 +307,12 @@ export const InsightsSalesSchema = z.object({
   netSalesWithCostMinor: MinorSchema,
   unitsWithoutCost: QuantitySchema,
   netSalesWithoutCostMinor: MinorSchema,
+  /**
+   * SDK 0.79: goods returned in this period (whenever they were sold) at what was paid for them, and the
+   * estimated profit that went with them. Subtract both for sales and profit after returns.
+   */
+  returnedValueMinor: MinorSchema.optional(),
+  returnedProfitMinor: SafeIntegerSchema.optional(),
 });
 export const InsightsPaymentMethodSchema = z.object({
   currency: CurrencySchema,

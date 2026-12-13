@@ -9,6 +9,8 @@ Mobile (Website → Site text) or the POS (Website Management → Site text), wi
 - promo bar messages (or the automatic live ones, or none);
 - home section labels, titles and link texts; the empty-store message; the brand note (with its button);
   the drop-alert sign-up box;
+- the four home page promise boxes (cash on delivery, delivery, returns, help), each with a show/hide
+  switch (SDK 0.77);
 - footer tagline;
 - contact email, WhatsApp number, opening hours and the Contact page text;
 - the FAQ, Terms and Shipping & returns pages (title, intro, and their questions / sections).
@@ -40,6 +42,21 @@ The **layout stays code**: which sections exist, their order and styling belong 
   body text with `SiteTextBody` (no HTML, only safe links). `{returnWindow}` on the Shipping page is the
   live return-window sentence. Contact email/WhatsApp fall back to `STOREFRONT_SUPPORT_EMAIL` /
   `STOREFRONT_WHATSAPP_NUMBER` when the store has not set them.
+
+## Home page promise boxes (SDK 0.77)
+
+- Texts are the `trust*` keys, in English and Arabic like every other text. `SITE_TEXT_BOXES` lists the
+  boxes and their fields; both editors draw one block per box. The help box has two versions, with and
+  without a WhatsApp number.
+- `{freeDeliveryOver}`, `{deliveryFrom}` and `{returnDays}` are filled in by the Storefront from live
+  settings. If the store has not set that amount, the website uses wording without one.
+- `hiddenBoxes` (`cod`, `delivery`, `returns`, `help`) holds the boxes switched off, for both languages.
+  Omitted on a PUT keeps the saved choice; `[]` or `null` shows all.
+- The website also leaves out a promise that is untrue: cash on delivery when the brand has it off
+  (`cashOnDelivery` in the public delivery options, migration
+  `20261215120000_delivery_options_cash_on_delivery.sql`), and returns when the store does not accept them.
+- The document schema is strict, so a client with an older SDK cannot read a document that uses the new
+  keys. Update the Storefront, POS and Admin Mobile before editing the boxes.
 
 ## Testing
 

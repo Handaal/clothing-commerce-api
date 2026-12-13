@@ -11,16 +11,15 @@ The API owns the commerce domain, tenant authorization, PostgreSQL migrations, H
 contracts and `@shifted/clothing-commerce-sdk`. The three independent clients consume packed SDK
 artifacts rather than importing this repository's source.
 
-**Current baseline: 2026-12-09, SDK source 0.72.0.** Read
+**Current baseline: 2026-12-14, SDK source 0.79.0.** Read
 [current V1 state](docs/platform/current-v1-state.md) for repository/version status and
 [recent work](docs/platform/recent-work.md) for the November/December integration slices and
-verification evidence. Work through SDK 0.69.0 is merged into `main` (PR #40); 0.70.0 (cashier shifts
-and the business day) and 0.71.0 (shift report, cash in/out, approvals, backups) and 0.72.0 (shop licence, ADR-046) are local and uncommitted. These guides do not claim release, deployment, or
+verification evidence. All of it is in Git; nothing is waiting on one computer. These guides do not claim release, deployment, or
 production acceptance. New collaborators: [hand-over guide](docs/platform/handover.md).
 
 Current capabilities include catalog/media/publication, stock operations, mixed-brand POS/online
 orders, connected tenders/installments/discounts, guest COD and delivered/cash-collected confirmation,
-returns/refunds, customer/supplier balances and reminders, staff/attendance/payroll, operational
+returns/refunds, refused deliveries, expenses, an activity report, customer/supplier balances and reminders, staff/attendance/payroll, operational
 settings, and reporting/CSV exports. Reporting adds current-cost profitability, business insights,
 and tenant-local sales per day. Latest migrations add numeric channel order numbers, configurable
 low-stock levels, and reversible product archive.

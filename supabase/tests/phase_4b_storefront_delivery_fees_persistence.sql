@@ -65,6 +65,13 @@ begin
   assert jsonb_array_length(opts->'zones') = 2, 'Z1 inactive zones are not offered';
   assert opts->'zones'->0->>'code' = 'EG-C', 'Z2 codes stored upper-case, in order';
   assert (opts->>'freeDeliveryThresholdMinor')::bigint = 6000, 'Z3 threshold exposed';
+  assert (opts->>'cashOnDelivery')::boolean, 'Z3b cash on delivery exposed';
+  assert not (online_private.delivery_options('2a000001-0000-4000-8000-000000000001', gen_random_uuid()) ? 'cashOnDelivery'),
+    'Z3c unknown, not off, without checkout settings';
+  update public.storefront_checkout_settings set cod_enabled = false where tenant_id = '2a000001-0000-4000-8000-000000000001';
+  assert not (online_private.delivery_options('2a000001-0000-4000-8000-000000000001','2a000002-0000-4000-8000-000000000001')->>'cashOnDelivery')::boolean,
+    'Z3d switched off is reported';
+  update public.storefront_checkout_settings set cod_enabled = true where tenant_id = '2a000001-0000-4000-8000-000000000001';
   begin
     perform settings_private.write_storefront_delivery('2a000001-0000-4000-8000-000000000001','2a000002-0000-4000-8000-000000000001',
       null, 'zones-1', '{"freeDeliveryThresholdMinor":null,"zones":[]}'::jsonb);

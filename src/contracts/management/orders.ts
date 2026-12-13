@@ -56,6 +56,8 @@ export const OrderSummarySchema = z.object({
   // SDK 0.66: when staff confirmed an ONLINE order with the customer; null while it awaits confirmation.
   // An unconfirmed order cannot be shipped. Absent for POS orders.
   confirmedAt: IsoDateTimeSchema.nullable().optional(),
+  // SDK 0.79: the customer refused the parcel at the door (the order is then cancelled).
+  deliveryRefused: z.boolean().optional(),
 });
 
 export type OrderSummary = z.infer<typeof OrderSummarySchema>;
