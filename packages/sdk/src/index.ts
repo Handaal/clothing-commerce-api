@@ -1,4 +1,47 @@
 import {
+  ExpenseSchema,
+  ExpenseListResponseSchema,
+  VoidExpenseResponseSchema,
+  ActivityReportResponseSchema,
+  ReceiveManyResponseSchema,
+  UnstockedVariantsResponseSchema,
+  ProductDetailListResponseSchema,
+  type RefuseDeliveryRequest,
+  type SetOrderShipmentRequest,
+  type RecordExpenseRequest,
+  type Expense,
+  type ExpenseListResponse,
+  type ActivityReportResponse,
+  type ReceiveManyRequest,
+  type ReceiveManyResponse,
+  type UnstockedVariantsResponse,
+  type ProductDetailListResponse,
+} from "../../../src/contracts/management/shop-operations";
+import type { AddPosLoginRequest } from "../../../src/contracts/pos";
+export type { AddPosLoginRequest } from "../../../src/contracts/pos";
+export type {
+  RefuseDeliveryRequest,
+  OrderShipment,
+  SetOrderShipmentRequest,
+  ExpenseCategory,
+  Expense,
+  RecordExpenseRequest,
+  ExpenseListResponse,
+  ActivityKind,
+  ActivityDetails,
+  ActivityItem,
+  ActivityReportResponse,
+  ReceiveManyRequest,
+  ReceiveManyResponse,
+  UnstockedVariant,
+  UnstockedVariantsResponse,
+  ProductDetailListResponse,
+} from "../../../src/contracts/management/shop-operations";
+export {
+  ActivityKindSchema,
+  ExpenseCategorySchema,
+} from "../../../src/contracts/management/shop-operations";
+import {
   AccountDoneSchema,
   AccountLoginResponseSchema,
   RecoveryCodeSchema,
@@ -245,6 +288,19 @@ export type DeleteStaffInput = IdempotentWrite & { membershipId: string };
 export type CreatePosLoginInput = CreatePosLoginRequest & IdempotentWrite;
 export type UpdatePosLoginInput = UpdatePosLoginRequest &
   IdempotentWrite & { membershipId: string };
+export type AddPosLoginInput = AddPosLoginRequest & {
+  membershipId: string;
+  idempotencyKey: string;
+};
+export type RefuseDeliveryInput = RefuseDeliveryRequest & { orderId: string };
+export type SetOrderShipmentInput = SetOrderShipmentRequest & { orderId: string };
+export type RecordExpenseInput = RecordExpenseRequest & { expenseId: string };
+export type ReceiveManyInput = ReceiveManyRequest & { idempotencyKey: string };
+export type ActivityReportQuery = ReportPeriodQuery & {
+  attention?: boolean;
+  limit?: number;
+  cursor?: string;
+};
 export type SetPosLoginPinInput = SetPosLoginPinRequest &
   IdempotentWrite & { membershipId: string };
 export type AssignStaffRoleInput = AssignStaffRoleRequest &
@@ -502,6 +558,7 @@ export type {
   StorefrontSiteText,
   PublicStorefrontSiteText,
   SiteText,
+  SiteTextBoxId,
   SiteTextFaqItem,
   SiteTextSection,
   UpdateStorefrontSiteTextRequest,
@@ -673,8 +730,10 @@ import {
 } from "../../../src/contracts/pos-cash-shifts";
 import {
   PosApprovalResponseSchema,
+  PosApproverListResponseSchema,
   type PosApprovalRequest,
   type PosApprovalResponse,
+  type PosApproverListResponse,
 } from "../../../src/contracts/pos-approvals";
 export {
   PosApprovalKindSchema,
@@ -685,6 +744,8 @@ export type {
   PosApprovalKind,
   PosApprovalRequest,
   PosApprovalResponse,
+  PosApprover,
+  PosApproverListResponse,
 } from "../../../src/contracts/pos-approvals";
 import { BackupStatusSchema, type BackupStatus } from "../../../src/contracts/management/settings";
 export {
@@ -1856,6 +1917,29 @@ export interface TenantCommerceClient {
   ): Promise<CashShift>;
   /** SDK 0.71: a manager approves an over-limit discount or a return at the till. */
   requestPosApproval(input: PosApprovalRequest): Promise<PosApprovalResponse>;
+  /** SDK 0.79: whose name to pick when an approval is needed on this till. */
+  listPosApprovers(query: { registerId: string }): Promise<PosApproverListResponse>;
+  /** SDK 0.79: a till sign-in for someone already on the team. */
+  addPosLogin(input: AddPosLoginInput): Promise<StaffDetail>;
+  /** SDK 0.79: the customer refused the parcel; closes the order and can restock it. */
+  refuseDelivery(input: RefuseDeliveryInput): Promise<OrderDetailResponse>;
+  /** SDK 0.79: the courier and tracking number of an online order. */
+  setOrderShipment(input: SetOrderShipmentInput): Promise<OrderDetailResponse>;
+  /** SDK 0.79: running costs of the shop. `recordExpense` is safe to repeat with the same id. */
+  listExpenses(query: ReportPeriodQuery): Promise<ExpenseListResponse>;
+  recordExpense(input: RecordExpenseInput): Promise<Expense>;
+  removeExpense(expenseId: string): Promise<{ removed: boolean }>;
+  /** SDK 0.79: who did what, newest first. `attention` keeps only what deserves a look. */
+  getActivityReport(query: ActivityReportQuery): Promise<ActivityReportResponse>;
+  /** SDK 0.79: every size of a delivery in one go. */
+  receiveInventoryMany(input: ReceiveManyInput): Promise<ReceiveManyResponse>;
+  /** SDK 0.79: active sizes that never had stock at the location. */
+  listUnstockedVariants(query: {
+    inventoryLocationId: string;
+    search?: string;
+  }): Promise<UnstockedVariantsResponse>;
+  /** SDK 0.79: products with sizes, prices and codes, a page at a time. */
+  listProductDetails(query?: ProductListQuery): Promise<ProductDetailListResponse>;
   /**
    * SDK 0.70: the cashier's open cash drawer shift, if any, checked against selling rights on `registerId`.
    * The cashier is the caller unless `cashierMembershipId` names the staff member signed in on the till.
@@ -2108,6 +2192,8 @@ export interface CommerceClient {
   subscribeToStorefront(input: StorefrontSubscribeInput): Promise<StorefrontSubscribeResponse>;
   /** SDK 0.48: public order tracking by number + checkout phone (404 ORDER_NOT_FOUND / 429). */
   trackStorefrontOrder(input: StorefrontOrderLookup): Promise<StorefrontTrackedOrder>;
+  /** SDK 0.79: the shopper cancels their own unshipped, unpaid order (409 TOO_LATE_TO_CANCEL). */
+  cancelStorefrontOrder(input: StorefrontOrderLookup): Promise<StorefrontTrackedOrder>;
   /** SDK 0.64: which shop this installation's website serves; null until shop setup is completed. */
   getStorefrontSite(): Promise<StorefrontSite>;
   /** SDK 0.49: whether the store accepts returns and its admin-editable window (days). */
@@ -3094,6 +3180,86 @@ export function createCommerceClient({
           CashShiftSchema,
           { tenantId, method: "PUT", body: input },
         ),
+      listPosApprovers: (query: { registerId: string }) =>
+        request(
+          `/api/v1/pos/approvers${buildQuery({ registerId: query.registerId })}`,
+          PosApproverListResponseSchema,
+          { tenantId },
+        ),
+      addPosLogin: ({ membershipId, idempotencyKey, ...body }: AddPosLoginInput) =>
+        request(
+          `/api/v1/pos/staff-logins/${encodeURIComponent(membershipId)}/add`,
+          StaffDetailSchema,
+          { tenantId, method: "POST", body, idempotencyKey },
+        ),
+      refuseDelivery: ({ orderId, ...body }: RefuseDeliveryInput) =>
+        request(
+          `/api/v1/orders/${encodeURIComponent(orderId)}/delivery-refused`,
+          OrderDetailResponseSchema,
+          { tenantId, method: "POST", body },
+        ),
+      setOrderShipment: ({ orderId, ...body }: SetOrderShipmentInput) =>
+        request(
+          `/api/v1/orders/${encodeURIComponent(orderId)}/shipment`,
+          OrderDetailResponseSchema,
+          { tenantId, method: "PUT", body },
+        ),
+      listExpenses: (query: ReportPeriodQuery) =>
+        request(
+          `/api/v1/expenses${buildQuery({ startDate: query.startDate, endDate: query.endDate })}`,
+          ExpenseListResponseSchema,
+          { tenantId },
+        ),
+      recordExpense: ({ expenseId, ...body }: RecordExpenseInput) =>
+        request(`/api/v1/expenses/${encodeURIComponent(expenseId)}`, ExpenseSchema, {
+          tenantId,
+          method: "PUT",
+          body,
+        }),
+      removeExpense: (expenseId: string) =>
+        request(`/api/v1/expenses/${encodeURIComponent(expenseId)}`, VoidExpenseResponseSchema, {
+          tenantId,
+          method: "DELETE",
+        }),
+      getActivityReport: (query: ActivityReportQuery) =>
+        request(
+          `/api/v1/reports/activity${buildQuery({
+            startDate: query.startDate,
+            endDate: query.endDate,
+            attention: query.attention ? "true" : undefined,
+            limit: query.limit,
+            cursor: query.cursor,
+          })}`,
+          ActivityReportResponseSchema,
+          { tenantId },
+        ),
+      receiveInventoryMany: ({ idempotencyKey, ...body }: ReceiveManyInput) =>
+        request("/api/v1/inventory/receipts/bulk", ReceiveManyResponseSchema, {
+          tenantId,
+          method: "POST",
+          body,
+          idempotencyKey,
+        }),
+      listUnstockedVariants: (query: { inventoryLocationId: string; search?: string }) =>
+        request(
+          `/api/v1/inventory/unstocked${buildQuery({
+            inventoryLocationId: query.inventoryLocationId,
+            search: query.search,
+          })}`,
+          UnstockedVariantsResponseSchema,
+          { tenantId },
+        ),
+      listProductDetails: (query: ProductListQuery = {}) =>
+        request(
+          `/api/v1/products/details${buildQuery({
+            brandId: query.brandId,
+            status: query.status,
+            limit: query.limit,
+            cursor: query.cursor,
+          })}`,
+          ProductDetailListResponseSchema,
+          { tenantId },
+        ),
       requestPosApproval: (input: PosApprovalRequest) =>
         request("/api/v1/pos/approvals", PosApprovalResponseSchema, {
           tenantId,
@@ -3951,6 +4117,11 @@ export function createCommerceClient({
       ),
     subscribeToStorefront: (input: StorefrontSubscribeInput) =>
       request("/api/v1/storefront/subscribe", StorefrontSubscribeResponseSchema, {
+        method: "POST",
+        body: input,
+      }),
+    cancelStorefrontOrder: (input: StorefrontOrderLookup) =>
+      request("/api/v1/storefront/orders/cancel", StorefrontTrackedOrderSchema, {
         method: "POST",
         body: input,
       }),

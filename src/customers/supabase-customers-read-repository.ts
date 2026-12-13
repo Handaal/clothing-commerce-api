@@ -216,6 +216,7 @@ export class SupabaseCustomersReadRepository implements CustomersReadRepository 
     if (customerIds.length === 0) return owed;
     const debtRowSchema = z.object({
       customer_id: z.string().uuid(),
+      order_id: z.string().uuid(),
       total_minor: z.union([z.number(), z.string()]),
       initial_paid_minor: z.union([z.number(), z.string()]),
     });
@@ -225,7 +226,7 @@ export class SupabaseCustomersReadRepository implements CustomersReadRepository 
     });
     const { data: debts, error: debtError } = await this.client
       .from("customer_sale_debts")
-      .select("customer_id,total_minor,initial_paid_minor")
+      .select("customer_id,order_id,total_minor,initial_paid_minor")
       .eq("tenant_id", tenantId)
       .in("customer_id", [...customerIds]);
     requireNoQueryError(debtError);
@@ -236,12 +237,37 @@ export class SupabaseCustomersReadRepository implements CustomersReadRepository 
       .in("customer_id", [...customerIds]);
     requireNoQueryError(payError);
 
-    for (const row of parseRows(debtRowSchema, debts)) {
+    // Returned goods that came off the balance (SDK 0.79) belong to the sale, not to a payment.
+    const debtRows = parseRows(debtRowSchema, debts);
+    const { data: credits, error: creditError } =
+      debtRows.length === 0
+        ? { data: [], error: null }
+        : await this.client
+            .from("customer_debt_credits")
+            .select("order_id,amount_minor")
+            .eq("tenant_id", tenantId)
+            .in(
+              "order_id",
+              debtRows.map((row) => row.order_id),
+            );
+    requireNoQueryError(creditError);
+    const credited = new Map<string, number>();
+    for (const row of parseRows(
+      z.object({ order_id: z.string(), amount_minor: z.union([z.number(), z.string()]) }),
+      credits,
+    ))
+      credited.set(
+        row.order_id,
+        (credited.get(row.order_id) ?? 0) + toSafeInteger(row.amount_minor),
+      );
+
+    for (const row of debtRows) {
       owed.set(
         row.customer_id,
         (owed.get(row.customer_id) ?? 0) +
           toSafeInteger(row.total_minor) -
-          toSafeInteger(row.initial_paid_minor),
+          toSafeInteger(row.initial_paid_minor) -
+          (credited.get(row.order_id) ?? 0),
       );
     }
     for (const row of parseRows(paymentRowSchema, payments)) {

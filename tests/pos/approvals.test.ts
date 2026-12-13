@@ -4,6 +4,7 @@ import {
   PosApprovalError,
   PosApprovalService,
   type ApprovalSettings,
+  type PinCheck,
   type PosApprovalRepository,
 } from "../../src/pos/approvals";
 import {
@@ -30,6 +31,10 @@ class FakeRepo implements PosApprovalRepository {
   recorded: { granted: boolean; approver: string | null }[] = [];
   used: { id: string; kind: string; key: string }[] = [];
   isLocked = false;
+  owner = false;
+  async isOwner() {
+    return this.owner;
+  }
   async roster() {
     return [
       {
@@ -41,6 +46,19 @@ class FakeRepo implements PosApprovalRepository {
         verifier: deriveOverrideServerVerifier("open-sesame", params),
       },
     ];
+  }
+  approversValue = [
+    {
+      membershipId: managerId,
+      username: "manager",
+      displayName: "Mona",
+      permissions: ["promotions.manage"],
+      hasPin: true,
+      hasPassword: true,
+    },
+  ];
+  async approvers() {
+    return this.approversValue;
   }
   async locked() {
     return this.isLocked;
@@ -62,7 +80,7 @@ class FakeRepo implements PosApprovalRepository {
   }
 }
 
-function setup() {
+function setup(checkPin: PinCheck | null = null) {
   const repo = new FakeRepo();
   const service = new PosApprovalService(
     new AuthorizationService(
@@ -70,6 +88,7 @@ function setup() {
     ),
     { getRegisterContext: async (_t: string, id: string) => (id === registerId ? register : null) },
     repo,
+    checkPin,
   );
   return { repo, service };
 }
@@ -133,15 +152,14 @@ describe("manager approvals", () => {
     ).rejects.toMatchObject({ code: "APPROVAL_REFUSED" });
   });
 
-  it("asks for approval only over the cashier's discount limit", async () => {
+  it("asks for approval over the discount limit from everyone but the owner", async () => {
     const { repo, service } = setup();
-    await service.ensureDiscountAllowed(cashier, branchId, 1000, undefined, "k1"); // 10% = at the limit
+    await service.ensureDiscountAllowed(cashier, 1000, undefined, "k1"); // 10% = at the limit
     await expect(
-      service.ensureDiscountAllowed(cashier, branchId, 1500, undefined, "k2"),
+      service.ensureDiscountAllowed(cashier, 1500, undefined, "k2"),
     ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
     await service.ensureDiscountAllowed(
       cashier,
-      branchId,
       1500,
       "a0000000-0000-4000-8000-000000000001",
       "k3",
@@ -149,8 +167,15 @@ describe("manager approvals", () => {
     expect(repo.used).toEqual([
       { id: "a0000000-0000-4000-8000-000000000001", kind: "discount", key: "k3" },
     ]);
-    // Someone with promotions.manage needs no approval.
-    await service.ensureDiscountAllowed(manager, branchId, 5000, undefined, "k4");
+    // A manager is limited too, even with promotions.manage.
+    await expect(
+      service.ensureDiscountAllowed(manager, 5000, undefined, "k4"),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    expect(await service.discountLimitPercent(manager)).toBe(10);
+    // Only the owner has no limit.
+    repo.owner = true;
+    await service.ensureDiscountAllowed(manager, 5000, undefined, "k5");
+    expect(await service.discountLimitPercent(manager)).toBe(100);
   });
 
   it("asks for refund approval only when the business requires it", async () => {
@@ -162,5 +187,55 @@ describe("manager approvals", () => {
     });
     repo.settingsValue = { ...repo.settingsValue, requireRefundApproval: false };
     await service.ensureRefundAllowed(cashier, branchId, undefined, "r2");
+    // Someone without the returns permission needs it whatever the setting (SDK 0.79).
+    await expect(
+      service.ensureRefundAllowed(cashier, branchId, undefined, "r3", true),
+    ).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+  });
+
+  it("accepts the manager's till PIN, and never the cashier's own (SDK 0.79)", async () => {
+    const { repo, service } = setup(async (username, pin) =>
+      username === "manager" && pin === "4321" ? { membershipId: managerId } : null,
+    );
+    const body = { registerId, kind: "discount" as const, username: "Manager" };
+    await expect(service.request(cashier, { ...body, pin: "4321" })).resolves.toMatchObject({
+      approverName: "Mona",
+    });
+    await expect(service.request(cashier, { ...body, pin: "9999" })).rejects.toMatchObject({
+      code: "APPROVAL_REFUSED",
+    });
+    const self = contextWith([grant(["orders.create"], [{ kind: "branch", id: branchId }])], {
+      membershipId: managerId,
+    });
+    await expect(service.request(self, { ...body, pin: "4321" })).rejects.toMatchObject({
+      code: "APPROVAL_REFUSED",
+    });
+    // Mona may not approve returns.
+    await expect(
+      service.request(cashier, { ...body, kind: "refund", pin: "4321" }),
+    ).rejects.toMatchObject({ code: "APPROVAL_REFUSED" });
+    await expect(service.request(cashier, body)).rejects.toMatchObject({
+      code: "INVALID_APPROVAL",
+    });
+    expect(repo.recorded.map((entry) => entry.granted)).toEqual([true, false, false, false]);
+  });
+
+  it("lists who may approve, without the person asking", async () => {
+    const { service } = setup();
+    await expect(service.approvers(cashier, registerId)).resolves.toEqual({
+      items: [
+        {
+          username: "manager",
+          displayName: "Mona",
+          kinds: ["discount"],
+          hasPin: true,
+          hasPassword: true,
+        },
+      ],
+    });
+    const self = contextWith([grant(["orders.create"], [{ kind: "branch", id: branchId }])], {
+      membershipId: managerId,
+    });
+    expect((await service.approvers(self, registerId)).items).toEqual([]);
   });
 });

@@ -1,4 +1,16 @@
-# @shifted/clothing-commerce-sdk 0.70.0
+# @shifted/clothing-commerce-sdk 0.79.0
+
+0.79.0 (role audit fixes, migration `20261217120000`): `refuseDelivery`, `setOrderShipment`, `listExpenses`,
+`recordExpense`, `removeExpense`, `getActivityReport`, `receiveInventoryMany`, `listUnstockedVariants`,
+`listProductDetails`, `listPosApprovers`, `addPosLogin` and the public `cancelStorefrontOrder`. Order detail carries
+`deliveryRefused`; returns carry what comes off the customer's balance.
+
+0.78.0 (migration `20261216120000`): returns list one refund per original payment (`refunds`), settled with `payments`.
+0.77.0 (migration `20261215120000`): home page promise boxes in the site text; public delivery options say whether
+cash on delivery is on. 0.76.0: `registerPushDevice` and `unregisterPushDevice` for new-order alerts.
+0.75.0: `isArabicWebsiteOn`, the owner's Arabic website switch (off by default). 0.74.0: `deleteStaff`.
+0.73.0: `siteText.ar`, `TRANSLATION_FIELDS`, `translateProduct`, `translateNamed`. 0.72.0: `getLicenseStatus`,
+`activateLicense`. 0.71.0: `recordCashMovement`, `requestPosApproval`, `clockOutAll`, `getBackupStatus`, `runBackup`.
 
 0.70.0 (cashier shifts and the business day, migration `20261209120000`): a cash drawer shift belongs to
 the cashier who opened it, not the till. `CashShift` gains `cashierMembershipId`, `cashierName`,

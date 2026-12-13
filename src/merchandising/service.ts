@@ -226,12 +226,13 @@ export class MerchandisingService {
     const body = parse(UpdateStorefrontSiteTextRequestSchema, input, "INVALID_STOREFRONT_CONTENT");
     // Store only meaningful values: null/absent both mean "built-in text", so drop nulls (in the
     // Arabic section too, and the section itself when nothing is left in it).
-    const { ar, arabicWebsite, ...english } = body.siteText;
+    const { ar, arabicWebsite, hiddenBoxes, ...english } = body.siteText;
     const document: Record<string, unknown> = dropNulls(english);
     // SDK 0.73: `ar` omitted (an app from before the Arabic editor) keeps the saved Arabic section;
-    // `ar: null` removes it. SDK 0.75: the same for the Arabic-website switch.
+    // `ar: null` removes it. SDK 0.75: the same for the Arabic-website switch, and SDK 0.77 for the
+    // hidden promise boxes.
     const saved =
-      ar === undefined || arabicWebsite === undefined
+      ar === undefined || arabicWebsite === undefined || hiddenBoxes === undefined
         ? (await this.repository.getStorefrontSiteText(proof)).siteText
         : undefined;
     const arabic = dropNulls(ar ?? (ar === undefined ? saved?.ar : undefined) ?? {});
@@ -239,6 +240,9 @@ export class MerchandisingService {
     // Only "on" is stored: absent means English only.
     if ((arabicWebsite === undefined ? saved?.arabicWebsite : arabicWebsite) === true)
       document.arabicWebsite = true;
+    // Only hidden boxes are stored: absent means all of them show.
+    const hidden = hiddenBoxes === undefined ? saved?.hiddenBoxes : hiddenBoxes;
+    if (hidden && hidden.length > 0) document.hiddenBoxes = [...new Set(hidden)];
     return this.repository.updateStorefrontSiteText(proof, document);
   }
 

@@ -715,7 +715,9 @@ describe.sequential(
       expect(
         Object.keys(spec.paths["/api/v1/pos/sync-conflicts"]!).filter((k) => k !== "options"),
       ).toEqual(["get"]);
-      expect(Object.keys(spec.paths).some((p) => /approv/i.test(p))).toBe(false);
+      expect(
+        Object.keys(spec.paths).some((p) => /conflict.*approv|approv.*conflict/i.test(p)),
+      ).toBe(false);
     });
 
     it("V9 — after the lease expires the till refuses a voucher sale before writing anything", () => {

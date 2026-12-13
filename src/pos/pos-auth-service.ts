@@ -5,6 +5,7 @@ import type { AccountRepository } from "../accounts/repository";
 import { PosTokenIssuer } from "../authentication/pos-token";
 import type { PosAuthSigningConfiguration } from "../config/auth-environment";
 import {
+  type AddPosLoginRequest,
   type CreatePosLoginRequest,
   type PosLoginListResponse,
   type PosLoginRequest,
@@ -116,6 +117,20 @@ export class PosAuthService {
     const subject = randomUUID();
     const verifier = deriveOnlinePinVerifier(input.pin, DEFAULT_SCRYPT_PARAMS);
     return this.repository.createLogin(proof, key, subject, input, verifier);
+  }
+
+  /** SDK 0.79: a sign-in for someone already on the team, so nobody is entered twice. */
+  async addLogin(
+    context: AuthorizationContext,
+    membershipId: string,
+    key: string,
+    input: AddPosLoginRequest,
+  ) {
+    const proof = await this.authorize(context);
+    const replay = await this.repository.peekCommand(proof, key);
+    if (replay !== null) return replay;
+    const verifier = deriveOnlinePinVerifier(input.pin, DEFAULT_SCRYPT_PARAMS);
+    return this.repository.addLogin(proof, key, membershipId, randomUUID(), input, verifier);
   }
 
   async listLogins(context: AuthorizationContext): Promise<PosLoginListResponse> {

@@ -265,6 +265,7 @@ export class AttendanceRepository {
       p_ot_rate_minor: input.overtimeRateMinor,
       p_normal_hours: input.normalHours,
       p_currency: input.currency,
+      p_employed_from: input.employedFrom ?? null,
     });
     if (error) throw attendanceDatabaseError(error);
     return EmployeeCompensationSchema.parse(data);

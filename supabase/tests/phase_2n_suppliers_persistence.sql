@@ -62,6 +62,18 @@ begin
  assert (select count(*)=1 from public.inventory_operations where supplier_id=s),'one linked operation after all denials';
  updated:=suppliers_private.write_supplier(t,s,a,'reactivate-proof','{"status":"active","phone":null}');
  assert updated->>'status'='active' and updated->>'phone' is null,'reactivation and clearing';
+ -- The whole purchase path, as the role the API uses: stock in, money owed, one record per key.
+ select on_hand_quantity into before_qty from public.inventory_balances where tenant_id=t and variant_id=v and inventory_location_id=l;
+ payload:=jsonb_build_object('supplierId',s,'inventoryLocationId',l,'paidMinor',500,
+  'lines',jsonb_build_array(jsonb_build_object('variantId',v,'quantity',2,'unitCostMinor',1000)));
+ created:=suppliers_private.record_supplier_purchase(t,a,'purchase-proof',payload);
+ assert (created->>'totalMinor')::bigint=2000 and (created->>'outstandingMinor')::bigint=1500,'purchase total and debt';
+ assert suppliers_private.record_supplier_purchase(t,a,'PURCHASE-PROOF',payload)=created,'purchase replay';
+ assert (select on_hand_quantity=before_qty+2 from public.inventory_balances where tenant_id=t and variant_id=v and inventory_location_id=l),'purchase receives stock once';
+ created:=suppliers_private.record_supplier_purchase(t,a,'purchase-old',payload||jsonb_build_object('occurredAt',now()-interval '2 days'));
+ history:=suppliers_private.supplier_receipts(t,s,null,null,26);
+ assert jsonb_array_length(history)=3 and history->2->>'operationId'=created->>'inventoryOperationId','receiving history newest first';
+ assert suppliers_private.supplier_receipts(t,s,null,(history->1->>'operationId')::uuid,26)->0->>'operationId'=created->>'inventoryOperationId','next page continues in the same order';
 end $b$;
 reset role;
 -- Composite foreign key and immutable ledger prevent bypass via internal SQL.

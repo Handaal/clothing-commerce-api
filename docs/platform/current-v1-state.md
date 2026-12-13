@@ -1,11 +1,9 @@
 # Clothing Commerce Platform — Current V1 State
 
-**Reviewed:** 2026-12-09. **Scope:** the four repositories in the Zee workspace.
+**Reviewed:** 2026-12-14. **Scope:** the four repositories in the Zee workspace.
 This is an implementation and handoff snapshot, not a release or production-readiness declaration.
-Everything through SDK 0.69.0 (the cash drawer, December 8) is merged into `main` in all four
-repositories. SDK 0.70.0 (cashier shifts and the business day) and 0.71.0 (shift report, cash in/out, manager
-approvals, backups, leave deductions, receipt VAT), and 0.72.0 (shop licence by machine code and activation key, ADR-046), all December 9, are local and uncommitted.
-A new collaborator should start with the [hand-over guide](handover.md).
+Everything through SDK 0.79.0 is in Git; see the table below. A new collaborator should start with the
+[hand-over guide](handover.md).
 
 Read this file, the target repository's `AGENTS.md`, and the relevant domain guide before editing.
 [Recent work](recent-work.md) records the latest migrations, SDK additions, client work, and evidence.
@@ -13,12 +11,12 @@ The [superseded state snapshot](history/state-before-2026-12-02.md) preserves ea
 
 ## Repository and SDK baseline
 
-| Repository   | Merged branch                     | Merged PR into `main`                                                                                          | SDK (local)       |
-| ------------ | --------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
-| API          | `feat/pos-pin-provider`           | [Handaal/clothing-commerce-api#40](https://github.com/Handaal/clothing-commerce-api/pull/40)                   | source `0.72.0`   |
-| POS          | `feat/pos-pin-login`              | [Handaal/clothing-commerce-pos#16](https://github.com/Handaal/clothing-commerce-pos/pull/16)                   | vendored `0.72.0` |
-| Admin Mobile | `feat/mobile-ui-refresh-sdk-0.19` | [Handaal/clothing-commerce-admin-mobile#24](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/24) | vendored `0.72.0` |
-| Storefront   | `feat/home-hero-redesign`         | [Handaal/clothing-commerce-storefront#10](https://github.com/Handaal/clothing-commerce-storefront/pull/10)     | vendored `0.72.0` |
+| Repository   | Branch                    | Pull request into `main`                                                                                       | SDK               |
+| ------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------- |
+| API          | `feat/home-promise-boxes` | [Handaal/clothing-commerce-api#43](https://github.com/Handaal/clothing-commerce-api/pull/43)                   | source `0.79.0`   |
+| POS          | `feat/home-promise-boxes` | [Handaal/clothing-commerce-pos#18](https://github.com/Handaal/clothing-commerce-pos/pull/18)                   | vendored `0.79.0` |
+| Admin Mobile | `feat/home-promise-boxes` | [Handaal/clothing-commerce-admin-mobile#29](https://github.com/Handaal/clothing-commerce-admin-mobile/pull/29) | vendored `0.79.0` |
+| Storefront   | `feat/home-promise-boxes` | [Handaal/clothing-commerce-storefront#12](https://github.com/Handaal/clothing-commerce-storefront/pull/12)     | vendored `0.79.0` |
 
 The cash drawer (SDK 0.69.0, migration `20261208120000`) was pushed on 2026-12-09; see
 [recent work](recent-work.md#cash-drawer-count-per-shift--december-8-sdk-0690). Branch names retain
@@ -30,7 +28,9 @@ SHA-256 `305e39706dd3eaa06f305a3b3098fbc87aa880e8af6b888fb38e42dc5238cf00`); on 
 on December 8 to `0.69.0` (cash drawer; SHA-256
 `235f55de476f3e1ff5a96ea5e0916ebeefb064942d2d89ddcc4575d59e739121`); on December 9 to `0.70.0` (cashier
 shifts and the business day; SHA-256 `744fb455dfffaae9f545f9c2b5ab92785f1e369ec9f41aedc11caef2f5d5a7c2`, migration `20261209120000`); then to `0.71.0` (shift report, cash in/out, approvals, backups; SHA-256
-`932b88efa9ef616bf9acfd1562d9ead3f64af380bf4dc80f0c3471176dcd04a8`, migration `20261210120000`). Both uncommitted.
+`932b88efa9ef616bf9acfd1562d9ead3f64af380bf4dc80f0c3471176dcd04a8`, migration `20261210120000`) and `0.72.0` (shop licence). December 10 to 14: `0.73.0` to `0.79.0`, listed with their
+migrations in [recent work](recent-work.md#december-10-to-14-sdk-0730-to-0790). The pinned `0.79.0` file has SHA-256
+`03e072723b973685fed15184f0073e75675a357669d85b4f72fc19da985eba88`.
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace
@@ -42,7 +42,7 @@ dependencies: the API owns the packed `@shifted/clothing-commerce-sdk` contract.
 | ------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | API          | Domain rules, tenant authorization, database migrations, HTTP/OpenAPI, SDK   | Verifies its own app sessions and POS-native tokens, then re-resolves authorization |
 | Admin Mobile | Owner/manager operations, website content, first-business setup              | Username + password (`app_…` session token), ADR-045                                |
-| POS          | Cashier desktop, durable local commands, bounded emergency offline sale/sync | POS-native username/PIN (ADR-043); first-business setup with the setup code         |
+| POS          | Cashier desktop, durable local commands, bounded emergency offline sale/sync | POS-native username/PIN (ADR-043); first-business setup with the activation key     |
 | Storefront   | Published catalog, browser cart, guest checkout and after-purchase requests  | Public API context; guest checkout and number/phone tracking                        |
 
 Supabase service-role credentials are server transport credentials, never application authorization.
@@ -50,6 +50,26 @@ Every client uses the API; none accesses privileged business tables directly. Th
 keys, and SQLite in Electron main behind fixed typed preload operations.
 
 ## Current implemented capabilities
+
+- **Daily shop operations (SDK 0.79.0):** refused deliveries, courier and tracking number, receiving a whole
+  delivery at once, shop expenses, a till sign-in for existing staff, an activity report with "worth a look"
+  items, end-of-day and cash-difference phone alerts, and customers cancelling their own unconfirmed order.
+  Migration `20261217120000`; see [recent work](recent-work.md#role-audit-fixes--december-14-sdk-0790).
+
+- **Split refunds (SDK 0.78.0):** a return on a sale paid several ways creates one refund per payment, given
+  back the way it was paid. See [returns](../returns/returns-refunds-core.md).
+
+- **Arabic website (SDK 0.73.0, 0.75.0, 0.77.0):** owner-written Arabic for site text, products, categories,
+  collections, brands and offers, switched on by the owner (off by default), and editable promise boxes. See
+  [site text](../catalog/storefront-site-text.md).
+
+- **Phone features (SDK 0.76.0):** barcode scanning, offline notice, cached photos, device unlock and new-order
+  alerts in Admin Mobile.
+
+- **Shop licence (SDK 0.72.0):** machine code and activation key,
+  [ADR-046](../decisions/ADR-046-shop-licence-activation-key.md).
+
+- **Shift report, cash in/out, approvals, backups (SDK 0.70.0, 0.71.0):** see [cash drawer](../pos/cash-drawer-shifts.md).
 
 - **Cash drawer count per shift:** the POS asks for the cash in the drawer before the first sale and
   again to end the shift (online or offline); POS and Admin Mobile reports show expected vs counted
@@ -128,8 +148,16 @@ keys, and SQLite in Electron main behind fixed typed preload operations.
   defines the POS-native sign-in scope.
 - Accepted local sales survive failure and replay with their original signed intent and key.
   Server acceptance, sync, and cashier acknowledgement are separate durable facts.
-- Cashier discounts are connected-only and applied after the winning promotion; any operator who
-  can sell can currently discount. There is no role-specific discount cap or manager-approval flow.
+- Cashier discounts are connected-only and applied after the winning promotion. The owner sets the biggest
+  discount staff may give alone; it covers everything taken off by hand, vouchers included, and applies to managers
+  too. Only the protected Owner role is exempt. Above it, another manager or the owner approves.
+- A discount approval is single-use and covers up to the amount the approver saw. Approvers pick their name and
+  type their till PIN.
+- Cash taken out of a drawer can never be more than the drawer holds.
+- What is returned on a sale with a balance first reduces what the customer owes; only the rest is handed back.
+- Salaries are monthly. Any other period pays its share by day, from the day the person was employed.
+- A refused delivery is a closed order (`status` cancelled plus `deliveryRefusedAt`), never a sale or a return.
+- The activity report is read from the records the actions wrote. It is not a separate log and cannot be cleared.
 - POS override passwords follow the owner decision of December 1: minimum four characters, no
   maximum or extra composition rules. This differs from the earlier ADR proposal.
 - Product archive is reversible; reactivation never republishes automatically. Order history,
@@ -170,21 +198,32 @@ Electron recovery gates were not rerun. This evidence is scoped to the reviewed 
 Not rerun: full release validation, the other isolated persistence/HTTP suites, and a hands-on run of the
 cash drawer screens in the packaged Electron app.
 
+## Verification recorded on December 14 (SDK 0.79.0)
+
+| Check                                                       | Result                                                               |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| Format, lint, typecheck, build                              | Passed in all four repositories                                      |
+| API unit, authorization, OpenAPI, external contracts        | 661, 55, 16 and 22 passed                                            |
+| POS unit suite                                              | 628 passed, 7 skipped                                                |
+| Admin Mobile unit suite                                     | 1110 passed                                                          |
+| Storefront unit suite                                       | 294 passed                                                           |
+| API isolated database, RLS, concurrency and HTTP suites     | Passed, except the out-of-date ones named in the hand-over           |
+| POS packaged acceptance (origin, SQLite, recovery, offline) | Passed                                                               |
+| Every fix by hand on a copy of the shop                     | Passed in the POS, the website and the web version of the mobile app |
+
+Not checked: real printers, a real phone, photo uploads, messages sent on WhatsApp, and the new POS screens while offline.
+
 ## Open work and deferred decisions
+
+The ordered list for whoever continues is in the [hand-over](handover.md#7-what-to-do-next).
 
 The [V1 scope inventory](v1-scope-backlog.md) reconciles the original requirements with implemented
 features and remaining acceptance/production work; it does not remove earlier requirements.
 
-- **Cash drawer (SDK 0.69.0):** pushed; apply migration `20261208120000` to the
-  owner's local shop database only with their approval (then restart the stack so PostgREST exposes
-  `cash_drawer_private`). Owner decisions still open: one shift per till rather than per cashier, a
-  blind closing count, the server closing a stale open shift "without a count", and trusting the till's
-  operator id. Cash in/out of the drawer (supplier payouts, bank drops) is not modelled yet.
 - **Site-link migration gap:** for a business created before December 2, `20261202210000` marks setup
   completed by insert after `20261202180000` ran its site-link backfill, so `settings_private.storefront_site`
   stays empty and `/storefront/site` returns null. New installations are not affected. The owner's local
   database was patched by hand; no migration fixes it yet.
-- Mobile global search currently renders failed reads as empty results.
 - The mobile notification follow-up is fixed: counts are scoped to the tenant client/access and
   hidden immediately during changes; every new scope silently baselines its first successful order
   read. Late previous-scope responses are ignored. Related SDK-confirmed stock/order actions now

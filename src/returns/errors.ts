@@ -8,7 +8,11 @@ const errors = {
   ],
   REFUND_CONFLICT: [
     409,
-    "The refund conflicts with the remaining paid amount or settlement state.",
+    "This refund was already recorded or has changed. Refresh it before trying again.",
+  ],
+  REFUND_EXCEEDS_PAID: [
+    409,
+    "The refund is more than the customer has paid on this sale and not yet been given back.",
   ],
   RESTOCK_LOCATION_UNAVAILABLE: [422, "The restock location is unavailable."],
   RETURNS_DISABLED: [422, "Returns are not enabled by tenant policy."],
@@ -40,6 +44,8 @@ export function returnDatabaseError(error: { code?: string; message?: string }):
   };
   if (error.code === "RT422" && error.message && Object.hasOwn(errors, error.message))
     return new ReturnError(error.message as keyof typeof errors);
+  if (error.code === "RT409" && error.message === "refund ceiling exceeded")
+    return new ReturnError("REFUND_EXCEEDS_PAID");
   const code = error.code ? codes[error.code] : undefined;
   return code ? new ReturnError(code) : new Error("Unexpected return persistence failure.");
 }

@@ -1,3 +1,10 @@
+import { after } from "next/server";
+
+import { readSupabasePrivilegedConfiguration } from "../../../../../../../src/config/auth-environment";
+import {
+  alertDrawerDifference,
+  createSupabasePushDeviceRepository,
+} from "../../../../../../../src/notifications/push-alerts";
 import { CashShiftSchema, CloseCashShiftRequestSchema } from "../../../../../../../src/contracts";
 import {
   managementOptionsResponse,
@@ -16,7 +23,18 @@ export async function PUT(request: Request, route: RouteContext) {
     contextResolver: boundary.contextResolver,
     requestSchema: CloseCashShiftRequestSchema,
     responseSchema: CashShiftSchema,
-    handler: ({ context, body }) => boundary.cashShiftService.close(context, shiftId, body),
+    handler: async ({ context, body }) => {
+      const shift = await boundary.cashShiftService.close(context, shiftId, body);
+      // SDK 0.79: tell the owner's phone when the cash does not match, once the cashier has their answer.
+      after(() =>
+        alertDrawerDifference(
+          createSupabasePushDeviceRepository(readSupabasePrivilegedConfiguration(process.env)),
+          context.tenant.id,
+          shift,
+        ),
+      );
+      return shift;
+    },
   });
 }
 

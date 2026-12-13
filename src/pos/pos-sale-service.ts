@@ -64,7 +64,15 @@ export class PosSaleService {
       });
     }
     // Server-owned business identity for receipt rendering (never a receipt template).
-    const tenant = await this.repository.getBusinessIdentity(context.tenant.id);
+    const identity = await this.repository.getBusinessIdentity(context.tenant.id);
+    // The till gets the limit of the person signed in (an owner has none), so it asks exactly when
+    // createSale would refuse.
+    const tenant = this.approvals
+      ? {
+          ...identity,
+          cashierDiscountLimitPercent: await this.approvals.discountLimitPercent(context),
+        }
+      : identity;
     return { business: { tenant }, registers };
   }
 
@@ -163,35 +171,34 @@ export class PosSaleService {
     const brandId = lines[0]?.brandId;
     if (!brandId) throw new PosSaleError("INVALID_POS_SALE");
     if (command.manualDiscount && this.approvals) {
-      const { cashierDiscountLimitPercent } = await this.approvals.settings(context.tenant.id);
-      if (cashierDiscountLimitPercent < 100) {
-        const discount = command.manualDiscount;
-        let shareBp: number;
-        if (discount.kind === "percentage") shareBp = discount.percentBp;
-        else {
-          // The fixed amount's share of what is left after the promotion (the same basis as record_sale).
-          const evaluation = await this.repository.evaluatePromotion({
-            tenantId: context.tenant.id,
-            currency: register.sellingCurrency,
-            brandId,
-            branchId: register.branchId,
-            promotionCode,
-            lines: lines.map((line) => ({
-              variantId: line.variantId,
-              productId: line.productId,
-              quantity: line.quantity,
-              lineTotalMinor: line.quantity * line.unitPriceMinor,
-            })),
-          });
-          const basis = this.total(lines) - evaluation.discountTotalMinor;
-          shareBp = basis <= 0 ? 10_000 : Math.ceil((discount.amountMinor * 10_000) / basis);
-        }
+      if ((await this.approvals.discountLimitPercent(context)) < 100) {
+        // SDK 0.79: a voucher and an instant discount count together, so stacking them cannot pass the
+        // limit. The share is of the full price; `amountMinor` is what a manager is asked to approve.
+        const gross = this.total(lines);
+        const evaluation = await this.repository.evaluatePromotion({
+          tenantId: context.tenant.id,
+          currency: register.sellingCurrency,
+          brandId,
+          branchId: register.branchId,
+          promotionCode,
+          lines: lines.map((line) => ({
+            variantId: line.variantId,
+            productId: line.productId,
+            quantity: line.quantity,
+            lineTotalMinor: line.quantity * line.unitPriceMinor,
+          })),
+        });
+        const afterPromotion = gross - evaluation.discountTotalMinor;
+        const manualMinor = computeManualDiscountMinor(afterPromotion, command.manualDiscount);
+        if (manualMinor === null) throw new PosSaleError("MANUAL_DISCOUNT_OUT_OF_RANGE");
+        const discountMinor = evaluation.discountTotalMinor + manualMinor;
+        const ownShare = shareBp(manualMinor, afterPromotion);
         await this.approvals.ensureDiscountAllowed(
           context,
-          register.branchId,
-          shareBp,
+          Math.max(ownShare, shareBp(discountMinor, gross)),
           command.approvalId,
           idempotencyKey.trim().toLowerCase(),
+          manualMinor,
         );
       }
     }
@@ -371,4 +378,9 @@ export class PosSaleService {
     }
     return Number(total);
   }
+}
+
+/** A discount as basis points of a price. Rounded to the nearest, so 10% of an odd price is still 10%. */
+function shareBp(discountMinor: number, basisMinor: number): number {
+  return basisMinor <= 0 ? 10_000 : Math.round((discountMinor * 10_000) / basisMinor);
 }

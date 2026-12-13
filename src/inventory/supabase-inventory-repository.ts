@@ -19,6 +19,7 @@ import type {
   RecordIssueCommand,
   RecordOpeningCommand,
   RecordReceiptCommand,
+  RecordReceiptsCommand,
   RecordTransferCommand,
 } from "./repository";
 
@@ -277,6 +278,25 @@ export class SupabaseInventoryRepository implements InventoryRepository {
       observedOnHand: balance.onHand,
       observedVersion: balance.version,
     };
+  }
+
+  async recordReceipts(
+    proof: AuthorizedOperationContext,
+    command: RecordReceiptsCommand,
+  ): Promise<string> {
+    assertAuthorizedOperationProof(proof);
+    return this.callRecordOperation("receipt", command.tenantId, {
+      supplierId: command.supplierId,
+      supplierReference: command.supplierReference,
+      actorMembershipId: command.actorMembershipId,
+      idempotencyKey: command.idempotencyKey,
+      note: command.note,
+      movements: command.lines.map((line) => ({
+        variant_id: line.variantId,
+        inventory_location_id: command.inventoryLocationId,
+        quantity_delta: line.quantity,
+      })),
+    });
   }
 
   async recordIssue(

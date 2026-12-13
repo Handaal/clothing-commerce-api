@@ -42,6 +42,10 @@ export const SiteTextSectionSchema = z
   })
   .strict();
 
+/** SDK 0.77: the four promise boxes on the home page, in the order shoppers see them. */
+export const SITE_TEXT_BOX_IDS = ["cod", "delivery", "returns", "help"] as const;
+export const SiteTextBoxIdSchema = z.enum(SITE_TEXT_BOX_IDS);
+
 const SITE_TEXT_FIELDS = {
   // Store identity & search engines
   storeName: text(80),
@@ -61,6 +65,17 @@ const SITE_TEXT_FIELDS = {
   collectionsEyebrow: text(60),
   collectionsTitle: text(120),
   collectionsLink: text(40),
+  // Home page promise boxes (SDK 0.77): cash on delivery, delivery, returns, help
+  trustCodTitle: text(80),
+  trustCodBody: text(200),
+  trustDeliveryTitle: text(80),
+  trustDeliveryBody: text(200),
+  trustReturnsTitle: text(80),
+  trustReturnsBody: text(200),
+  trustWhatsappTitle: text(80),
+  trustWhatsappBody: text(200),
+  trustHelpTitle: text(80),
+  trustHelpBody: text(200),
   brandNoteEyebrow: text(60),
   brandNoteTitle: text(160),
   brandNoteBody: text(600),
@@ -124,6 +139,11 @@ export const SiteTextSchema = z
      * this switch) keeps the saved choice; `false` or `null` turns it off.
      */
     arabicWebsite: z.boolean().nullable().optional(),
+    /**
+     * SDK 0.77: home page promise boxes the owner switched off, on both websites. Omitted on a PUT
+     * (an app from before the boxes) keeps the saved choice; `[]` or `null` shows all of them.
+     */
+    hiddenBoxes: z.array(SiteTextBoxIdSchema).max(SITE_TEXT_BOX_IDS.length).nullable().optional(),
   })
   .strict();
 
@@ -143,6 +163,7 @@ export const PublicStorefrontSiteTextSchema = z.object({ siteText: SiteTextSchem
 
 export type SiteText = z.infer<typeof SiteTextSchema>;
 export type SiteTextArabic = z.infer<typeof SiteTextArabicSchema>;
+export type SiteTextBoxId = z.infer<typeof SiteTextBoxIdSchema>;
 export type SiteTextFaqItem = z.infer<typeof SiteTextFaqItemSchema>;
 export type SiteTextSection = z.infer<typeof SiteTextSectionSchema>;
 export type StorefrontSiteText = z.infer<typeof StorefrontSiteTextSchema>;

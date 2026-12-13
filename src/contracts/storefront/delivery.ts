@@ -39,6 +39,11 @@ export const PublicDeliveryOptionsSchema = z.object({
   zones: z.array(
     z.object({ code: z.string(), name: z.string(), feeMinor: NonNegativeIntegerSchema }),
   ),
+  /**
+   * SDK 0.77: whether the brand takes cash on delivery, so the website only promises it when it does.
+   * Absent = unknown (no checkout settings yet, or an API from before this field).
+   */
+  cashOnDelivery: z.boolean().optional(),
 });
 export type PublicDeliveryOptions = z.infer<typeof PublicDeliveryOptionsSchema>;
 

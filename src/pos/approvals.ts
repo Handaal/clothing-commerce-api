@@ -7,6 +7,7 @@ import {
   type PosApprovalKind,
   type PosApprovalRequest,
   type PosApprovalResponse,
+  type PosApproverListResponse,
 } from "../contracts/pos-approvals";
 import { PosPermission } from "./model";
 import type { OverrideVerifierEntry } from "./offline-repository";
@@ -19,7 +20,8 @@ import { SupabaseOfflinePosRepository } from "./supabase-offline-pos-repository"
  * when a cashier needs one:
  *
  *  - `cashierDiscountLimitPercent` (default 100 = no limit): an instant discount bigger than this share of
- *    the basket needs approval unless the cashier holds promotions.manage on the branch.
+ *    the basket needs approval from everyone except the business owner (the protected Owner role). Managers
+ *    are limited too, and cannot approve their own discount.
  *  - `requireRefundApproval` (default off): a return made at a till needs approval unless the cashier holds
  *    settings.manage (owners and managers).
  *
@@ -45,10 +47,13 @@ export type PosApprovalErrorCode =
 const errors: Record<PosApprovalErrorCode, readonly [number, string]> = {
   INVALID_APPROVAL: [422, "The approval request is not valid."],
   REGISTER_NOT_FOUND: [404, "The requested till does not exist."],
-  APPROVAL_REFUSED: [403, "The manager's username or override password was not accepted."],
+  APPROVAL_REFUSED: [403, "The manager's name, PIN or password was not accepted."],
   APPROVAL_LOCKED: [429, "Too many wrong tries on this till. Wait 10 minutes and try again."],
   APPROVAL_REQUIRED: [403, "A manager must approve this at the till."],
-  APPROVAL_NOT_VALID: [403, "The approval has expired or was already used. Ask the manager again."],
+  APPROVAL_NOT_VALID: [
+    403,
+    "The approval has expired, was already used, or covers a smaller amount. Ask the manager again.",
+  ],
 };
 
 export class PosApprovalError extends Error {
@@ -65,6 +70,18 @@ export interface ApprovalSettings {
   readonly requireRefundApproval: boolean;
 }
 
+export interface PosApproverEntry {
+  readonly membershipId: string;
+  readonly username: string;
+  readonly displayName: string;
+  readonly permissions: readonly string[];
+  readonly hasPin: boolean;
+  readonly hasPassword: boolean;
+}
+
+/** Checks a till PIN with the same lockout as signing in; null when it is wrong. */
+export type PinCheck = (username: string, pin: string) => Promise<{ membershipId: string } | null>;
+
 export interface PosApprovalRepository {
   roster(tenantId: string, registerId: string): Promise<OverrideVerifierEntry[]>;
   locked(tenantId: string, registerId: string): Promise<boolean>;
@@ -75,10 +92,20 @@ export interface PosApprovalRepository {
     requestedBy: string;
     approver: string | null;
     granted: boolean;
+    amountMinor: number | null;
   }): Promise<{ id: string; expiresAt: string; approverName: string | null }>;
+  approvers(tenantId: string, registerId: string): Promise<PosApproverEntry[]>;
   /** Uses the approval once for the command with this idempotency key; throws when not valid. */
-  use(tenantId: string, approvalId: string, kind: PosApprovalKind, key: string): Promise<string>;
+  use(
+    tenantId: string,
+    approvalId: string,
+    kind: PosApprovalKind,
+    key: string,
+    amountMinor: number | null,
+  ): Promise<string>;
   settings(tenantId: string): Promise<ApprovalSettings>;
+  /** Whether this person holds the protected Owner role (same rule as staff_private.holds_owner_role). */
+  isOwner(tenantId: string, membershipId: string): Promise<boolean>;
 }
 
 export class PosApprovalService {
@@ -86,6 +113,7 @@ export class PosApprovalService {
     private readonly authorization: AuthorizationService,
     private readonly registers: Pick<PosSaleRepository, "getRegisterContext">,
     private readonly repository: PosApprovalRepository,
+    private readonly checkPin: PinCheck | null = null,
   ) {}
 
   /** Whether the caller holds a permission on a branch (never throws for a plain "no"). */
@@ -108,6 +136,15 @@ export class PosApprovalService {
     return this.repository.settings(tenantId);
   }
 
+  /** The instant-discount limit for the signed-in person: the business's limit, or 100 (none) for an owner. */
+  async discountLimitPercent(context: AuthorizationContext): Promise<number> {
+    const { cashierDiscountLimitPercent } = await this.repository.settings(context.tenant.id);
+    if (cashierDiscountLimitPercent >= 100) return 100;
+    return (await this.repository.isOwner(context.tenant.id, context.membership.id))
+      ? 100
+      : cashierDiscountLimitPercent;
+  }
+
   async request(
     context: AuthorizationContext,
     input: PosApprovalRequest,
@@ -126,13 +163,42 @@ export class PosApprovalService {
     if (await this.repository.locked(tenantId, register.registerId))
       throw new PosApprovalError("APPROVAL_LOCKED");
 
+    if ((body.password === undefined) === (body.pin === undefined))
+      throw new PosApprovalError("INVALID_APPROVAL");
     const wanted = body.username.toLowerCase();
     const needed = APPROVER_PERMISSION[body.kind];
+    const amountMinor = body.amountMinor ?? null;
+    if (body.pin !== undefined) {
+      // SDK 0.79: the approver's own till PIN. Wrong PINs count towards that person's sign-in lock too.
+      const person = this.checkPin ? await this.checkPin(wanted, body.pin) : null;
+      const approver = (await this.repository.approvers(tenantId, register.registerId)).find(
+        (candidate) => candidate.membershipId === person?.membershipId,
+      );
+      const granted =
+        approver !== undefined &&
+        approver.permissions.includes(needed) &&
+        approver.membershipId !== context.membership.id;
+      const recorded = await this.repository.record({
+        tenantId,
+        registerId: register.registerId,
+        kind: body.kind,
+        requestedBy: context.membership.id,
+        approver: granted ? approver.membershipId : null,
+        granted,
+        amountMinor,
+      });
+      if (!granted) throw new PosApprovalError("APPROVAL_REFUSED");
+      return {
+        approvalId: recorded.id,
+        approverName: recorded.approverName,
+        expiresAt: recorded.expiresAt,
+      };
+    }
     const entry = (await this.repository.roster(tenantId, register.registerId)).find(
       (candidate) => candidate.username.toLowerCase() === wanted,
     );
     // The password is always checked (even for an unknown name) so timing does not reveal names.
-    const checked = verifyOverrideServerPassword(body.password, entry?.verifier ?? DUMMY_VERIFIER);
+    const checked = verifyOverrideServerPassword(body.password!, entry?.verifier ?? DUMMY_VERIFIER);
     const passwordOk = entry !== undefined && checked;
     const granted =
       entry !== undefined &&
@@ -146,6 +212,7 @@ export class PosApprovalService {
       requestedBy: context.membership.id,
       approver: granted ? entry!.membershipId : null,
       granted,
+      amountMinor,
     });
     if (!granted) throw new PosApprovalError("APPROVAL_REFUSED");
     return {
@@ -155,30 +222,69 @@ export class PosApprovalService {
     };
   }
 
+  /** The stock location a till sells from; null for an unknown till. */
+  async registerLocation(
+    context: AuthorizationContext,
+    registerId: string,
+  ): Promise<string | null> {
+    const register = await this.registers.getRegisterContext(context.tenant.id, registerId);
+    return register?.inventoryLocationId ?? null;
+  }
+
+  /** SDK 0.79: the people who may approve on this till, without the cashier asking. */
+  async approvers(
+    context: AuthorizationContext,
+    registerId: string,
+  ): Promise<PosApproverListResponse> {
+    const register = await this.registers.getRegisterContext(context.tenant.id, registerId);
+    if (!register) throw new PosApprovalError("REGISTER_NOT_FOUND");
+    await this.authorization.authorize(context, {
+      permissionKey: PosPermission.createOrder,
+      resources: [{ kind: "branch", id: register.branchId }],
+    });
+    const entries = await this.repository.approvers(context.tenant.id, register.registerId);
+    return {
+      items: entries
+        .filter((entry) => entry.membershipId !== context.membership.id)
+        .map((entry) => ({
+          username: entry.username,
+          displayName: entry.displayName,
+          kinds: (["discount", "refund"] as const).filter((kind) =>
+            entry.permissions.includes(APPROVER_PERMISSION[kind]),
+          ),
+          hasPin: entry.hasPin,
+          hasPassword: entry.hasPassword,
+        })),
+    };
+  }
+
   /**
    * Discount rule. `percentBp` is the discount's share of what was left to pay (basis points). Throws
-   * APPROVAL_REQUIRED when the cashier is over the limit and sent no approval.
+   * APPROVAL_REQUIRED when the seller is over the limit and sent no approval.
    */
   async ensureDiscountAllowed(
     context: AuthorizationContext,
-    branchId: string,
     percentBp: number,
     approvalId: string | undefined,
     key: string,
+    amountMinor: number | null = null,
   ) {
-    const { cashierDiscountLimitPercent } = await this.repository.settings(context.tenant.id);
-    if (percentBp <= cashierDiscountLimitPercent * 100) return;
-    if (await this.holds(context, APPROVER_PERMISSION.discount, branchId)) return;
-    await this.use(context, "discount", approvalId, key);
+    if (percentBp <= (await this.discountLimitPercent(context)) * 100) return;
+    await this.use(context, "discount", approvalId, key, amountMinor);
   }
 
-  /** Refund rule: with `requireRefundApproval`, a return at a till needs approval unless the cashier manages. */
+  /**
+   * Refund rule: with `requireRefundApproval`, a return at a till needs approval unless the cashier manages.
+   * `always` (SDK 0.79): someone without the returns permission always needs it, whatever the setting.
+   */
   async ensureRefundAllowed(
     context: AuthorizationContext,
     branchId: string | null,
     approvalId: string | undefined,
     key: string,
+    always = false,
   ) {
+    if (always) return this.use(context, "refund", approvalId, key);
     const { requireRefundApproval } = await this.repository.settings(context.tenant.id);
     if (!requireRefundApproval) return;
     if (await this.holds(context, "settings.manage", branchId)) return;
@@ -190,9 +296,10 @@ export class PosApprovalService {
     kind: PosApprovalKind,
     approvalId: string | undefined,
     key: string,
+    amountMinor: number | null = null,
   ) {
     if (!approvalId) throw new PosApprovalError("APPROVAL_REQUIRED");
-    await this.repository.use(context.tenant.id, approvalId, kind, key);
+    await this.repository.use(context.tenant.id, approvalId, kind, key, amountMinor);
   }
 }
 
@@ -211,6 +318,14 @@ const RecordedSchema = z.object({
   id: z.uuid(),
   expiresAt: z.string(),
   approverName: z.string().nullable().optional(),
+});
+const ApproverRowSchema = z.object({
+  membership_id: z.uuid(),
+  username: z.string(),
+  display_name: z.string(),
+  permissions: z.array(z.string()),
+  has_pin: z.boolean(),
+  has_password: z.boolean(),
 });
 const SettingsRowSchema = z.object({
   cashier_discount_limit_percent: z.number().int(),
@@ -243,6 +358,7 @@ export class SupabasePosApprovalRepository implements PosApprovalRepository {
       p_requested_by: input.requestedBy,
       p_approver: input.approver,
       p_granted: input.granted,
+      p_amount: input.amountMinor,
     });
     if (error) throw new Error("Could not record the approval.");
     const row = RecordedSchema.parse(data);
@@ -253,12 +369,37 @@ export class SupabasePosApprovalRepository implements PosApprovalRepository {
     };
   }
 
-  async use(tenantId: string, approvalId: string, kind: PosApprovalKind, key: string) {
+  async approvers(tenantId: string, registerId: string): Promise<PosApproverEntry[]> {
+    const { data, error } = await this.client
+      .schema("staff_private")
+      .rpc("pos_approvers", { p_tenant: tenantId, p_register: registerId });
+    if (error) throw new Error("Could not read who may approve.");
+    return z
+      .array(ApproverRowSchema)
+      .parse(data ?? [])
+      .map((row) => ({
+        membershipId: row.membership_id,
+        username: row.username,
+        displayName: row.display_name,
+        permissions: row.permissions,
+        hasPin: row.has_pin,
+        hasPassword: row.has_password,
+      }));
+  }
+
+  async use(
+    tenantId: string,
+    approvalId: string,
+    kind: PosApprovalKind,
+    key: string,
+    amountMinor: number | null,
+  ) {
     const { data, error } = await this.client.schema("staff_private").rpc("use_pos_approval", {
       p_tenant: tenantId,
       p_id: approvalId,
       p_kind: kind,
       p_key: key,
+      p_amount: amountMinor,
     });
     if (error) {
       if (error.code === "AP403" || error.code === "22P02")
@@ -280,6 +421,31 @@ export class SupabasePosApprovalRepository implements PosApprovalRepository {
       cashierDiscountLimitPercent: row.cashier_discount_limit_percent,
       requireRefundApproval: row.require_refund_approval,
     };
+  }
+
+  async isOwner(tenantId: string, membershipId: string) {
+    const { data, error } = await this.client
+      .from("membership_role_assignments")
+      .select("role_id")
+      .eq("tenant_id", tenantId)
+      .eq("membership_id", membershipId)
+      .is("unassigned_at", null);
+    if (error) throw new Error("Could not read the seller's roles.");
+    const roleIds = z.array(z.object({ role_id: z.uuid() })).parse(data);
+    if (roleIds.length === 0) return false;
+    const roles = await this.client
+      .from("roles")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("is_protected", true)
+      .eq("normalized_name", "owner")
+      .in(
+        "id",
+        roleIds.map((row) => row.role_id),
+      )
+      .limit(1);
+    if (roles.error) throw new Error("Could not read the seller's roles.");
+    return (roles.data ?? []).length > 0;
   }
 }
 

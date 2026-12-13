@@ -4,6 +4,7 @@ import { z } from "zod";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
   StaffDetailSchema,
+  type AddPosLoginRequest,
   type CreatePosLoginRequest,
   type UpdatePosLoginRequest,
 } from "../contracts";
@@ -142,6 +143,36 @@ export class PosAuthRepository {
       p_subject: subject,
       p_username: input.username,
       p_display_name: input.displayName,
+      p_role: input.roleId,
+      p_scope: input.accessScopeId,
+      p_pos_role: input.posRole,
+      p_pos_permissions: input.posPermissions,
+      p_salt: verifier.saltBase64,
+      p_hash: verifier.hashBase64,
+      p_n: verifier.n,
+      p_r: verifier.r,
+      p_p: verifier.p,
+      p_key_length: verifier.keyLength,
+    });
+    if (error) throw posAuthDatabaseError(error);
+    return StaffDetailSchema.parse(data);
+  }
+
+  async addLogin(
+    proof: AuthorizedOperationContext,
+    key: string,
+    membershipId: string,
+    subject: string,
+    input: AddPosLoginRequest,
+    verifier: StaffPinVerifier,
+  ) {
+    const { data, error } = await this.client.schema("staff_private").rpc("add_pos_login", {
+      p_tenant: this.tenant(proof),
+      p_actor: this.actor(proof),
+      p_key: key,
+      p_membership: membershipId,
+      p_subject: subject,
+      p_username: input.username,
       p_role: input.roleId,
       p_scope: input.accessScopeId,
       p_pos_role: input.posRole,

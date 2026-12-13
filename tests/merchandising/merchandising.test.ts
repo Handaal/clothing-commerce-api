@@ -360,6 +360,30 @@ describe("storefront Arabic text (SDK 0.73)", () => {
     expect(updateStorefrontSiteText.mock.calls[2]![1]).toEqual({ arabicWebsite: true });
   });
 
+  it("keeps the hidden promise boxes when an older app omits them; stores only real choices (SDK 0.77)", async () => {
+    const updateStorefrontSiteText = vi.fn(async (_p: unknown, doc: unknown) => ({
+      siteText: doc,
+      updatedAt: null,
+    }));
+    const getStorefrontSiteText = vi.fn(async () => ({
+      siteText: { hiddenBoxes: ["returns"] },
+      updatedAt: null,
+    }));
+    const { svc } = service({ updateStorefrontSiteText, getStorefrontSiteText } as never);
+    const base = { ar: null, arabicWebsite: false };
+    await svc.updateStorefrontSiteText(context, { siteText: base });
+    expect(updateStorefrontSiteText.mock.calls[0]![1]).toEqual({ hiddenBoxes: ["returns"] });
+    await svc.updateStorefrontSiteText(context, {
+      siteText: { ...base, hiddenBoxes: ["cod", "cod"] },
+    });
+    expect(updateStorefrontSiteText.mock.calls[1]![1]).toEqual({ hiddenBoxes: ["cod"] });
+    await svc.updateStorefrontSiteText(context, { siteText: { ...base, hiddenBoxes: [] } });
+    expect(updateStorefrontSiteText.mock.calls[2]![1]).toEqual({});
+    await expect(
+      svc.updateStorefrontSiteText(context, { siteText: { ...base, hiddenBoxes: ["nope"] } }),
+    ).rejects.toMatchObject({ code: "INVALID_STOREFRONT_CONTENT" });
+  });
+
   it("maps a missing translation target to 404", () => {
     expect(
       merchandisingDatabaseError({ code: "SC404" }, "INVALID_STOREFRONT_CONTENT"),

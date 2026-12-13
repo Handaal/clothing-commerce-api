@@ -18,6 +18,9 @@ import {
   buildSiteTextDocument,
   isSiteTextSharedKey,
   isArabicWebsiteOn,
+  hiddenSiteTextBoxes,
+  SITE_TEXT_BOXES,
+  SITE_TEXT_BOX_GROUP_ID,
 } from "./site-text";
 import { SiteTextArabicSchema } from "../../../src/contracts/storefront/site-text";
 import { SITE_TEXT_DEFAULTS_AR } from "./site-text-ar";
@@ -26,7 +29,7 @@ describe("site text catalog", () => {
   it("covers every contract key exactly once across the editor groups", () => {
     // `ar` is the Arabic section (edited on the editor's Arabic tab), not a field of its own.
     const contractKeys = Object.keys(SiteTextSchema.shape)
-      .filter((key) => key !== "ar" && key !== "arabicWebsite")
+      .filter((key) => !["ar", "arabicWebsite", "hiddenBoxes"].includes(key))
       .sort();
     const grouped = SITE_TEXT_GROUPS.flatMap((g) => g.fields);
     expect([...grouped].sort()).toEqual(contractKeys);
@@ -217,5 +220,27 @@ describe("Arabic website switch (SDK 0.75)", () => {
     expect(buildSiteTextDocument(en, ar, true).arabicWebsite).toBe(true);
     expect(buildSiteTextDocument(en, ar, false).arabicWebsite).toBe(false);
     expect(SiteTextSchema.safeParse(buildSiteTextDocument(en, ar, true)).success).toBe(true);
+  });
+});
+
+describe("home page promise boxes (SDK 0.77)", () => {
+  it("the editor group holds every box's texts, with Arabic built-ins using the same live amounts", () => {
+    const group = SITE_TEXT_GROUPS.find((g) => g.id === SITE_TEXT_BOX_GROUP_ID)!;
+    expect(group.fields).toEqual(SITE_TEXT_BOXES.flatMap((box) => box.fields));
+    const tokens = (text: string) => text.match(/\{\w+\}/gu) ?? [];
+    for (const box of SITE_TEXT_BOXES)
+      for (const key of box.fields)
+        expect(tokens(SITE_TEXT_DEFAULTS_AR[key]!)).toEqual(tokens(SITE_TEXT_DEFAULTS[key]));
+  });
+
+  it("saves the hidden boxes only when passed, in website order", () => {
+    const en = siteTextToForm({});
+    const ar = siteTextToForm({}, "ar");
+    expect(buildSiteTextDocument(en, ar)).not.toHaveProperty("hiddenBoxes");
+    const doc = buildSiteTextDocument(en, ar, false, ["help", "cod"]);
+    expect(doc.hiddenBoxes).toEqual(["cod", "help"]);
+    expect(SiteTextSchema.safeParse(doc).success).toBe(true);
+    expect(hiddenSiteTextBoxes(doc)).toEqual(["cod", "help"]);
+    expect(hiddenSiteTextBoxes({})).toEqual([]);
   });
 });

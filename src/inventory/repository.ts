@@ -38,6 +38,18 @@ export interface RecordReceiptCommand extends StockKey {
   readonly note?: string;
 }
 
+/** Every size of one delivery, in one ledger operation. */
+export interface RecordReceiptsCommand {
+  readonly tenantId: string;
+  readonly inventoryLocationId: string;
+  readonly lines: readonly { readonly variantId: string; readonly quantity: number }[];
+  readonly supplierId?: string;
+  readonly supplierReference?: string;
+  readonly actorMembershipId: string;
+  readonly idempotencyKey: string;
+  readonly note?: string;
+}
+
 export interface RecordIssueCommand extends StockKey {
   readonly quantity: number;
   readonly actorMembershipId: string;
@@ -87,6 +99,10 @@ export interface InventoryRepository {
     proof: AuthorizedOperationContext,
     command: RecordReceiptCommand,
   ): Promise<InventoryObservedMutationResult>;
+  recordReceipts(
+    proof: AuthorizedOperationContext,
+    command: RecordReceiptsCommand,
+  ): Promise<string>;
   recordIssue(
     proof: AuthorizedOperationContext,
     command: RecordIssueCommand,

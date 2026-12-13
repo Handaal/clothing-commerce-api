@@ -17,6 +17,7 @@ import type {
   RecordIssueCommand,
   RecordOpeningCommand,
   RecordReceiptCommand,
+  RecordReceiptsCommand,
   RecordTransferCommand,
 } from "../../src/inventory/repository";
 
@@ -217,6 +218,13 @@ export class FakeInventoryRepository implements InventoryRepository {
       newOnHand: command.countedQuantity,
       version: changed ? current.version + 1 : current.version,
     };
+  }
+
+  async recordReceipts(proof: unknown, command: RecordReceiptsCommand): Promise<string> {
+    assertAuthorizedOperationProof(proof);
+    this.calls.push({ method: "recordReceipts", command });
+    if (this.failWith) throw this.failWith;
+    return this.nextOperationId();
   }
 
   async recordReceipt(

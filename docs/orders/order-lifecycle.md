@@ -49,3 +49,14 @@ cancelled order has no Fulfillment, so the guard never blocks a re-cancel replay
 Cancellation itself still has **no** settlement side effects: it does not refund payment, restore stock,
 or release a reservation, because those domains do not yet exist. A fulfilled order can no longer be
 cancelled at all (above). Cancellation is never a delete; orders are retained.
+
+## Refused deliveries and shipment details (SDK 0.79)
+
+`POST /api/v1/orders/{orderId}/delivery-refused` records a shipped cash-on-delivery order that came back unpaid. In
+one transaction it cancels the order, sets `delivery_refused_at`, cancels the pending payment and, unless `restock`
+is false, returns the items to the location they were shipped from. It is refused once money was collected (use a
+return) and repeating it changes nothing. Apps show it as "Came back undelivered", not as a cancellation.
+
+`PUT /api/v1/orders/{orderId}/shipment` stores the courier and tracking number (`order_shipments`). It can be corrected and
+customers see it on the tracking page. Customers may cancel a website order themselves until the shop confirms
+it (`POST /api/v1/storefront/orders/cancel`, same order number and phone check as tracking).

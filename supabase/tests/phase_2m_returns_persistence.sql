@@ -41,6 +41,43 @@ begin
  assert (select to_jsonb(x)=original from orders x where id=o),'original order unchanged';
  assert (select status='captured' and amount_minor=5000 from payments where order_id=o),'original captured payment unchanged';
  assert returns_private.return_detail('2a000001-0000-4000-8000-000000000002',(a->>'id')::uuid) is null,'foreign tenant cannot read';
+
+ -- Split tenders: two units at 2500 each, paid 1000 cash + 4000 InstaPay.
+ set local role service_role;
+ perform pos_sales_private.record_sale(t,'2a000005-0000-4000-8000-000000000001',actor,'split-proof-sale',5000,null,
+  '[{"variant_id":"2a000007-0000-4000-8000-000000000001","quantity":2}]',null,
+  '[{"method":"cash","amount_minor":1000,"cash_received_minor":1000},{"method":"instapay","amount_minor":4000}]');
+ reset role;
+ select order_id into o from payments where tenant_id=t and method='instapay';
+ select id into l from order_lines where tenant_id=t and order_id=o;
+ a:=returns_private.return_eligibility(t,o);
+ assert (a->>'maxRefundableMinor')::bigint=5000,'split ceiling covers every payment';
+ assert jsonb_array_length(a->'payments')=2 and a#>>'{payments,0,method}'='cash','payments in the order taken';
+ -- First half: all the cash, the rest from InstaPay.
+ intent:=jsonb_build_object('lines',jsonb_build_array(jsonb_build_object('orderLineId',l,'quantity',1,'reason','size','disposition','non_restock')),'refundMode','pending');
+ a:=returns_private.accept_return(t,o,actor,'pos','split-1',intent);
+ assert (a#>>'{refund,amountMinor}')::bigint=2500 and a#>>'{refund,status}'='pending','whole refund';
+ assert (a#>>'{refunds,0,amountMinor}')::bigint=1000 and a#>>'{refunds,0,method}'='cash','cash part';
+ assert (a#>>'{refunds,1,amountMinor}')::bigint=1500 and a#>>'{refunds,1,method}'='instapay','instapay part';
+ assert returns_private.accept_return(t,o,actor,'pos','split-1',intent)=a,'split replay';
+ b:=returns_private.settle_manual_refund(t,(a->>'id')::uuid,actor,'split-settle','till');
+ assert b#>>'{refund,status}'='succeeded' and b#>>'{refunds,1,status}'='succeeded','settled as a whole';
+ assert returns_private.settle_manual_refund(t,(a->>'id')::uuid,actor,'split-settle','till')=b,'settle replay';
+ begin
+  perform returns_private.settle_manual_refund(t,(a->>'id')::uuid,actor,'split-settle-2','till');
+  raise exception 'expected settled conflict';
+ exception when sqlstate 'RT409' then null; end;
+ -- Second half: only InstaPay has anything left.
+ b:=returns_private.accept_return(t,o,actor,'pos','split-2',intent);
+ assert jsonb_array_length(b->'refunds')=1 and b#>>'{refunds,0,method}'='instapay' and (b#>>'{refunds,0,amountMinor}')::bigint=2500,'remainder on instapay';
+ assert (returns_private.return_eligibility(t,o)->>'maxRefundableMinor')::bigint=0,'split fully refunded';
+ -- Reports count a return once, however many payments its refund goes back to.
+ a:=reporting_private.report_returns(t,current_date-2,current_date+2,'summary',null,null)#>'{summary,byCurrency,0}';
+ assert (a->>'acceptedReturnedValueMinor')::bigint=10000 and (a->>'returnCount')::int=4,'report not doubled: '||a::text;
+ assert (a->>'succeededRefundMinor')::bigint=7500 and (a->>'pendingRefundMinor')::bigint=2500,'report refund totals';
+ a:=reporting_private.export_returns(t,current_date-2,current_date+2,100);
+ assert jsonb_array_length(a->'rows')=4,'one export row per returned line';
+ assert (select sum((x->>'refundAmountMinor')::bigint) from jsonb_array_elements(a->'rows') x)=10000,'export refund totals';
  raise notice 'ALL_RETURNS_PERSISTENCE_ASSERTIONS_PASSED';
 end $b$;
 rollback;

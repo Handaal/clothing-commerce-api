@@ -28,11 +28,22 @@ export const SettleRefundRequestSchema = z.strictObject({
   settlementReference: z.string().trim().min(1).max(200),
 });
 export type SettleRefundRequest = z.infer<typeof SettleRefundRequestSchema>;
+/** How the customer paid. A refund goes back to the payment(s) the sale was taken with. */
+export const RefundMethodSchema = z.enum([
+  "cash",
+  "cash_on_delivery",
+  "electronic",
+  "card",
+  "instapay",
+  "wallet",
+]);
+export type RefundMethod = z.infer<typeof RefundMethodSchema>;
 export const RefundSchema = z.object({
   id: z.uuid(),
-  paymentId: z.uuid(),
+  /** Null (SDK 0.79) when the money was paid towards the sale's balance later, or none changes hands. */
+  paymentId: z.uuid().nullable(),
   returnId: z.uuid(),
-  method: z.enum(["cash", "cash_on_delivery", "electronic"]),
+  method: RefundMethodSchema,
   status: z.enum(["pending", "succeeded", "failed"]),
   amountMinor: NonNegativeIntegerSchema,
   currency: CurrencySchema,
@@ -48,7 +59,10 @@ export const ReturnDetailResponseSchema = z.object({
   actorMembershipId: z.uuid(),
   status: z.literal("accepted"),
   currency: CurrencySchema,
+  /** The value of the returned goods. */
   amountMinor: NonNegativeIntegerSchema,
+  /** SDK 0.79: the part that came off what the customer still owed; the rest is `refund`. */
+  debtCreditMinor: NonNegativeIntegerSchema.optional(),
   inventoryLocationId: z.uuid().nullable(),
   inventoryOperationId: z.uuid().nullable(),
   createdAt: IsoDateTimeSchema,
@@ -59,7 +73,10 @@ export const ReturnDetailResponseSchema = z.object({
       amountMinor: NonNegativeIntegerSchema,
     }),
   ),
+  /** The whole refund. On a sale paid several ways this is the total; `refunds` has the parts. */
   refund: RefundSchema,
+  /** SDK 0.78: the refund split by the payment it goes back to, in the order the payments were taken. */
+  refunds: z.array(RefundSchema).min(1).optional(),
 });
 export type ReturnDetailResponse = z.infer<typeof ReturnDetailResponseSchema>;
 export const ReturnEligibilityResponseSchema = z.object({
@@ -68,6 +85,31 @@ export const ReturnEligibilityResponseSchema = z.object({
   eligible: z.boolean(),
   reason: z.string().nullable(),
   maxRefundableMinor: NonNegativeIntegerSchema,
+  /**
+   * SDK 0.79: on a sale with a balance, what is still owed on it (a return comes off this first) and how
+   * much of the balance was paid after the sale. `maxRefundableMinor` includes both.
+   */
+  debt: z
+    .object({
+      owedMinor: NonNegativeIntegerSchema,
+      balancePaidMinor: NonNegativeIntegerSchema,
+      balanceMethod: RefundMethodSchema,
+    })
+    .nullable()
+    .optional(),
+  /** SDK 0.79: this person may only make the return with a manager's approval at the till. */
+  approvalRequired: z.boolean().optional(),
+  /** SDK 0.78: the sale's payments in refund order, and how much of each can still be given back. */
+  payments: z
+    .array(
+      z.object({
+        paymentId: z.uuid(),
+        method: RefundMethodSchema,
+        paidMinor: NonNegativeIntegerSchema,
+        refundableMinor: NonNegativeIntegerSchema,
+      }),
+    )
+    .optional(),
   policy: z.object({
     windowDays: NonNegativeIntegerSchema.nullable(),
     allowedReasons: z.array(z.string()).nullable(),

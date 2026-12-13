@@ -61,6 +61,8 @@ export type ReturnRequestRefusal = z.infer<typeof ReturnRequestRefusalSchema>;
  */
 export const TrackingStageSchema = z.enum([
   "cancelled",
+  // SDK 0.79: the parcel was refused at the door and went back to the shop.
+  "returned_to_shop",
   "placed",
   "confirmed",
   "partially_shipped",
@@ -94,6 +96,12 @@ export const StorefrontTrackedOrderSchema = z.object({
   recipientName: z.string(),
   deliveryCity: z.string().nullable(),
   deliveryRegion: z.string().nullable(),
+  // SDK 0.79: whether the shopper can still cancel it themselves, and the courier once entered.
+  canCancel: z.boolean().optional(),
+  shipment: z
+    .object({ courierName: z.string().nullable(), trackingNumber: z.string().nullable() })
+    .nullable()
+    .optional(),
   lines: z.array(
     z.object({
       lineNumber: PositiveIntegerSchema,

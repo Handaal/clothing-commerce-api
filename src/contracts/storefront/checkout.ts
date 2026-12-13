@@ -85,6 +85,16 @@ export type CheckoutResult = z.infer<typeof CheckoutResultSchema>;
 export const OrderCommerceDetailsSchema = z.object({
   // Delivery fee included in the order total (0 when free or not charged).
   deliveryFeeMinor: NonNegativeIntegerSchema.optional(),
+  /** SDK 0.79: the items before and the amount of any offer or voucher, so the total adds up on screen. */
+  grossSubtotalMinor: NonNegativeIntegerSchema.optional(),
+  discountTotalMinor: NonNegativeIntegerSchema.optional(),
+  /** SDK 0.79: when the customer refused the parcel at the door; null otherwise. */
+  deliveryRefusedAt: z.string().nullable().optional(),
+  /** SDK 0.79: who is delivering it and their tracking number; null until entered. */
+  shipment: z
+    .object({ courierName: z.string().nullable(), trackingNumber: z.string().nullable() })
+    .nullable()
+    .optional(),
   customerId: z.uuid().nullable(),
   customer: CustomerContactSchema.nullable(),
   delivery: DeliveryAddressSchema.nullable(),

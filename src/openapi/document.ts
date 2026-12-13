@@ -6,7 +6,25 @@ import {
   CloseCashShiftRequestSchema,
   RecordCashMovementRequestSchema,
 } from "../contracts/pos-cash-shifts";
-import { PosApprovalRequestSchema, PosApprovalResponseSchema } from "../contracts/pos-approvals";
+import {
+  PosApprovalRequestSchema,
+  PosApprovalResponseSchema,
+  PosApproverListResponseSchema,
+} from "../contracts/pos-approvals";
+import { AddPosLoginRequestSchema } from "../contracts/pos";
+import {
+  ActivityReportResponseSchema,
+  ExpenseListResponseSchema,
+  RecordExpenseRequestSchema,
+  ExpenseSchema,
+  VoidExpenseResponseSchema,
+  RefuseDeliveryRequestSchema,
+  SetOrderShipmentRequestSchema,
+  ReceiveManyRequestSchema,
+  ReceiveManyResponseSchema,
+  UnstockedVariantsResponseSchema,
+  ProductDetailListResponseSchema,
+} from "../contracts/management/shop-operations";
 import { BackupStatusSchema } from "../contracts/management/settings";
 import {
   ClockOutAllRequestSchema,
@@ -4127,7 +4145,7 @@ export function generateOpenApiDocument() {
           operationId: "getStorefrontSiteText",
           summary: "getStorefrontSiteText",
           description:
-            "Storefront site text (promo bar, home section titles, brand note, sign-up box, footer, SEO, contact, " +
+            "Storefront site text (promo bar, home section titles, brand note, sign-up box, promise boxes, footer, SEO, contact, " +
             "FAQ / Terms / Shipping & returns pages). Requires a tenant-wide catalog.author grant.",
           tags: ["storefront-content"],
           security: accountSecurity,
@@ -4142,6 +4160,7 @@ export function generateOpenApiDocument() {
           summary: "updateStorefrontSiteText",
           description:
             "Replaces the whole site text document; null or missing keys mean the website's built-in text. " +
+            "A missing ar, arabicWebsite or hiddenBoxes keeps the saved choice. " +
             "Requires a tenant-wide catalog.author grant and Idempotency-Key.",
           tags: ["storefront-content"],
           security: accountSecurity,
@@ -5229,13 +5248,257 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/reports/activity": reportGet(
+        "getActivityReport",
+        "SDK 0.79: who did what in the period, newest first: cash in/out of a drawer, closed shifts with their difference, approvals (granted and refused), instant discounts, returns, refunds paid, cancelled and refused orders, customer payments, price changes, stock corrections, expenses, payroll, settings and staff changes. attention=true keeps only what deserves an owner's look. Requires a tenant-wide reports.read grant.",
+        [
+          calendarDateParameter("startDate", true),
+          calendarDateParameter("endDate", true),
+          {
+            name: "attention",
+            in: "query",
+            required: false,
+            description: "true = only what deserves a look.",
+            schema: { type: "boolean", default: false },
+          },
+          reportLimitParameter(),
+          cursorParameter(),
+        ],
+        "#/components/schemas/ActivityReportResponse",
+      ),
+      "/api/v1/expenses": reportGet(
+        "listExpenses",
+        "SDK 0.79: the shop's running costs (rent, electricity, supplies…) of the period with their total, newest first; removed ones are left out. Requires a tenant-wide reports.read grant.",
+        [calendarDateParameter("startDate", true), calendarDateParameter("endDate", true)],
+        "#/components/schemas/ExpenseListResponse",
+      ),
+      "/api/v1/expenses/{expenseId}": {
+        put: {
+          operationId: "recordExpense",
+          tags: ["settings"],
+          summary: "Record a shop expense.",
+          description:
+            "SDK 0.79. The caller makes the id, so sending the same expense again changes nothing; the same id with other details is a 409. Requires settings.manage.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, settingsPathParameter("expenseId")],
+          requestBody: jsonRequestBody("The expense.", "#/components/schemas/RecordExpenseRequest"),
+          responses: {
+            "200": jsonResponse("The recorded expense.", "#/components/schemas/Expense"),
+            ...errorResponses(400, 401, 403, 409, 422, 500),
+          },
+        },
+        delete: {
+          operationId: "removeExpense",
+          tags: ["settings"],
+          summary: "Remove a shop expense recorded by mistake.",
+          description:
+            "SDK 0.79. It stops counting but stays in the activity report. Requires settings.manage.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, settingsPathParameter("expenseId")],
+          responses: {
+            "200": jsonResponse("Removed.", "#/components/schemas/VoidExpenseResponse"),
+            ...errorResponses(400, 401, 403, 404, 422, 500),
+          },
+        },
+      },
+      "/api/v1/orders/{orderId}/delivery-refused": {
+        post: {
+          operationId: "refuseDelivery",
+          tags: ["orders"],
+          summary: "Record that the customer refused the parcel.",
+          description:
+            "SDK 0.79. Shipped, unpaid online orders only: closes the order, cancels its cash-on-delivery payment and, with restock, puts the items back where they were shipped from. Recording it twice changes nothing. Requires orders.fulfill on the order's brand. 409 when nothing was shipped, the order was cancelled, or the money was collected (record a return instead).",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, settingsPathParameter("orderId")],
+          requestBody: jsonRequestBody(
+            "What happened.",
+            "#/components/schemas/RefuseDeliveryRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "The refreshed order detail.",
+              "#/components/schemas/OrderDetailResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/orders/{orderId}/shipment": {
+        put: {
+          operationId: "setOrderShipment",
+          tags: ["orders"],
+          summary: "Save the courier and tracking number of an online order.",
+          description:
+            "SDK 0.79. Shown to staff and to the customer on the tracking page; may be corrected later. Requires orders.fulfill on the order's brand.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, settingsPathParameter("orderId")],
+          requestBody: jsonRequestBody(
+            "Courier and tracking number.",
+            "#/components/schemas/SetOrderShipmentRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "The refreshed order detail.",
+              "#/components/schemas/OrderDetailResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 422, 500),
+          },
+        },
+      },
+      "/api/v1/pos/approvers": {
+        get: {
+          operationId: "listPosApprovers",
+          tags: ["pos"],
+          summary: "Who may approve at a till.",
+          description:
+            "SDK 0.79: active people who may approve a discount or a return on this till and have a PIN or override password, so the cashier picks a name. Never includes the caller. Requires orders.create on the till's branch.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "registerId",
+              in: "query",
+              required: true,
+              description: "",
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          responses: {
+            "200": jsonResponse(
+              "The people who may approve.",
+              "#/components/schemas/PosApproverListResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 500),
+          },
+        },
+      },
+      "/api/v1/pos/staff-logins/{membershipId}/add": {
+        post: {
+          operationId: "addPosLogin",
+          tags: ["pos"],
+          summary: "Give someone already on the team a till sign-in.",
+          description:
+            "SDK 0.79. Sets a username and PIN, and adds the role, for a person who was added without a sign-in (409 when they already have one). Requires tenant-wide staff.manage; nobody can hand out permissions they do not hold.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            idempotencyKeyHeaderParameter,
+            settingsPathParameter("membershipId"),
+          ],
+          requestBody: jsonRequestBody("The sign-in.", "#/components/schemas/AddPosLoginRequest"),
+          responses: {
+            "200": jsonResponse("The refreshed staff detail.", "#/components/schemas/StaffDetail"),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/inventory/receipts/bulk": {
+        post: {
+          operationId: "receiveInventoryMany",
+          tags: ["inventory"],
+          summary: "Receive every size of a delivery at once.",
+          description:
+            "SDK 0.79. One location, up to 200 sizes, all or nothing, in a single stock movement. Requires inventory.receive on the location and an Idempotency-Key.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter, idempotencyKeyHeaderParameter],
+          requestBody: jsonRequestBody("The delivery.", "#/components/schemas/ReceiveManyRequest"),
+          responses: {
+            "200": jsonResponse(
+              "The recorded delivery.",
+              "#/components/schemas/ReceiveManyResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 409, 422, 500),
+          },
+        },
+      },
+      "/api/v1/inventory/unstocked": {
+        get: {
+          operationId: "listUnstockedVariants",
+          tags: ["inventory"],
+          summary: "Sizes that never had stock at a location.",
+          description:
+            "SDK 0.79: at most 1,000 active sizes without a stock record at the location, so a new product can be found and received. Requires inventory.read on the location.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "inventoryLocationId",
+              in: "query",
+              required: true,
+              description: "",
+              schema: { type: "string", format: "uuid" },
+            },
+            {
+              name: "search",
+              in: "query",
+              required: false,
+              description: "Part of a product name, SKU or barcode.",
+              schema: { type: "string" },
+            },
+          ],
+          responses: {
+            "200": jsonResponse("The sizes.", "#/components/schemas/UnstockedVariantsResponse"),
+            ...errorResponses(400, 401, 403, 404, 422, 500),
+          },
+        },
+      },
+      "/api/v1/products/details": {
+        get: {
+          operationId: "listProductDetails",
+          tags: ["products"],
+          summary: "List products with their full details.",
+          description:
+            "SDK 0.79: the product list (same filters, visibility and cursor) with sizes, prices, options, media and codes, so a till loads its shelf in a few requests.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            uuidQueryParameter("brandId", "Restrict to a single in-tenant brand."),
+            {
+              name: "status",
+              in: "query",
+              required: false,
+              description: "Restrict to a product status.",
+              schema: { type: "string", enum: ["draft", "active", "archived"] },
+            },
+            limitParameter(),
+            cursorParameter(),
+          ],
+          responses: {
+            "200": jsonResponse(
+              "One page of products.",
+              "#/components/schemas/ProductDetailListResponse",
+            ),
+            ...errorResponses(400, 401, 403, 404, 500),
+          },
+        },
+      },
+      "/api/v1/storefront/orders/cancel": {
+        post: {
+          operationId: "cancelStorefrontOrder",
+          tags: ["storefront"],
+          summary: "The shopper cancels their own order.",
+          description:
+            "Public, unauthenticated (SDK 0.79). Proven by order number and checkout phone, like tracking. Only while nothing was shipped or paid; otherwise 409 TOO_LATE_TO_CANCEL. Releases the reserved stock.",
+          requestBody: jsonRequestBody(
+            "Tenant, optional brand, order number and phone.",
+            "#/components/schemas/StorefrontTrackOrderRequest",
+          ),
+          responses: {
+            "200": jsonResponse(
+              "The cancelled order.",
+              "#/components/schemas/StorefrontTrackedOrder",
+            ),
+            ...errorResponses(400, 404, 409, 429, 500),
+          },
+        },
+      },
       "/api/v1/pos/approvals": {
         post: {
           operationId: "requestPosApproval",
           tags: ["pos"],
           summary: "A manager approves an over-limit discount or a return at the till.",
           description:
-            "The manager types their POS username and override password on the till. Answers with a one-use approval id (10 minutes) for the sale's or return's approvalId. Five wrong tries on a till lock it for 10 minutes (429).",
+            "The manager picks their name and types their till PIN or override password. Answers with a one-use approval id (10 minutes) for the sale's or return's approvalId. Five wrong tries on a till lock it for 10 minutes (429).",
           security: accountSecurity,
           parameters: [tenantHeaderParameter],
           requestBody: jsonRequestBody("Approval.", "#/components/schemas/PosApprovalRequest"),
@@ -5974,6 +6237,19 @@ export function generateOpenApiDocument() {
         OpenCashShiftRequest: jsonSchema(OpenCashShiftRequestSchema),
         CloseCashShiftRequest: jsonSchema(CloseCashShiftRequestSchema),
         RecordCashMovementRequest: jsonSchema(RecordCashMovementRequestSchema),
+        ActivityReportResponse: jsonSchema(ActivityReportResponseSchema),
+        ExpenseListResponse: jsonSchema(ExpenseListResponseSchema),
+        RecordExpenseRequest: jsonSchema(RecordExpenseRequestSchema),
+        Expense: jsonSchema(ExpenseSchema),
+        VoidExpenseResponse: jsonSchema(VoidExpenseResponseSchema),
+        RefuseDeliveryRequest: jsonSchema(RefuseDeliveryRequestSchema),
+        SetOrderShipmentRequest: jsonSchema(SetOrderShipmentRequestSchema),
+        ReceiveManyRequest: jsonSchema(ReceiveManyRequestSchema),
+        ReceiveManyResponse: jsonSchema(ReceiveManyResponseSchema),
+        UnstockedVariantsResponse: jsonSchema(UnstockedVariantsResponseSchema),
+        ProductDetailListResponse: jsonSchema(ProductDetailListResponseSchema),
+        PosApproverListResponse: jsonSchema(PosApproverListResponseSchema),
+        AddPosLoginRequest: jsonSchema(AddPosLoginRequestSchema),
         PosApprovalRequest: jsonSchema(PosApprovalRequestSchema),
         PosApprovalResponse: jsonSchema(PosApprovalResponseSchema),
         BackupStatus: jsonSchema(BackupStatusSchema),

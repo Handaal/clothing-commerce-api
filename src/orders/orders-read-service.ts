@@ -121,6 +121,8 @@ export class OrdersReadService {
     const detail = this.mapDetail(order, summary);
     return {
       ...detail,
+      // The same flag the order list carries, so a screen can tell a refused parcel from a cancellation.
+      header: { ...detail.header, deliveryRefused: Boolean(commerce.deliveryRefusedAt) },
       lines: detail.lines.map((line) => ({
         ...line,
         variantName: labels.get(line.lineNumber)?.variantName ?? null,
