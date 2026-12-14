@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
@@ -64,7 +64,7 @@ export interface ResolvedPosLogin {
 }
 
 export class PosAuthRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
 
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
@@ -261,10 +261,6 @@ export class PosAuthRepository {
   }
 }
 
-export function createPosAuthRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new PosAuthRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createPosAuthRepository(configuration: DatabaseConfiguration) {
+  return new PosAuthRepository(createDatabaseClient(configuration));
 }

@@ -112,5 +112,4 @@ infrastructure) and mutates only through the private functions. See
 4. `20260825180300_create_order_functions.sql` — the four functions.
 5. `20260825180400_enable_orders_rls.sql` — RLS + grants.
 
-`supabase/config.toml` exposes `orders_private` to PostgREST so the service-role client can call the
-functions by name; the EXECUTE grants (service_role only) remain the boundary.
+The server calls the `orders_private` functions by name; the EXECUTE grants (service_role only) remain the boundary.

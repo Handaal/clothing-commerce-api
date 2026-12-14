@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  assertLocalStatus,
   parseArgs,
   requireClerkSubject,
   requireOptIn,
 } from "../../scripts/provision-dev-identity.mjs";
+
+import { assertLocalContainer } from "../../scripts/isolation-guard.mjs";
 
 describe("dev identity provisioning guards", () => {
   it("parses the clerk subject from either --flag value or --flag=value form", () => {
@@ -44,19 +45,11 @@ describe("dev identity provisioning guards", () => {
     expect(() => requireClerkSubject(`user_${"x".repeat(300)}`)).toThrow(/Invalid --clerk-subject/);
   });
 
-  it("(2) accepts a local Supabase target", () => {
-    expect(assertLocalStatus({ API_URL: "http://127.0.0.1:54321" })).toBe("127.0.0.1");
-    expect(assertLocalStatus({ API_URL: "http://localhost:54321" })).toBe("localhost");
-  });
-
-  it("(2) HARD FAILS on a non-local / remote Supabase target", () => {
-    expect(() => assertLocalStatus({ API_URL: "https://abcdefgh.supabase.co" })).toThrow(
-      /non-local/i,
-    );
-    expect(() => assertLocalStatus({ API_URL: "https://db.example.com:5432" })).toThrow(
-      /non-local/i,
-    );
-    expect(() => assertLocalStatus({})).toThrow(/local Supabase API URL/i);
-    expect(() => assertLocalStatus(null)).toThrow();
+  it("(local-only) accepts the local database or a disposable test one, and nothing else", () => {
+    const disposable = `commerce_db_rt-${"a".repeat(32)}`;
+    for (const name of ["clothing-commerce-db", disposable])
+      expect(assertLocalContainer(name)).toBe(name);
+    for (const name of [undefined, "", "postgres", "hotelflow-db", `${disposable}-x`])
+      expect(() => assertLocalContainer(name)).toThrow(/unknown database container/);
   });
 });

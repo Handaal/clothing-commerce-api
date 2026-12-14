@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
@@ -85,7 +85,7 @@ const AssignableRoleRowSchema = AssignableStaffRoleSchema.extend({ cursorKey: z.
 const AssignableScopeRowSchema = AssignableStaffScopeSchema.extend({ cursorKey: z.string() });
 
 export class StaffRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
 
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
@@ -328,10 +328,6 @@ export class StaffRepository {
   }
 }
 
-export function createStaffRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new StaffRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createStaffRepository(configuration: DatabaseConfiguration) {
+  return new StaffRepository(createDatabaseClient(configuration));
 }

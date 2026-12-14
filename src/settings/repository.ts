@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
@@ -57,7 +57,7 @@ function pageInfo(ids: string[], limit: number, sort: string) {
 }
 
 export class SettingsRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
   async getShopSetup(proof: AuthorizedOperationContext) {
     return this.rpc("shop_setup_status", { p_tenant: this.tenant(proof) }, ShopSetupSchema);
   }
@@ -474,10 +474,6 @@ export class SettingsRepository {
   }
 }
 
-export function createSettingsRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new SettingsRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createSettingsRepository(configuration: DatabaseConfiguration) {
+  return new SettingsRepository(createDatabaseClient(configuration));
 }

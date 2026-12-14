@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,9 +7,9 @@ import {
   type AuthorizationResource,
 } from "../../src/authorization";
 import type { EffectiveAuthorizationAssignment } from "../../src/authorization/model";
-import { createSupabaseAuthorizationRepository } from "../../src/authorization/supabase-authorization-repository";
+import { createPostgresAuthorizationRepository } from "../../src/authorization/postgres-authorization-repository";
 import { OrderService } from "../../src/orders";
-import { createSupabaseOrdersRepository } from "../../src/orders/supabase-orders-repository";
+import { createPostgresOrdersRepository } from "../../src/orders/postgres-orders-repository";
 
 const ids = {
   tenantA: "10000000-0000-4000-8000-000000000001",
@@ -31,25 +31,22 @@ const ids = {
   variantB: "60000000-0000-4000-8000-000000000002",
 } as const;
 
-const url = process.env.ORDERS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.ORDERS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
+const databaseUrl = process.env.ORDERS_TEST_DATABASE_URL;
+if (!databaseUrl) {
   throw new Error(
-    "Run this suite through pnpm test:orders:integration; no shared or production Supabase project is supported.",
+    "Run this suite through pnpm test:orders:integration; no shared or production database is supported.",
   );
 }
 
 const authorizationService = new AuthorizationService(
-  createSupabaseAuthorizationRepository({ url, serviceRoleKey }),
+  createPostgresAuthorizationRepository({ databaseUrl }),
 );
-const ordersRepository = createSupabaseOrdersRepository({ url, serviceRoleKey });
+const ordersRepository = createPostgresOrdersRepository({ databaseUrl });
 const service = new OrderService(authorizationService, ordersRepository);
 
 // A read-only service-role client used only to assert cross-domain invariants (no inventory movement)
 // and to mutate catalog state between an original create and its replay.
-const admin = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 const allPermissions = ["orders.read", "orders.create", "orders.cancel"];
 

@@ -4,8 +4,8 @@ Operational access management for the staff who use the platform. Staff manageme
 owner/manager add staff, control their access status, and assign the roles and access scopes that grant
 authority. It is **not** an HR/payroll system.
 
-- **Migrations:** [`20260922180000_create_staff_management.sql`](../../supabase/migrations/20260922180000_create_staff_management.sql)
-  (core), [`20260923180000_create_staff_assignment_catalogs.sql`](../../supabase/migrations/20260923180000_create_staff_assignment_catalogs.sql)
+- **Migrations:** [`20260922180000_create_staff_management.sql`](../../database/migrations/20260922180000_create_staff_management.sql)
+  (core), [`20260923180000_create_staff_assignment_catalogs.sql`](../../database/migrations/20260923180000_create_staff_assignment_catalogs.sql)
   (assignment catalogs)
 - **Contracts:** [`src/contracts/management/staff.ts`](../../src/contracts/management/staff.ts)
 - **Domain:** [`src/staff/`](../../src/staff) (`service.ts`, `repository.ts`, `request.ts`, `errors.ts`)
@@ -288,7 +288,7 @@ existing current-assignment unique index).
   Linux CI alongside `pnpm test:staff:rls`. Real authorization-layer denial of suspended/deactivated
   memberships is covered by `tests/authorization/tenant-lifecycle.test.ts` (`MEMBERSHIP_INACTIVE`).
 - `pnpm test:staff:rls` — pgTAP grant/policy/role-privilege assertions on an ownership-validated disposable
-  Supabase project (Linux CI authoritative; the local Supabase stack is required).
+  database (Linux CI authoritative; Docker is required).
 - `pnpm test` — contract/service unit tests (`tests/staff/`, `packages/sdk/src/staff.test.ts`) plus the
   OpenAPI structure/drift snapshot including the six staff paths. The service tests assert the catalogs
   require tenant-wide `staff.manage` (a `staff.read`-only caller and a brand/branch-scoped `staff.manage`

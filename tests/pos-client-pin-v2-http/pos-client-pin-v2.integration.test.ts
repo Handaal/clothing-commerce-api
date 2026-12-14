@@ -22,16 +22,15 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createCommerceClient } from "../../packages/sdk/src/index";
 
 const baseUrl = process.env.POS_TEST_API_BASE_URL;
 const clerkToken = process.env.POS_TEST_CLERK_TOKEN;
-const supabaseUrl = process.env.POS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!baseUrl || !clerkToken || !supabaseUrl || !serviceRoleKey)
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+if (!baseUrl || !clerkToken || !databaseUrl)
   throw new Error("Offline PIN v2 acceptance requires the isolated harness environment.");
 
 const TENANT = "2a000001-0000-4000-8000-000000000001";
@@ -127,9 +126,7 @@ const testStorage = {
     shouldReEncrypt: false,
   }),
 };
-const admin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 const tenant = createCommerceClient({ baseUrl, getToken: async () => clerkToken }).withTenant(
   TENANT,
 );
@@ -328,7 +325,7 @@ describe.sequential("offline PIN v2 over the real HTTP server", () => {
         .select("reason_code,kind,membership_id,order_id,local_evidence")
         .eq("tenant_id", TENANT)
         .eq("sync_command_id", sync)
-        .like("dedupe_key", "operator:%");
+        .or("dedupe_key.like.operator:%");
       if (error) throw error;
       return (data ?? []) as Row[];
     };

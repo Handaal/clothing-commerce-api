@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import { StoredVerifierSchema, type StoredVerifier } from "./crypto";
@@ -48,8 +48,8 @@ export interface AccountRepository {
   membershipsWithPassword(tenantId: string): Promise<string[]>;
 }
 
-class SupabaseAccountRepository implements AccountRepository {
-  constructor(private readonly client: SupabaseClient) {}
+class PostgresAccountRepository implements AccountRepository {
+  constructor(private readonly client: DatabaseClient) {}
   private async call(name: string, args: Record<string, unknown>): Promise<unknown> {
     const { data, error } = await this.client.schema("staff_private").rpc(name, args);
     if (error) throw accountDatabaseError(error);
@@ -128,13 +128,6 @@ class SupabaseAccountRepository implements AccountRepository {
   }
 }
 
-export function createAccountRepository(configuration: {
-  url: string;
-  serviceRoleKey: string;
-}): AccountRepository {
-  return new SupabaseAccountRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createAccountRepository(configuration: DatabaseConfiguration): AccountRepository {
+  return new PostgresAccountRepository(createDatabaseClient(configuration));
 }

@@ -1,15 +1,8 @@
 name: CI
 
-# NOTE (true per-run isolation task, 2026-11-08): the shared-CLI RLS/integration runners once drove the
-# Supabase CLI against the repo config with no --workdir, resolving the shared project
-# `clothing-commerce-api` and finishing with `stop --no-backup` (Phase 2M data-loss path). They were
-# fail-closed and removed from CI. They are now RESTORED on the per-run-isolated boundary
-# (scripts/isolated-supabase-suite.mjs → returns-test-resources.mjs): each mints a unique rt-<hex>
-# Supabase in a disposable workdir, pins every CLI call to --workdir, and cleans up only its own
-# labelled resources. Every step below either runs DB-free, spins its own disposable postgres container
-# (test:*:persistence / test:*:concurrency), or mints an rt-<hex> Supabase. The restored RLS/integration
-# suites run in the dedicated `restored-isolated-suites` job (kept separate so the fast feedback jobs are
-# not slowed by ~18 cold Supabase starts). No step resolves the shared/default project; no bypass exists.
+# Every database step starts its own disposable PostgreSQL container and removes only that one
+# (scripts/isolated-database.mjs, scripts/returns-test-resources.mjs). The tenant-rights and integration
+# suites run in their own job so the fast feedback job stays fast.
 
 on:
   push:
@@ -67,9 +60,9 @@ jobs:
         run: pnpm test:api:contracts
       - name: Test OpenAPI document
         run: pnpm test:openapi
-      - name: Test offline POS RLS (isolated rt-<hex> Supabase)
+      - name: Test offline POS RLS (isolated)
         run: pnpm test:pos:offline:rls
-      - name: Test offline POS integration (isolated rt-<hex> Supabase)
+      - name: Test offline POS integration (isolated)
         run: pnpm test:pos:offline:integration
       - name: Test suppliers and returns persistence, RLS, concurrency, and runtime (isolated)
         run: pnpm test:returns:safety && pnpm test:suppliers:persistence && pnpm test:suppliers:integration
@@ -104,10 +97,7 @@ jobs:
       - name: Test operational Settings persistence and topology
         run: pnpm test:settings:persistence
 
-  # Restored shared-CLI RLS/integration suites, now each isolated on its own disposable rt-<hex> Supabase
-  # (scripts/isolated-supabase-suite.mjs). Kept in a dedicated job so the ~18 cold Supabase starts do not
-  # slow the fast-feedback `verify` job. Generous timeout because every suite starts its own stack.
-  restored-isolated-suites:
+  isolated-suites:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -120,40 +110,38 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Tenant RLS (isolated rt-<hex>)
+      - name: Tenant RLS (isolated)
         run: pnpm test:rls
-      - name: Catalog RLS (isolated rt-<hex>)
+      - name: Catalog RLS (isolated)
         run: pnpm test:catalog:rls
-      - name: Inventory RLS (isolated rt-<hex>)
+      - name: Inventory RLS (isolated)
         run: pnpm test:inventory:rls
-      - name: Inventory-operations RLS (isolated rt-<hex>)
+      - name: Inventory-operations RLS (isolated)
         run: pnpm test:inventory:operations:rls
-      - name: Orders RLS (isolated rt-<hex>)
+      - name: Orders RLS (isolated)
         run: pnpm test:orders:rls
-      - name: Fulfillment RLS (isolated rt-<hex>)
+      - name: Fulfillment RLS (isolated)
         run: pnpm test:fulfillment:rls
-      - name: Online + shared RLS set (isolated rt-<hex>)
+      - name: Online + shared RLS set (isolated)
         run: pnpm test:online:rls
-      - name: Authorization integration (isolated rt-<hex>)
+      - name: Authorization integration (isolated)
         run: pnpm test:authorization:integration
-      # test:dev:provisioning and test:dev:commerce-fixture remain DISABLED/fail-closed: they spawn dev
-      # scripts hardcoded to the shared container (supabase_db_clothing-commerce-api) and cannot be
-      # isolated without parameterizing those scripts (see scripts/test-dev-*.mjs headers).
-      - name: Management API integration (isolated rt-<hex>)
+      - name: Database module, migrations and backups (isolated)
+        run: pnpm test:database
+      - name: Development identity and fixture scripts (isolated)
+        run: pnpm test:dev:provisioning && pnpm test:dev:commerce-fixture
+      - name: Management API integration (isolated)
         run: pnpm test:api:integration
-      - name: Inventory-operations integration (isolated rt-<hex>)
+      - name: Inventory-operations integration (isolated)
         run: pnpm test:inventory:operations:integration
-      - name: Inventory write-boundary integration (isolated rt-<hex>)
+      - name: Inventory write-boundary integration (isolated)
         run: pnpm test:inventory:write:integration
-      - name: Orders integration (isolated rt-<hex>)
+      - name: Orders integration (isolated)
         run: pnpm test:orders:integration
-      - name: Fulfillment integration (isolated rt-<hex>)
+      - name: Fulfillment integration (isolated)
         run: pnpm test:fulfillment:integration
-      - name: Catalog-management integration (isolated rt-<hex>)
+      - name: Catalog-management integration (isolated)
         run: pnpm test:catalog:management:integration
-      - name: Connected POS sale integration (isolated rt-<hex>)
+      - name: Connected POS sale integration (isolated)
         run: pnpm test:pos:sale:integration
-      # test:online:integration (test-online-commerce.mjs) is restored to isolated execution (boots the
-      # real Next server against an rt-<hex> stack) but is NOT gated here yet: its fixtures/expectations
-      # were calibrated to the drifted shared dev project and currently fail on a canonical fresh-migration
-      # DB. Reconcile the suite (see offline-first-roadmap §12) before adding its step.
+      # test:online:integration is not a step yet: three of its expectations are out of date.

@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 // additionally requires the terminal success marker so a silent regression cannot pass.
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
-const testFile = join(repositoryRoot, "supabase", "tests", "phase_2j_catalog_management.sql");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
+const testFile = join(repositoryRoot, "database", "tests", "phase_2j_catalog_management.sql");
 const successMarker = "ALL_CATALOG_ACCEPTANCE_ASSERTIONS_PASSED";
 // Unique disposable rt-<32hex> container owned by this run (tmpfs, no published port).
 const containerName = `rt-${randomBytes(16).toString("hex")}`;
@@ -92,14 +92,14 @@ function applyMigrations() {
   }
 }
 
-function createSupabaseRoleFixtures() {
+function createRoleFixtures() {
   runPsql(
     [
       "create role anon nologin noinherit;",
       "create role authenticated nologin noinherit;",
       "create role service_role nologin noinherit bypassrls;",
     ].join("\n"),
-    "[setup] created local Supabase role fixtures",
+    "[setup] created the database roles",
   );
 }
 
@@ -156,7 +156,7 @@ try {
   process.stdout.write(`Started PostgreSQL container ${start.stdout.trim()}\n`);
 
   waitForPostgres();
-  createSupabaseRoleFixtures();
+  createRoleFixtures();
   applyMigrations();
 
   const result = runPsql(

@@ -29,7 +29,7 @@ number or UUID. Future status lookup must require an opaque access token or veri
 evaluation path as checkout but is commercially non-consuming: it creates no Customer, Order,
 reservation, Payment, adjustment, or redemption. Repeating a quote is safe. Its PostgreSQL function is
 classified `VOLATILE` because the shared validation helpers legitimately use `SELECT ... FOR SHARE`;
-this selects a read-write transaction mode through PostgREST and does not imply business-state
+this selects a read-write transaction mode through the database client and does not imply business-state
 mutation. Do not remove those locks or change it back to `STABLE`.
 
 ## Customer identity and snapshots
@@ -149,7 +149,7 @@ New customer, address, routing, reservation and checkout tables enable RLS and d
 table access. The service role can read them, but has no direct mutation privileges. Dedicated
 non-login `online_writer` functions own mutations; narrow inventory/order/payment helpers preserve
 their existing writer boundaries. Internal helpers have fixed empty search paths, schema-qualified
-references and revoked PUBLIC execute. Supabase exposes `online_private` for RPC transport but grants
+references and revoked PUBLIC execute. The server calls `online_private` by name, with grants
 service_role only placement and expiry execution; schema exposure grants no client authority.
 
 The existing authenticated `GET /api/v1/orders` includes online orders through brand visibility.
@@ -161,20 +161,19 @@ remain required hardening before exposing broadly; there is no new public databa
 
 ## Development, validation and safe changes
 
-No new secret environment variables are needed. Public checkout requires server-only `SUPABASE_URL`
-and `SUPABASE_SERVICE_ROLE_KEY`; management retains existing Clerk configuration. Do not place these
+No new secret environment variables are needed. Public checkout requires server-only `DATABASE_URL`. Do not place these
 in SDK/client code. Four append-only migrations `20260918180000` through `20260918180300` introduce the
 schema, transactional functions, fulfillment integration and ATS projection. Never edit applied
 history. Changes to stock writes must continue to share balance locking and the commitment guard.
 
 Run `pnpm test:online:persistence` for a disposable PostgreSQL placement/constraint proof,
 `pnpm test:online:rls` for 20 online security assertions plus the existing foundational/catalog/
-inventory/order/fulfillment RLS suites, and `pnpm test:online:integration` with Docker available. The runner owns the disposable local Supabase
+inventory/order/fulfillment RLS suites, and `pnpm test:online:integration` with Docker available. The runner owns the disposable local database
 start/reset/fixtures/stop lifecycle and a real Next.js API on loopback port 3139. It generates a local
 RSA key/session for the actual Clerk verifier, requires no cloud identity or credentials, and tests
-real HTTP routes, PostgREST, PostgreSQL, role denials, snapshots, prices, rollback, concurrent last-unit
+real HTTP routes, PostgreSQL, role denials, snapshots, prices, rollback, concurrent last-unit
 contention and replay, cancellation, expiry, partial/full fulfillment and management visibility.
-Do not run it alongside another repository Supabase runner or with manual data you need to preserve.
+Do not run it alongside another repository database runner or with manual data you need to preserve.
 
 Run the standard install/format/lint/typecheck/unit/build gates plus persistence, existing RLS/POS and
 fulfillment regression suites, OpenAPI and isolated packed SDK consumption. The [validation record](../development/phase-2l-validation.md) records

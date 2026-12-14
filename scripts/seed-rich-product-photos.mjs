@@ -1,23 +1,18 @@
 // DEV-ONLY: replace the generated rich-catalog tiles (seed-rich-product-media.mjs) with real clothing
-// photos from Unsplash, so the Storefront can be judged with realistic imagery. Uploads to the same
-// object paths (<slug>/01.png, <slug>/02.png), so no database change is needed. Not part of the
+// photos from Unsplash, so the Storefront can be judged with realistic imagery. Uses the same
+// file names (<slug>/01.png, <slug>/02.png), so no database change is needed. Not part of the
 // product: production starts with an empty catalogue and the brand uploads its own photos.
 //
 // Photos are used under the Unsplash License (free, no attribution required); IDs are listed below so
 // each can be traced back to unsplash.com/photos/<id>.
 //
-//   node scripts/seed-rich-product-photos.mjs              # download from Unsplash, then upload
-//   node scripts/seed-rich-product-photos.mjs <dir>        # upload <dir>/<slug>-01.jpg etc. instead
+//   node scripts/seed-rich-product-photos.mjs              # download from Unsplash, then save
+//   node scripts/seed-rich-product-photos.mjs <dir>        # use <dir>/<slug>-01.jpg etc. instead
 //
 // To go back to the generated tiles, run scripts/seed-rich-product-media.mjs again.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-
-const STORAGE = "http://127.0.0.1:54321/storage/v1";
-const BUCKET = "product-media";
-// Well-known local Supabase demo service-role key (same as seed-rich-product-media.mjs).
-const SERVICE_ROLE =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+import { saveSeedPhoto } from "./seed-media-folder.mjs";
 
 const CROP = "w=900&h=1125&fit=crop&crop=entropy&fm=jpg&q=80";
 const DETAIL = "w=900&h=1125&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.55&fp-z=1.8&fm=jpg&q=80";
@@ -61,28 +56,13 @@ async function photoBytes(slug, index, entry) {
   return Buffer.from(await response.arrayBuffer());
 }
 
-async function upload(path, bytes) {
-  const response = await fetch(`${STORAGE}/object/${BUCKET}/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${SERVICE_ROLE}`,
-      "Content-Type": "image/jpeg",
-      "x-upsert": "true",
-      "cache-control": "no-cache",
-    },
-    body: bytes,
-  });
-  if (!response.ok)
-    throw new Error(`${path}: upload failed ${response.status} ${await response.text()}`);
-}
-
 let count = 0;
 for (const [slug, entries] of Object.entries(PHOTOS)) {
   for (const [index, entry] of entries.entries()) {
     // Keep the seeded .png object names so the catalogue rows stay valid; the bytes are JPEG and
     // are served with an image/jpeg content type.
-    await upload(`${slug}/0${index + 1}.png`, await photoBytes(slug, index, entry));
+    await saveSeedPhoto(`${slug}/0${index + 1}.png`, await photoBytes(slug, index, entry));
     count++;
   }
 }
-console.log(`Uploaded ${count} product photos to ${BUCKET}.`);
+console.log(`Saved ${count} product photos.`);

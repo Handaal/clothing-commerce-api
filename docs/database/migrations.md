@@ -2,20 +2,20 @@
 
 ## Purpose and authority
 
-The ordered SQL files in `supabase/migrations/` are the authoritative database history for this
+The ordered SQL files in `database/migrations/` are the authoritative database history for this
 repository. They are how schema changes are reviewed, tested, and eventually promoted between
 environments. Do not create schema objects manually and then leave their definitions outside this
 history.
 
 This guide describes the repository's migration workflow. The current implementation applies
-migrations to disposable plain-PostgreSQL and local-Supabase test environments; a staging or
+migrations to disposable plain-PostgreSQL and isolated test environments; a staging or
 production migration/deployment command has not been introduced.
 
 ## Naming and ordering
 
 Name each migration `YYYYMMDDHHMMSS_short_description.sql`, using a unique UTC timestamp and a
 concise snake-case description. The persistence runner discovers every `.sql` file in
-`supabase/migrations/` and sorts filenames lexicographically, so the timestamp prefix is also the
+`database/migrations/` and sorts filenames lexicographically, so the timestamp prefix is also the
 execution order.
 
 The repository currently has eleven ordered migrations:
@@ -127,11 +127,11 @@ pnpm test:inventory:concurrency
 
 The persistence commands start disposable PostgreSQL 17.6, apply every migration in order, run
 their foundational or catalog SQL invariant suite, rebuild empty public/private schemas, and repeat
-the complete cycle. The RLS commands use official local Supabase roles, reset from migrations, run
+the complete cycle. The RLS commands use an isolated database roles, reset from migrations, run
 their pgTAP suite, and remove local project data. None needs an `.env` file, linked cloud project,
 or production credential. See
 [Docker database testing](../docker/database-testing.md) for the exact lifecycle and failure
-diagnostics and [Local Supabase development](../development/supabase-local.md) for the RLS path.
+diagnostics and [the local database](../development/database.md) for the RLS path.
 
 There is currently no repository command for applying migrations to staging or production. Do not
 point the local runner at a persistent or remote database.

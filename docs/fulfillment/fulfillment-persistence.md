@@ -84,8 +84,8 @@ the owner (`fulfillments_writer`) are the sanctioned paths. See
 6. `enable_fulfillments_rls` — RLS + the full grant/policy graph.
 7. `extend_cancel_order_fulfillment_guard` — shared-lock + fulfillment guard in `cancel_order`.
 
-Ownership transfers follow the Phase 2B/2C/2D non-superuser Supabase pattern (grant `CREATE`, transfer,
-revoke). Verified with `supabase db reset` and by applying every migration twice from an empty schema.
+Ownership transfers follow the Phase 2B/2C/2D non-superuser pattern (grant `CREATE`, transfer,
+revoke). Verified by applying every migration twice from an empty schema.
 
 ## Testing
 

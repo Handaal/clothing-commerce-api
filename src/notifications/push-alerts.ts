@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import type { AuthorizationContext } from "../authorization";
@@ -44,8 +44,8 @@ const DeviceListSchema = z.array(
   z.object({ token: z.string(), locale: z.enum(["en", "ar"]).catch("en") }),
 );
 
-export class SupabasePushDeviceRepository implements PushDeviceRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresPushDeviceRepository implements PushDeviceRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   private rpc(name: string, args: Record<string, unknown>) {
     return this.client.schema("online_private").rpc(name, args);
@@ -123,14 +123,11 @@ const DaySummarySchema = z.object({
 });
 export type DaySummary = z.infer<typeof DaySummarySchema>;
 
-export function createSupabasePushDeviceRepository(configuration: {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}): SupabasePushDeviceRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabasePushDeviceRepository(client);
+export function createPostgresPushDeviceRepository(
+  configuration: DatabaseConfiguration,
+): PostgresPushDeviceRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresPushDeviceRepository(client);
 }
 
 const canReadOrders = (context: AuthorizationContext) =>
@@ -330,7 +327,7 @@ export function daySummaryMessages(summary: DaySummary): PushMessage[] {
 }
 
 type MoneyAlertRepository = Pick<
-  SupabasePushDeviceRepository,
+  PostgresPushDeviceRepository,
   "claimMoneyAlert" | "claimDaySummaries" | "forget"
 >;
 

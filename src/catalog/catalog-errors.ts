@@ -2,7 +2,7 @@
  * Stable catalog write errors. Authorization failures use AuthorizationError (from src/authorization)
  * and are never duplicated here. Raw PostgreSQL SQLSTATEs and database messages never escape the
  * repository; the sanctioned catalog functions raise internal CT-prefixed and ID409 signals that
- * supabase-catalog-write-repository maps to these codes.
+ * postgres-catalog-write-repository maps to these codes.
  */
 export const catalogErrorCodes = [
   "PRODUCT_NOT_FOUND",

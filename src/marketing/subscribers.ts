@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import type { AuthorizationContext } from "../authorization";
@@ -44,8 +44,8 @@ const RowSchema = z.object({
  * Server-only adapter. The public write goes through the sanctioned SECURITY DEFINER function
  * (service_role cannot write the table directly); reads select the table with the service role.
  */
-export class SupabaseSubscriberRepository implements SubscriberRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresSubscriberRepository implements SubscriberRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async subscribe(input: {
     tenantId: string;
@@ -144,12 +144,9 @@ export class SubscriberService {
   }
 }
 
-export function createSupabaseSubscriberRepository(configuration: {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}): SupabaseSubscriberRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabaseSubscriberRepository(client);
+export function createPostgresSubscriberRepository(
+  configuration: DatabaseConfiguration,
+): PostgresSubscriberRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresSubscriberRepository(client);
 }

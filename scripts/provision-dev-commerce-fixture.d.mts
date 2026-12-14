@@ -9,8 +9,6 @@ export declare function parseArgs(argv: readonly string[]): {
 
 export declare function requireOptIn(environment: Record<string, string | undefined>): void;
 
-export declare function assertLocalStatus(status: unknown): string;
-
 export declare function main(
   argv: readonly string[],
   environment: Record<string, string | undefined>,

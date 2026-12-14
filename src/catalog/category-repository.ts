@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import type { CatalogImageInput } from "../contracts/management/catalog-images";
@@ -137,8 +137,8 @@ const MembershipRowSchema = z.object({
  * method asserts the authorization proof before privileged access; the public list goes through the
  * published-only catalog_public function.
  */
-export class SupabaseCategoryRepository implements CategoryRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresCategoryRepository implements CategoryRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async listCategories(
     proof: AuthorizedOperationContext,
@@ -293,12 +293,9 @@ export class SupabaseCategoryRepository implements CategoryRepository {
   }
 }
 
-export function createSupabaseCategoryRepository(configuration: {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}): SupabaseCategoryRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabaseCategoryRepository(client);
+export function createPostgresCategoryRepository(
+  configuration: DatabaseConfiguration,
+): PostgresCategoryRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresCategoryRepository(client);
 }

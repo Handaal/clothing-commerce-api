@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  assertLocalStatus,
-  parseArgs,
-  requireOptIn,
-} from "../../scripts/provision-dev-commerce-fixture.mjs";
+import { parseArgs, requireOptIn } from "../../scripts/provision-dev-commerce-fixture.mjs";
+
+import { assertLocalContainer } from "../../scripts/isolation-guard.mjs";
 
 describe("dev commerce fixture guards", () => {
   it("parses --help and takes no other arguments", () => {
@@ -24,19 +22,11 @@ describe("dev commerce fixture guards", () => {
     expect(() => requireOptIn({ COMMERCE_DEV_FIXTURES: "1" })).not.toThrow();
   });
 
-  it("(local-only) accepts a local Supabase target", () => {
-    expect(assertLocalStatus({ API_URL: "http://127.0.0.1:54321" })).toBe("127.0.0.1");
-    expect(assertLocalStatus({ API_URL: "http://localhost:54321" })).toBe("localhost");
-  });
-
-  it("(local-only) HARD FAILS on a non-local / remote Supabase target", () => {
-    expect(() => assertLocalStatus({ API_URL: "https://abcdefgh.supabase.co" })).toThrow(
-      /non-local/i,
-    );
-    expect(() => assertLocalStatus({ API_URL: "https://db.example.com:5432" })).toThrow(
-      /non-local/i,
-    );
-    expect(() => assertLocalStatus({})).toThrow(/local Supabase API URL/i);
-    expect(() => assertLocalStatus(null)).toThrow();
+  it("(local-only) accepts the local database or a disposable test one, and nothing else", () => {
+    const disposable = `commerce_db_rt-${"a".repeat(32)}`;
+    for (const name of ["clothing-commerce-db", disposable])
+      expect(assertLocalContainer(name)).toBe(name);
+    for (const name of [undefined, "", "postgres", "hotelflow-db", `${disposable}-x`])
+      expect(() => assertLocalContainer(name)).toThrow(/unknown database container/);
   });
 });

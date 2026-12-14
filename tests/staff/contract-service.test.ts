@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createDatabaseClient } from "../../src/database";
 import { describe, expect, it, vi } from "vitest";
 import { AuthorizationService } from "../../src/authorization";
 import {
@@ -101,7 +101,9 @@ describe("Staff request validation", () => {
 });
 
 describe("Staff permission coupling", () => {
-  const repository = new StaffRepository(createClient("https://example.test", "test-key"));
+  const repository = new StaffRepository(
+    createDatabaseClient({ databaseUrl: "postgresql://localhost/never-opened" }),
+  );
   const service = new StaffService(
     new AuthorizationService(new StubResourceRepository(new Map())),
     repository,

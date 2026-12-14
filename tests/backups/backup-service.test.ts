@@ -1,9 +1,11 @@
-import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BackupService,
+  FolderPhotoBackup,
+  PHOTO_BACKUP_FOLDER,
   backupFileName,
   filesToPrune,
   type BackupRepository,
@@ -50,6 +52,7 @@ describe("backups", () => {
       repository,
       { available: async () => true, write: async (file) => writeFile(file, "dump") },
       () => now,
+      { copyTo: async () => undefined },
     );
     await service.runDue();
     expect(runs).toHaveLength(1);
@@ -86,5 +89,74 @@ describe("backups", () => {
     await service.runDue();
     expect(runs).toEqual([expect.objectContaining({ ok: false, error: "disk full" })]);
     expect(await readdir(folder)).toEqual([]);
+  });
+
+  it("copies every photo beside the dumps, then only new ones, and never deletes one", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "zee-backup-test-"));
+    const source = path.join(root, "media");
+    const target = path.join(root, "backups", PHOTO_BACKUP_FOLDER);
+    await mkdir(path.join(source, "product-media", "shop"), { recursive: true });
+    await writeFile(path.join(source, "product-media", "shop", "a.png"), "photo a");
+    await writeFile(path.join(source, "product-media", "shop", "b.png.1.partial"), "half");
+    const photos = new FolderPhotoBackup(() => source);
+    await photos.copyTo(target);
+    expect(await readdir(path.join(target, "product-media", "shop"))).toEqual(["a.png"]);
+    expect(await readFile(path.join(target, "product-media", "shop", "a.png"), "utf8")).toBe(
+      "photo a",
+    );
+
+    // A copy cut short by a full disk is made again; a photo no longer in the shop stays.
+    await writeFile(path.join(target, "product-media", "shop", "a.png"), "pho");
+    await writeFile(path.join(target, "product-media", "shop", "old.png"), "older photo");
+    await photos.copyTo(target);
+    expect(await readFile(path.join(target, "product-media", "shop", "a.png"), "utf8")).toBe(
+      "photo a",
+    );
+    expect((await readdir(path.join(target, "product-media", "shop"))).sort()).toEqual([
+      "a.png",
+      "old.png",
+    ]);
+  });
+
+  it("accepts a shop without photos and refuses a backup folder inside the photo folder", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "zee-backup-test-"));
+    await new FolderPhotoBackup(() => path.join(root, "none")).copyTo(path.join(root, "to"));
+    await expect(
+      new FolderPhotoBackup(() => root).copyTo(path.join(root, "backups")),
+    ).rejects.toThrow("inside the photo folder");
+  });
+
+  it("keeps the dump and prunes nothing when the photos could not be copied", async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), "zee-backup-test-"));
+    await writeFile(path.join(folder, "zee-backup-20261201-010000.dump"), "old");
+    const runs: unknown[] = [];
+    const service = new BackupService(
+      null,
+      {
+        settings: async () => ({ enabled: true, folder, keepLast: 1 }),
+        enabledTenants: async () => ["t1"],
+        record: async (run) => {
+          runs.push(run);
+        },
+        runs: async () => [],
+      },
+      { available: async () => true, write: async (file) => writeFile(file, "dump") },
+      () => new Date(2026, 11, 9, 7, 0, 0),
+      {
+        copyTo: async () => {
+          throw new Error("disk full");
+        },
+      },
+    );
+    await service.runDue();
+    expect(runs).toEqual([
+      expect.objectContaining({
+        ok: false,
+        fileName: "zee-backup-20261209-070000.dump",
+        sizeBytes: 4,
+        error: "The data was saved, but the photos were not: disk full",
+      }),
+    ]);
+    expect(await readdir(folder)).toHaveLength(2);
   });
 });

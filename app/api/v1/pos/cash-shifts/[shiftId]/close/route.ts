@@ -1,9 +1,9 @@
 import { after } from "next/server";
 
-import { readSupabasePrivilegedConfiguration } from "../../../../../../../src/config/auth-environment";
+import { readDatabaseConfiguration } from "../../../../../../../src/database";
 import {
   alertDrawerDifference,
-  createSupabasePushDeviceRepository,
+  createPostgresPushDeviceRepository,
 } from "../../../../../../../src/notifications/push-alerts";
 import { CashShiftSchema, CloseCashShiftRequestSchema } from "../../../../../../../src/contracts";
 import {
@@ -28,7 +28,7 @@ export async function PUT(request: Request, route: RouteContext) {
       // SDK 0.79: tell the owner's phone when the cash does not match, once the cashier has their answer.
       after(() =>
         alertDrawerDifference(
-          createSupabasePushDeviceRepository(readSupabasePrivilegedConfiguration(process.env)),
+          createPostgresPushDeviceRepository(readDatabaseConfiguration(process.env)),
           context.tenant.id,
           shift,
         ),

@@ -20,7 +20,7 @@ GET /api/v1/reports/*  →  ReportingService (authorize reports.read, validate q
   may only EXECUTE the RPCs.
 - Each RPC is SECURITY DEFINER with `search_path=''`, fully-qualified names, tenant derived from the
   caller-supplied verified id, and performs no writes.
-- Migration: `supabase/migrations/20260925180000_create_reporting.sql`. Permission seed: `reports.read`.
+- Migration: `database/migrations/20260925180000_create_reporting.sql`. Permission seed: `reports.read`.
 
 ## Time & currency (frozen)
 
@@ -78,7 +78,7 @@ permission, no cross-currency total, and no divergent date handling.
 filename="<dataset>_<startDate>_<endDate>.csv"`.
 - **Not supported:** PDF, XLSX, dashboard/promotion export, generic report/table builder, scheduled or
   emailed exports, arbitrary SQL. These are deliberately out of scope for V1.
-- Migration: `supabase/migrations/20260926120000_create_reporting_exports.sql` (four
+- Migration: `database/migrations/20260926120000_create_reporting_exports.sql` (four
   `reporting_private.export_*` SECURITY DEFINER RPCs in the same boundary; the row bound is enforced in
   SQL via `RP413`).
 
@@ -100,7 +100,7 @@ never constructs a URL or parses the payload. `getContext().access.reports?.canR
 ## Tests
 
 - Persistence: `pnpm test:reporting:persistence`
-  (`supabase/tests/phase_2q_reporting_persistence.sql`, twice from an empty schema) — currency
+  (`database/tests/phase_2q_reporting_persistence.sql`, twice from an empty schema) — currency
   isolation, tenant isolation, tenant-local + DST boundaries, POS/online split, brand/branch/
   register/operator attribution, cancellation semantics, discounted net returns basis, pending vs
   succeeded refunds, immutable promotion snapshots, supplier receipts without cost, the non-moving
@@ -108,7 +108,7 @@ never constructs a URL or parses the payload. `getContext().access.reports?.canR
 - Authorization/validation: `tests/reporting/service.test.ts` (reports.read required; scoped grant is
   not tenant-wide; query validation).
 - Export persistence: `pnpm test:reporting:export:persistence`
-  (`supabase/tests/phase_2q_c_reporting_export_persistence.sql`, twice from an empty schema) — per-row
+  (`database/tests/phase_2q_c_reporting_export_persistence.sql`, twice from an empty schema) — per-row
   currency, net-discounted return basis with the 1:1 refund, supplier receipts without cost, tenant
   isolation, the explicit `RP413` row bound, and invalid-bound/end-before-start rejection.
 - Export CSV + service: `tests/reporting/csv.test.ts` (RFC 4180 quoting, formula-injection neutralization,

@@ -109,7 +109,10 @@ export class CashShiftService {
     });
   }
 
-  /** The cashier's open shift (the caller's, or the staff member signed in on the till offline). */
+  /**
+   * The cashier's open shift (the caller's, or the staff member signed in on the till offline); without one,
+   * the shift they already ended this business day.
+   */
   async current(
     context: AuthorizationContext,
     registerId: string,
@@ -120,7 +123,8 @@ export class CashShiftService {
       ? parse(z.uuid(), cashierMembershipId)
       : context.membership.id;
     const { proof } = await this.authorizeTill(context, id);
-    return { shift: await this.repository.current(proof, cashier) };
+    const shift = await this.repository.current(proof, cashier);
+    return { shift, endedToday: shift ? null : await this.repository.endedToday(proof, cashier) };
   }
 
   async report(context: AuthorizationContext, query: CashShiftReportQuery) {

@@ -6,7 +6,7 @@
 ## Scope and authority
 
 Phase 1C-A creates the first append-only PostgreSQL schema for the approved organizational,
-identity/access, and Register/Device models. The ordered files in `supabase/migrations/` are the
+identity/access, and Register/Device models. The ordered files in `database/migrations/` are the
 authoritative schema history. No consolidated `schema.sql` is introduced because the repository has
 no established snapshot workflow.
 

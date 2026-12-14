@@ -7,8 +7,8 @@ import { createResources, handleInterrupts } from "./returns-test-resources.mjs"
 // Disposable PostgreSQL persistence proof; applies all migrations and checks canonical returns placement.
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
-const testFile = join(repositoryRoot, "supabase", "tests", "phase_2m_returns_persistence.sql");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
+const testFile = join(repositoryRoot, "database", "tests", "phase_2m_returns_persistence.sql");
 const successMarker = "ALL_RETURNS_PERSISTENCE_ASSERTIONS_PASSED";
 const resources = createResources();
 const containerName = `postgres_${resources.projectId}`;
@@ -88,14 +88,14 @@ function applyMigrations() {
   }
 }
 
-function createSupabaseRoleFixtures() {
+function createRoleFixtures() {
   runPsql(
     [
       "create role anon nologin noinherit;",
       "create role authenticated nologin noinherit;",
       "create role service_role nologin noinherit bypassrls;",
     ].join("\n"),
-    "[setup] created local Supabase role fixtures",
+    "[setup] created the database roles",
   );
 }
 
@@ -151,7 +151,7 @@ try {
   process.stdout.write(`Started PostgreSQL container ${start.stdout.trim()}\n`);
 
   waitForPostgres();
-  createSupabaseRoleFixtures();
+  createRoleFixtures();
   applyMigrations();
 
   for (const fixture of [
@@ -160,7 +160,7 @@ try {
     "phase_2m_returns.setup.sql",
   ]) {
     runPsql(
-      readFileSync(join(repositoryRoot, "supabase", "tests", fixture), "utf8"),
+      readFileSync(join(repositoryRoot, "database", "tests", fixture), "utf8"),
       "[fixture] " + fixture,
     );
   }
@@ -177,12 +177,12 @@ try {
 
   if (process.argv.includes("--suppliers")) {
     runPsql(
-      readFileSync(join(repositoryRoot, "supabase/tests/phase_2n_suppliers.setup.sql"), "utf8"),
+      readFileSync(join(repositoryRoot, "database/tests/phase_2n_suppliers.setup.sql"), "utf8"),
       "[fixture] suppliers",
     );
     const supplierResult = runPsql(
       readFileSync(
-        join(repositoryRoot, "supabase/tests/phase_2n_suppliers_persistence.sql"),
+        join(repositoryRoot, "database/tests/phase_2n_suppliers_persistence.sql"),
         "utf8",
       ),
       "[acceptance] suppliers",
@@ -195,11 +195,11 @@ try {
 
   if (process.argv.includes("--staff")) {
     runPsql(
-      readFileSync(join(repositoryRoot, "supabase/tests/phase_2o_staff.setup.sql"), "utf8"),
+      readFileSync(join(repositoryRoot, "database/tests/phase_2o_staff.setup.sql"), "utf8"),
       "[fixture] staff",
     );
     const staffResult = runPsql(
-      readFileSync(join(repositoryRoot, "supabase/tests/phase_2o_staff_persistence.sql"), "utf8"),
+      readFileSync(join(repositoryRoot, "database/tests/phase_2o_staff_persistence.sql"), "utf8"),
       "[acceptance] staff",
       { capture: true },
     );

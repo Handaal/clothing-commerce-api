@@ -1,9 +1,9 @@
 import { spawn, execFile } from "node:child_process";
 import { createWriteStream } from "node:fs";
-import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import type { AuthorizationContext, AuthorizationService } from "../authorization";
 import {
@@ -11,6 +11,7 @@ import {
   BackupSettingsSchema,
   type BackupStatus,
 } from "../contracts/management/settings";
+import { mediaDirectory } from "../merchandising/media-storage";
 
 /**
  * Automatic database backups (SDK 0.71, copied from Modar's "Automatic backup"). The owner picks a folder
@@ -20,10 +21,15 @@ import {
  *  - on request ("Back up now", settings.manage), and
  *  - once a day while the API runs, when backups are on (see `instrumentation.ts`).
  *
- * The dump is made inside the local Supabase database container with `docker exec`, the same way the
- * workspace archive script does (`.runtime/archive-local-database.mjs`), so nothing new is installed.
- * Container: `DATABASE_BACKUP_CONTAINER` (default `supabase_db_clothing-commerce-api`). Files are named
- * `zee-backup-YYYYMMDD-HHMMSS.dump`; only those are ever deleted when pruning to `keepLast`.
+ * The dump is made one of two ways. With `DATABASE_BACKUP_URL` set (the owner login, for a server without
+ * Docker access) the `pg_dump` program on this computer is used. Otherwise it runs inside the local database
+ * container with `docker exec`, so nothing has to be installed. Container: `DATABASE_BACKUP_CONTAINER`
+ * (default `clothing-commerce-db`). Files are named `zee-backup-YYYYMMDD-HHMMSS.dump`; only those are ever
+ * deleted when pruning to `keepLast`.
+ *
+ * Photos are ordinary files in `MEDIA_DIRECTORY`, not part of the dump. Every backup also brings
+ * `zee-photos` in the same folder up to date. A photo never changes once uploaded, so one copy serves every
+ * dump: only new photos are copied and none is ever deleted there. To restore, copy `zee-photos` back.
  *
  * Security: a dump holds every record, including password verifiers. Keep the folder private to the shop
  * computer's owner. Only settings.manage can set the folder or start a backup.
@@ -49,6 +55,8 @@ export class BackupError extends Error {
 }
 
 const FILE_PATTERN = /^zee-backup-\d{8}-\d{6}\.dump$/;
+/** Beside the dumps: one copy of every photo the shop ever uploaded. */
+export const PHOTO_BACKUP_FOLDER = "zee-photos";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function backupFileName(at: Date): string {
@@ -74,42 +82,120 @@ export interface BackupDump {
   write(file: string): Promise<void>;
 }
 
-/** `docker exec <container> pg_dump -Fc`, streamed to the file. */
+export interface PhotoBackup {
+  /** Copies the photos that `folder` does not hold yet. */
+  copyTo(folder: string): Promise<void>;
+}
+
+export class FolderPhotoBackup implements PhotoBackup {
+  constructor(private readonly source: () => string = () => mediaDirectory()) {}
+
+  async copyTo(folder: string): Promise<void> {
+    const source = path.resolve(/* turbopackIgnore: true */ this.source());
+    const target = path.resolve(/* turbopackIgnore: true */ folder);
+    const inside = path.relative(source, target);
+    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside)))
+      throw new Error("The backup folder is inside the photo folder. Choose another one.");
+    let entries;
+    try {
+      entries = await readdir(source, { recursive: true, withFileTypes: true });
+    } catch (error) {
+      // A new shop has no photo folder until its first upload.
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || entry.name.endsWith(".partial")) continue;
+      const from = path.join(entry.parentPath, entry.name);
+      const to = path.join(target, path.relative(source, from));
+      const [original, copy] = await Promise.all([stat(from), stat(to).catch(() => null)]);
+      if (copy?.size === original.size) continue;
+      await mkdir(path.dirname(to), { recursive: true });
+      // Copied under another name first, so an interrupted backup never leaves half a photo behind.
+      await copyFile(from, `${to}.partial`);
+      await rename(`${to}.partial`, to);
+    }
+  }
+}
+
+/** Runs a dump command and streams what it prints into the file. */
+async function dumpToFile(
+  command: string,
+  args: readonly string[],
+  file: string,
+  environment?: NodeJS.ProcessEnv,
+): Promise<void> {
+  const child = spawn(command, args, {
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: environment,
+  });
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString()).slice(-2000);
+  });
+  const exited = new Promise<number>((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+  const [, code] = await Promise.all([pipeline(child.stdout, createWriteStream(file)), exited]);
+  if (code !== 0) throw new Error(stderr.trim() || `pg_dump exited with ${code}`);
+}
+
+function succeeds(command: string, args: readonly string[], expected?: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(command, args, { windowsHide: true, timeout: 15_000 }, (error, stdout) =>
+      resolve(!error && (expected === undefined || stdout.trim() === expected)),
+    );
+  });
+}
+
+/** `docker exec <container> pg_dump -Fc`. */
 export class DockerPgDump implements BackupDump {
   constructor(
-    private readonly container = process.env.DATABASE_BACKUP_CONTAINER ??
-      "supabase_db_clothing-commerce-api",
+    private readonly container = process.env.DATABASE_BACKUP_CONTAINER ?? "clothing-commerce-db",
   ) {}
 
   available(): Promise<boolean> {
-    return new Promise((resolve) => {
-      execFile(
-        "docker",
-        ["inspect", "-f", "{{.State.Running}}", this.container],
-        { windowsHide: true, timeout: 15_000 },
-        (error, stdout) => resolve(!error && stdout.trim() === "true"),
-      );
-    });
+    return succeeds("docker", ["inspect", "-f", "{{.State.Running}}", this.container], "true");
   }
 
-  async write(file: string): Promise<void> {
-    const child = spawn(
+  write(file: string): Promise<void> {
+    return dumpToFile(
       "docker",
-      ["exec", this.container, "pg_dump", "-U", "supabase_admin", "-d", "postgres", "-Fc"],
-      { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+      ["exec", this.container, "pg_dump", "-U", "commerce_admin", "-d", "commerce", "-Fc"],
+      file,
     );
-    let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString()).slice(-2000);
-    });
-    const exited = new Promise<number>((resolve, reject) => {
-      child.on("error", reject);
-      child.on("close", (code) => resolve(code ?? 1));
-    });
-    await pipeline(child.stdout, createWriteStream(file));
-    const code = await exited;
-    if (code !== 0) throw new Error(stderr.trim() || `pg_dump exited with ${code}`);
   }
+}
+
+/** The `pg_dump` installed on this computer. The password goes through the environment, not the command. */
+export class LocalPgDump implements BackupDump {
+  constructor(private readonly url: string) {}
+
+  available(): Promise<boolean> {
+    return succeeds("pg_dump", ["--version"]);
+  }
+
+  write(file: string): Promise<void> {
+    const url = new URL(this.url);
+    return dumpToFile("pg_dump", ["--format=custom", "--no-password"], file, {
+      ...process.env,
+      PGHOST: url.hostname,
+      PGPORT: url.port || "5432",
+      PGUSER: decodeURIComponent(url.username),
+      PGPASSWORD: decodeURIComponent(url.password),
+      PGDATABASE: decodeURIComponent(url.pathname.slice(1)),
+      PGSSLMODE: url.searchParams.get("sslmode") ?? "prefer",
+    });
+  }
+}
+
+export function createBackupDump(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): BackupDump {
+  const url = environment.DATABASE_BACKUP_URL?.trim();
+  return url ? new LocalPgDump(url) : new DockerPgDump(environment.DATABASE_BACKUP_CONTAINER);
 }
 
 const SettingsRowSchema = z.object({
@@ -135,8 +221,8 @@ export interface BackupRepository {
   runs(tenantId: string): Promise<z.infer<typeof BackupRunSchema>[]>;
 }
 
-export class SupabaseBackupRepository implements BackupRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresBackupRepository implements BackupRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async settings(tenantId: string) {
     const { data, error } = await this.client
@@ -205,8 +291,9 @@ export class BackupService {
   constructor(
     private readonly authorization: AuthorizationService | null,
     private readonly repository: BackupRepository,
-    private readonly dump: BackupDump = new DockerPgDump(),
+    private readonly dump: BackupDump = createBackupDump(),
     private readonly now: () => Date = () => new Date(),
+    private readonly photos: PhotoBackup = new FolderPhotoBackup(),
   ) {}
 
   private async authorize(context: AuthorizationContext) {
@@ -256,10 +343,19 @@ export class BackupService {
     const startedAt = this.now();
     const fileName = backupFileName(startedAt);
     const file = path.join(settings.folder, fileName);
+    let saved = null as { fileName: string; sizeBytes: number } | null;
     try {
       await mkdir(settings.folder, { recursive: true });
       await this.dump.write(file);
       const { size } = await stat(file);
+      try {
+        await this.photos.copyTo(path.join(settings.folder, PHOTO_BACKUP_FOLDER));
+      } catch (error) {
+        // The finished dump is kept, and so are the older ones: nothing is pruned after a problem.
+        saved = { fileName, sizeBytes: size };
+        const reason = error instanceof Error ? error.message : "Unknown error";
+        throw new Error(`The data was saved, but the photos were not: ${reason}`, { cause: error });
+      }
       for (const old of filesToPrune(await readdir(settings.folder), settings.keepLast))
         await rm(path.join(settings.folder, old), { force: true });
       await this.repository.record({
@@ -274,15 +370,15 @@ export class BackupService {
         actor,
       });
     } catch (error) {
-      await rm(file, { force: true }).catch(() => undefined);
+      if (!saved) await rm(file, { force: true }).catch(() => undefined);
       await this.repository.record({
         tenantId,
         trigger,
         startedAt,
         finishedAt: this.now(),
         ok: false,
-        fileName: null,
-        sizeBytes: null,
+        fileName: saved?.fileName ?? null,
+        sizeBytes: saved?.sizeBytes ?? null,
         error:
           error instanceof Error
             ? error.message.slice(0, 1000) || "Unknown error"
@@ -296,10 +392,6 @@ export class BackupService {
   }
 }
 
-export function createBackupRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new SupabaseBackupRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createBackupRepository(configuration: DatabaseConfiguration) {
+  return new PostgresBackupRepository(createDatabaseClient(configuration));
 }

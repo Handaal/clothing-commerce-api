@@ -9,7 +9,6 @@ export interface IsolatedResources {
   readonly workdir: string;
   readonly labelArgs: string[];
   assertOwner(): void;
-  bindConfig(text: string): void;
   plan(execute?: DockerExec): Record<string, Array<Record<string, unknown>>>;
   cleanup(execute?: DockerExec): void;
 }

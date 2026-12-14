@@ -8,7 +8,7 @@
 // management and POS cashier roles -> tenant-wide AccessScope -> active MembershipRoleAssignments) so
 // one genuine Clerk development login can exercise both authorized API surfaces.
 //
-// This command ONLY knows how to target the LOCAL disposable Supabase Postgres container. It refuses to
+// This command ONLY knows how to target the LOCAL database container. It refuses to
 // run without the explicit COMMERCE_DEV_PROVISIONING=1 opt-in AND a positively-identified local target.
 // It never fabricates the Clerk subject, never embeds Clerk/service-role secrets, never auto-provisions
 // during an API request, and adds no production database function (the SQL uses an anonymous DO block).
@@ -17,15 +17,12 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertLocalContainer, SHARED_DB_CONTAINER } from "./isolation-guard.mjs";
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const supabaseEntrypoint = join(repositoryRoot, "node_modules", "supabase", "dist", "supabase.js");
-const sqlFile = join(repositoryRoot, "supabase", "dev", "provision-dev-identity.sql");
-const databaseContainerName = "supabase_db_clothing-commerce-api";
-
-// Hosts that unambiguously identify the local development stack. A non-local API host is a HARD FAIL:
-// this tool deliberately has no way to target a remote Supabase project.
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"]);
+const sqlFile = join(repositoryRoot, "database", "dev", "provision-dev-identity.sql");
+// The local shop database, unless a test runner names its own disposable one.
+const databaseContainerName = process.env.COMMERCE_DEV_DB_CONTAINER ?? SHARED_DB_CONTAINER;
 
 export const USAGE = `Usage: pnpm dev:provision-identity -- --clerk-subject <REAL_CLERK_USER_ID>
 
@@ -37,7 +34,7 @@ Required:
   COMMERCE_DEV_PROVISIONING=1   Explicit development opt-in (environment variable).
 
 Preconditions:
-  - The local Supabase stack is running (pnpm supabase:start) with migrations applied (pnpm supabase:reset).
+  - The local database is running with migrations applied (pnpm db:start).
   - This command only targets the local container "${databaseContainerName}"; a non-local target is refused.
 
 Options:
@@ -92,28 +89,7 @@ export function requireClerkSubject(clerkSubject) {
   return trimmed;
 }
 
-// Guard 2: positively identify a LOCAL target from `supabase status` output. Non-local => HARD FAIL.
-export function assertLocalStatus(status) {
-  if (status === null || typeof status !== "object" || typeof status.API_URL !== "string") {
-    throw new ProvisioningError(
-      "Could not read the local Supabase API URL; is the local stack running (pnpm supabase:start)?",
-    );
-  }
-  let host;
-  try {
-    host = new URL(status.API_URL).hostname;
-  } catch {
-    throw new ProvisioningError(`Local Supabase API URL is not a valid URL: refusing to proceed.`);
-  }
-  if (!LOCAL_HOSTS.has(host)) {
-    throw new ProvisioningError(
-      `Refusing to provision against non-local Supabase host "${host}". This command only targets the local development stack.`,
-    );
-  }
-  return host;
-}
-
-function run(command, args, { redactOutput = false, ...options } = {}) {
+function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: repositoryRoot,
     encoding: "utf8",
@@ -121,9 +97,7 @@ function run(command, args, { redactOutput = false, ...options } = {}) {
     ...options,
   });
   if (result.status !== 0) {
-    const details = redactOutput
-      ? "output was redacted because it may contain local credentials."
-      : [result.stdout, result.stderr].filter(Boolean).join("\n");
+    const details = [result.stdout, result.stderr].filter(Boolean).join("\n");
     throw new ProvisioningError(
       `${command} ${args.join(" ")} failed with exit code ${result.status ?? "none"}${details ? `\n${details}` : ""}`,
     );
@@ -131,21 +105,13 @@ function run(command, args, { redactOutput = false, ...options } = {}) {
   return result;
 }
 
-function readLocalStatus() {
-  const result = run(process.execPath, [supabaseEntrypoint, "status", "--output", "json"], {
-    redactOutput: true,
-  });
-  try {
-    return JSON.parse(result.stdout);
-  } catch {
-    throw new ProvisioningError(
-      "Local Supabase status was not valid JSON; is the local stack running?",
-    );
-  }
-}
-
-// Guard 2 (second, independent lock): the local Postgres container must exist and be running.
+// Guard 2: only a known local container, and it must be running.
 function assertLocalContainerRunning() {
+  try {
+    assertLocalContainer(databaseContainerName);
+  } catch (error) {
+    throw new ProvisioningError(error.message);
+  }
   const result = spawnSync(
     "docker",
     ["inspect", "--format", "{{.State.Running}}", databaseContainerName],
@@ -153,7 +119,7 @@ function assertLocalContainerRunning() {
   );
   if (result.status !== 0 || result.stdout.trim() !== "true") {
     throw new ProvisioningError(
-      `Local Supabase container "${databaseContainerName}" is not running. Start it with pnpm supabase:start.`,
+      `Local database container "${databaseContainerName}" is not running. Start it with pnpm db:start.`,
     );
   }
 }
@@ -176,9 +142,9 @@ function applyProvisioningSql(clerkSubject) {
       "--no-psqlrc",
       "--quiet",
       "--username",
-      "supabase_admin",
+      "commerce_admin",
       "--dbname",
-      "postgres",
+      "commerce",
       "--variable",
       `clerk_subject=${clerkSubject}`,
       "--file=-",
@@ -208,7 +174,6 @@ export function main(argv, environment) {
   try {
     requireOptIn(environment);
     const clerkSubject = requireClerkSubject(args.clerkSubject);
-    assertLocalStatus(readLocalStatus());
     assertLocalContainerRunning();
     process.stdout.write(
       "Provisioning local development identity (subject withheld from output)...\n",

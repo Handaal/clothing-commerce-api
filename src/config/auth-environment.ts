@@ -1,27 +1,4 @@
-import { z } from "zod";
-
-const NonEmptySecretSchema = z.string().trim().min(1);
-
-const SupabaseUrlSchema = z.url().refine((value) => {
-  const url = new URL(value);
-  return url.protocol === "http:" || url.protocol === "https:";
-}, "Expected an HTTP(S) Supabase URL");
-
-const SupabasePrivilegedEnvironmentSchema = z.object({
-  SUPABASE_URL: SupabaseUrlSchema,
-  SUPABASE_SERVICE_ROLE_KEY: NonEmptySecretSchema,
-});
-
 type Environment = Readonly<Record<string, string | undefined>>;
-
-export function readSupabasePrivilegedConfiguration(environment: Environment = process.env) {
-  const parsed = SupabasePrivilegedEnvironmentSchema.parse(environment);
-
-  return {
-    url: parsed.SUPABASE_URL,
-    serviceRoleKey: parsed.SUPABASE_SERVICE_ROLE_KEY,
-  };
-}
 
 /**
  * Offline PIN v2 (device-local verifiers, docs/pos/offline-pin-v2.md). DEFAULT OFF: only the exact value

@@ -11,7 +11,7 @@ The API owns the commerce domain, tenant authorization, PostgreSQL migrations, H
 contracts and `@shifted/clothing-commerce-sdk`. The three independent clients consume packed SDK
 artifacts rather than importing this repository's source.
 
-**Current baseline: 2026-12-14, SDK source 0.79.0.** Read
+**Current baseline: 2026-12-14, SDK source 0.81.0.** Read
 [current V1 state](docs/platform/current-v1-state.md) for repository/version status and
 [recent work](docs/platform/recent-work.md) for the November/December integration slices and
 verification evidence. All of it is in Git; nothing is waiting on one computer. These guides do not claim release, deployment, or
@@ -33,12 +33,12 @@ low-stock levels, and reversible product archive.
 
 Every app signs in with the platform's own accounts (ADR-045): Admin Mobile with username + password, the
 POS with username + PIN and server tokens (ADR-043). There is no Clerk. Storefront uses public guest endpoints. The API re-resolves tenant
-membership/scopes per request; the Supabase service role is transport, never application authorization.
+membership/scopes per request; the database role `service_role` is transport, never application authorization.
 
 ## Boundaries and ownership
 
 This repository owns authentication integration, authorization, tenancy,
-commerce business rules, background work, external integrations, Supabase schema, append-only
+commerce business rules, background work, external integrations, the database schema, append-only
 migrations, and seed tooling. It does not own a storefront, POS interface, or mobile management UI.
 All three clients call this API and never access privileged database tables directly.
 
@@ -48,17 +48,18 @@ application exists only to host Route Handlers; no visual frontend is included.
 
 ## Technology
 
-TypeScript, Next.js Route Handlers, Zod, Supabase JavaScript, standard `fetch`,
-tsup, Vitest, ESLint, Prettier, pnpm, PostgreSQL, and the repository-pinned Supabase CLI.
+TypeScript, Next.js Route Handlers, Zod, plain PostgreSQL 17 through `pg`, standard `fetch`,
+tsup, Vitest, ESLint, Prettier, and pnpm. There is no Supabase ([ADR-047](docs/decisions/ADR-047-plain-postgresql-no-supabase.md)).
 Foundational persistence and RLS use append-only PostgreSQL migrations under
-`supabase/migrations`.
+`database/migrations`.
 
 ## Install and develop
 
-Requirements: Node.js 24+, pnpm 10.33.1, Git, and Docker for database test commands.
+Requirements: Node.js 24+, pnpm 10.33.1, Git, and Docker for the local database and the database tests.
 
 ```bash
 pnpm install --frozen-lockfile
+pnpm db:start   # creates or starts the database, writes its address to .env, applies migrations
 pnpm dev
 ```
 
@@ -67,7 +68,7 @@ The API listens at `http://localhost:3000` by default. Verify
 
 ## Environment
 
-Copy `.env.example`: Supabase, the till signing key and the allowed origins. The shop is activated with a
+Copy `.env.example`: the database address (`pnpm db:start` fills it in), the till signing key and the allowed origins. The shop is activated with a
 key made for this computer's machine code ([ADR-046](docs/decisions/ADR-046-shop-licence-activation-key.md)). All server credentials are validated at composition; secrets must never use a public
 environment prefix. Unit, authorization, persistence, and RLS tests require no production credentials. See [Local authentication](docs/development/authentication-local.md).
 
@@ -106,16 +107,16 @@ pnpm sdk:pack
 
 `test:persistence` requires a running Docker engine. It starts a temporary PostgreSQL 17.6
 container, applies migrations and constraint tests twice from an empty schema, and removes the
-container. It uses no production Supabase credentials.
+container. It uses no production credentials.
 
-`test:rls` creates a unique disposable Supabase project, applies migrations and runs 87 pgTAP
+`test:rls` creates a disposable database, applies migrations and runs 87 pgTAP
 assertions using the real `authenticated`, `anon` and `service_role` roles. The current isolated
 harness never resets/stops the shared development project. See
-[Local Supabase development](docs/development/supabase-local.md) for ownership and cleanup behavior.
+[the local database](docs/development/database.md) for ownership and cleanup behavior.
 
 `test:catalog:persistence` applies the complete history twice and runs 47 Product/Variant,
 identifier, option, merchandising, and pricing invariants per cycle. `test:catalog:rls` runs 43
-catalog-specific pgTAP assertions in a new isolated Supabase project. `test:catalog:concurrency` runs a
+catalog-specific pgTAP assertions in an isolated database. `test:catalog:concurrency` runs a
 deterministic two-session regression proving the Tenant-scoped category advisory lock blocks
 concurrent same-Tenant reparents from committing a cycle. See
 [Catalog testing](docs/development/catalog-testing.md).
@@ -123,7 +124,7 @@ concurrent same-Tenant reparents from committing a cycle. See
 `test:inventory:persistence` applies the complete history twice and runs 54 inventory ledger,
 balance-projection, reconciliation, idempotency-fingerprint, privilege-boundary, and rejection
 invariants per cycle. `test:inventory:rls` runs 30 inventory-specific pgTAP assertions in an isolated
-Supabase project. `test:inventory:concurrency` runs a deterministic seven-scenario regression
+database. `test:inventory:concurrency` runs a deterministic seven-scenario regression
 proving the balance row lock prevents overselling and duplicate balance creation, that opposing
 multi-key operations (including absent-row creation) serialize without deadlock, and that concurrent
 idempotent submissions apply stock once while a conflicting payload is rejected. See
@@ -136,15 +137,15 @@ commands `getInventoryBalance`, `setOpeningStock`, `adjustInventory`, `receiveIn
 internal. `test:inventory:operations:persistence` and `test:inventory:operations:concurrency` cover
 the two new hardened functions (`record_opening`, `record_count_adjustment`), the generic `issue`
 exit, and the opening/stale-count races on disposable PostgreSQL; `test:inventory:operations:rls` and
-`test:inventory:operations:integration` are the Supabase-local grant/metadata and end-to-end suites
+`test:inventory:operations:integration` are the isolated-database grant/metadata and end-to-end suites
 (Linux CI authoritative). See [inventory operations](docs/inventory/inventory-operations.md) and
 [inventory authorization](docs/inventory/inventory-authorization.md).
 
 `test:authorization` runs the deterministic staff identity and application-authorization suite.
 It verifies provider mapping, lifecycle, Permission/AccessScope coupling, resource ownership,
-protected Roles, and the privileged-operation gate without live Supabase credentials.
+protected Roles, and the privileged-operation gate without a database.
 
-`test:authorization:integration` provisions a disposable Supabase API stack and exercises the
+`test:authorization:integration` provisions a disposable database and exercises the
 real privileged authorization repository. It requires Docker but no cloud credentials.
 
 `sdk:pack` creates the artifact for `packages/sdk/package.json` (currently `artifacts/shifted-clothing-commerce-sdk-0.61.0.tgz`). During registry bootstrap,
@@ -184,7 +185,7 @@ Use this README as the map; detailed design and operational guidance live under 
 | Connected POS sale         | [Connected POS Sale V1](docs/pos/connected-pos-sale-v1.md)                                                                                                                                                                                                               | Phase 2H register context, atomic cash sale, price confirmation, authorization, idempotency, and tax/device deferrals                       |
 | Offline POS sale           | [Offline POS V1](docs/pos/offline-pos-v1.md)                                                                                                                                                                                                                             | Device enrollment, bounded grants, canonical signatures, historical prices, ingestion, replay, and reconciliation                           |
 | Migrations                 | [Migration guide](docs/database/migrations.md)                                                                                                                                                                                                                           | Authoritative history, adding/reviewing/testing migrations, and rollback philosophy                                                         |
-| Docker                     | [Docker strategy](docs/docker/strategy.md), [database testing](docs/docker/database-testing.md), [local Supabase](docs/development/supabase-local.md)                                                                                                                    | Fast PostgreSQL tests, Supabase RLS tests, CI, and production direction                                                                     |
+| Docker                     | [Docker strategy](docs/docker/strategy.md), [database testing](docs/docker/database-testing.md), [the local database](docs/development/database.md)                                                                                                                      | Fast PostgreSQL tests, RLS tests, CI, and production direction                                                                              |
 | Testing                    | [Development testing guide](docs/development/testing.md), [catalog testing](docs/development/catalog-testing.md), [inventory testing](docs/development/inventory-testing.md)                                                                                             | Unit, authorization, contract drift, catalog/inventory persistence/RLS, build, SDK                                                          |
 | Development and releases   | [SDK release guide](docs/development/sdk-release.md)                                                                                                                                                                                                                     | Local commands and the current vendored SDK release workflow                                                                                |
 | Identity and authorization | [Identity and authorization](docs/security/identity-and-authorization.md), [local authentication](docs/development/authentication-local.md)                                                                                                                              | Own-account trust boundary, internal identity, Permission/scope evaluation, and operations                                                  |

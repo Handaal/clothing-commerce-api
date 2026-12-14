@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,10 +7,10 @@ import {
   type AuthorizationResource,
 } from "../../src/authorization";
 import type { EffectiveAuthorizationAssignment } from "../../src/authorization/model";
-import { createSupabaseAuthorizationRepository } from "../../src/authorization/supabase-authorization-repository";
+import { createPostgresAuthorizationRepository } from "../../src/authorization/postgres-authorization-repository";
 import { FulfillmentService } from "../../src/fulfillments";
-import { createSupabaseFulfillmentRepository } from "../../src/fulfillments/supabase-fulfillment-repository";
-import { OrderService, createSupabaseOrdersRepository } from "../../src/orders";
+import { createPostgresFulfillmentRepository } from "../../src/fulfillments/postgres-fulfillment-repository";
+import { OrderService, createPostgresOrdersRepository } from "../../src/orders";
 
 const ids = {
   tenant: "10000000-0000-4000-8000-000000000001",
@@ -29,29 +29,26 @@ const ids = {
   locReplayDisabled: "e0000000-0000-4000-8000-000000000006",
 } as const;
 
-const url = process.env.FULFILLMENT_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.FULFILLMENT_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
+const databaseUrl = process.env.FULFILLMENT_TEST_DATABASE_URL;
+if (!databaseUrl) {
   throw new Error(
-    "Run this suite through pnpm test:fulfillment:integration; no shared or production Supabase project is supported.",
+    "Run this suite through pnpm test:fulfillment:integration; no shared or production database is supported.",
   );
 }
 
 const authorizationService = new AuthorizationService(
-  createSupabaseAuthorizationRepository({ url, serviceRoleKey }),
+  createPostgresAuthorizationRepository({ databaseUrl }),
 );
-const repository = createSupabaseFulfillmentRepository({ url, serviceRoleKey });
+const repository = createPostgresFulfillmentRepository({ databaseUrl });
 const service = new FulfillmentService(authorizationService, repository);
 // The real sanctioned Orders application path (used to prove the FF030 -> ORDER_ALREADY_FULFILLED
 // mapping surfaces through OrderService.cancelOrder, not a raw orders_private RPC).
 const orderService = new OrderService(
   authorizationService,
-  createSupabaseOrdersRepository({ url, serviceRoleKey }),
+  createPostgresOrdersRepository({ databaseUrl }),
 );
 
-const admin = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 function assignment(
   permissionKeys: readonly string[],
@@ -416,7 +413,7 @@ describe("Fulfillment integration: idempotency and replay", () => {
 
 describe("Fulfillment integration: order cancellation interaction", () => {
   // Cancellation is exercised through the REAL sanctioned application path
-  // (OrderService.cancelOrder -> SupabaseOrdersRepository.cancelOrder), so the FF030 database signal is
+  // (OrderService.cancelOrder -> PostgresOrdersRepository.cancelOrder), so the FF030 database signal is
   // proven to surface as the stable ORDER_ALREADY_FULFILLED (409) OrderError, not a raw RPC code. The
   // DB-level FF030 emission itself is independently asserted by the SQL persistence/concurrency suites.
 

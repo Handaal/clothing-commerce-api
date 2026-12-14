@@ -163,7 +163,7 @@ Phase 2C adds two hardened mutation functions in `inventory_private`, hardened e
 `record_operation` (SECURITY DEFINER, owned by `inventory_writer`, empty `search_path`, full
 qualification, no dynamic SQL, PUBLIC/anon/authenticated EXECUTE revoked, `service_role` EXECUTE
 only). Both exist because their correctness guarantee cannot be provided from the application over
-PostgREST (one RPC per call, no shared transaction across a read and a write):
+the database client (one call per call, no shared transaction across a read and a write):
 
 - `record_opening(tenant, variant, location, quantity, actor, key, occurred_at, notes)` obtains the
   balance-row lock (race-safe create if absent) and, under that lock, rejects the opening with `IN001`
@@ -205,7 +205,7 @@ Phase 2B appends after the Phase 2A catalog migrations:
    idempotent) with `USAGE` on `public`, the `inventory_private` schema, the three tables,
    constraints, indexes, the append-only and balance-guard triggers, and the `SECURITY DEFINER`
    `record_operation`; it then transfers table and function ownership to `inventory_writer`.
-   Because Supabase applies migrations as a **non-superuser** role (unlike the superuser used by the
+   Because the platform applies migrations as a **non-superuser** role (unlike the superuser used by the
    disposable direct-Postgres runners), the ownership transfer needs two additional privileges that a
    superuser would not: the migration role grants itself `SET`-capable membership in `inventory_writer`
    (PostgreSQL 16+ requires SET-capable membership for `ALTER ... OWNER TO`), and `inventory_writer`
@@ -222,7 +222,7 @@ Phase 2C appends two fix-forward migrations after Phase 2B:
 3. `20260822180000_create_inventory_operation_functions.sql` extends the `operation_type` CHECK with
    `issue`, grants `inventory_writer` `USAGE` on `inventory_private`, and creates `record_opening` and
    `record_count_adjustment`, transferring their ownership to `inventory_writer` with the same
-   transient `CREATE`-grant pattern Phase 2B uses (Supabase applies migrations as a non-superuser).
+   transient `CREATE`-grant pattern Phase 2B uses (the platform applies migrations as a non-superuser).
 4. `20260822180100_grant_inventory_operation_functions.sql` revokes PUBLIC/anon/authenticated EXECUTE
    on the two functions and grants EXECUTE to `service_role` only. No new tables, so no new RLS
    policies.

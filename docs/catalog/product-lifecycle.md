@@ -1,7 +1,7 @@
 # Product archive and reactivation
 
 Current behavior as of 2026-12-02; migration
-`supabase/migrations/20261202120000_product_reactivation.sql`. This supersedes the Phase 2A rule
+`database/migrations/20261202120000_product_reactivation.sql`. This supersedes the Phase 2A rule
 that normal product archive was terminal. It uses the existing lifecycle API and SDK method.
 
 ## Behavior and purpose
@@ -39,9 +39,9 @@ till catalog. Client stock/status presentation is not the sellability authority.
 
 ## Files and verification
 
-- Migration: `supabase/migrations/20261202120000_product_reactivation.sql`.
+- Migration: `database/migrations/20261202120000_product_reactivation.sql`.
 - Catalog application boundary: `src/catalog/catalog-management-service.ts`.
-- Persistence acceptance: `supabase/tests/phase_2j_catalog_management.sql`.
+- Persistence acceptance: `database/tests/phase_2j_catalog_management.sql`.
 - POS UI/tests: `src/renderer/inventory/InventoryDesk.tsx` and
   `InventoryDesk.archive.test.tsx` in the POS repository.
 

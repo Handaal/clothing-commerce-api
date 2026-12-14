@@ -6,7 +6,7 @@
 // exercise. It COMPLEMENTS
 // scripts/provision-dev-identity.mjs and requires the dev-local tenant to already exist.
 //
-// This command ONLY knows how to target the LOCAL disposable Supabase Postgres container. It refuses to
+// This command ONLY knows how to target the LOCAL database container. It refuses to
 // run without the explicit COMMERCE_DEV_FIXTURES=1 opt-in AND a positively-identified local target. It
 // grants no permission, adds no production database function (the SQL uses an anonymous DO block plus
 // the existing sanctioned domain functions), and never seeds during an API request.
@@ -15,15 +15,12 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertLocalContainer, SHARED_DB_CONTAINER } from "./isolation-guard.mjs";
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const supabaseEntrypoint = join(repositoryRoot, "node_modules", "supabase", "dist", "supabase.js");
-const sqlFile = join(repositoryRoot, "supabase", "dev", "provision-dev-commerce-fixture.sql");
-const databaseContainerName = "supabase_db_clothing-commerce-api";
-
-// Hosts that unambiguously identify the local development stack. A non-local API host is a HARD FAIL:
-// this tool deliberately has no way to target a remote Supabase project.
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"]);
+const sqlFile = join(repositoryRoot, "database", "dev", "provision-dev-commerce-fixture.sql");
+// The local shop database, unless a test runner names its own disposable one.
+const databaseContainerName = process.env.COMMERCE_DEV_DB_CONTAINER ?? SHARED_DB_CONTAINER;
 
 export const USAGE = `Usage: COMMERCE_DEV_FIXTURES=1 pnpm dev:provision-commerce-fixture
 
@@ -35,8 +32,7 @@ Required:
   COMMERCE_DEV_FIXTURES=1   Explicit development opt-in (environment variable).
 
 Preconditions:
-  - An API-capable local Supabase stack is running with migrations applied (pnpm supabase:reset).
-    See docs/development/commerce-fixture.md for the local start command.
+  - The local database is running with migrations applied (pnpm db:start).
   - The dev-local tenant already exists: run \`pnpm dev:provision-identity\` first.
   - This command only targets the local container "${databaseContainerName}"; a non-local target is refused.
 
@@ -68,28 +64,7 @@ export function requireOptIn(environment) {
   }
 }
 
-// Guard 2: positively identify a LOCAL target from `supabase status` output. Non-local => HARD FAIL.
-export function assertLocalStatus(status) {
-  if (status === null || typeof status !== "object" || typeof status.API_URL !== "string") {
-    throw new FixtureError(
-      "Could not read the local Supabase API URL; start the API-capable local stack described in docs/development/commerce-fixture.md.",
-    );
-  }
-  let host;
-  try {
-    host = new URL(status.API_URL).hostname;
-  } catch {
-    throw new FixtureError(`Local Supabase API URL is not a valid URL: refusing to proceed.`);
-  }
-  if (!LOCAL_HOSTS.has(host)) {
-    throw new FixtureError(
-      `Refusing to seed a fixture against non-local Supabase host "${host}". This command only targets the local development stack.`,
-    );
-  }
-  return host;
-}
-
-function run(command, args, { redactOutput = false, ...options } = {}) {
+function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: repositoryRoot,
     encoding: "utf8",
@@ -97,9 +72,7 @@ function run(command, args, { redactOutput = false, ...options } = {}) {
     ...options,
   });
   if (result.status !== 0) {
-    const details = redactOutput
-      ? "output was redacted because it may contain local credentials."
-      : [result.stdout, result.stderr].filter(Boolean).join("\n");
+    const details = [result.stdout, result.stderr].filter(Boolean).join("\n");
     throw new FixtureError(
       `${command} ${args.join(" ")} failed with exit code ${result.status ?? "none"}${details ? `\n${details}` : ""}`,
     );
@@ -107,19 +80,13 @@ function run(command, args, { redactOutput = false, ...options } = {}) {
   return result;
 }
 
-function readLocalStatus() {
-  const result = run(process.execPath, [supabaseEntrypoint, "status", "--output", "json"], {
-    redactOutput: true,
-  });
-  try {
-    return JSON.parse(result.stdout);
-  } catch {
-    throw new FixtureError("Local Supabase status was not valid JSON; is the local stack running?");
-  }
-}
-
-// Guard 2 (second, independent lock): the local Postgres container must exist and be running.
+// Guard 2: only a known local container, and it must be running.
 function assertLocalContainerRunning() {
+  try {
+    assertLocalContainer(databaseContainerName);
+  } catch (error) {
+    throw new FixtureError(error.message);
+  }
   const result = spawnSync(
     "docker",
     ["inspect", "--format", "{{.State.Running}}", databaseContainerName],
@@ -127,7 +94,7 @@ function assertLocalContainerRunning() {
   );
   if (result.status !== 0 || result.stdout.trim() !== "true") {
     throw new FixtureError(
-      `Local Supabase container "${databaseContainerName}" is not running. Start the API-capable local stack described in docs/development/commerce-fixture.md.`,
+      `Local database container "${databaseContainerName}" is not running. Start it with pnpm db:start.`,
     );
   }
 }
@@ -144,9 +111,9 @@ function applyFixtureSql() {
       "--no-psqlrc",
       "--quiet",
       "--username",
-      "supabase_admin",
+      "commerce_admin",
       "--dbname",
-      "postgres",
+      "commerce",
       "--file=-",
     ],
     { input: sql },
@@ -173,7 +140,6 @@ export function main(argv, environment) {
   }
   try {
     requireOptIn(environment);
-    assertLocalStatus(readLocalStatus());
     assertLocalContainerRunning();
     process.stdout.write("Provisioning the local development commerce fixture...\n");
     applyFixtureSql();

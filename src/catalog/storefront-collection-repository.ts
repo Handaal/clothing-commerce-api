@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 
 /**
  * Server-only adapter over the DB-enforced public collection read boundary (`catalog_public`). Like the
@@ -13,8 +13,8 @@ export interface StorefrontCollectionRepository {
   getPublishedCollection(tenantId: string, slug: string): Promise<unknown | null>;
 }
 
-export class SupabaseStorefrontCollectionRepository implements StorefrontCollectionRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresStorefrontCollectionRepository implements StorefrontCollectionRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async listPublishedCollections(tenantId: string, limit: number): Promise<unknown[]> {
     const { data, error } = await this.client
@@ -45,16 +45,9 @@ export class SupabaseStorefrontCollectionRepository implements StorefrontCollect
   }
 }
 
-export interface SupabaseStorefrontCollectionRepositoryConfiguration {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}
-
-export function createSupabaseStorefrontCollectionRepository(
-  configuration: SupabaseStorefrontCollectionRepositoryConfiguration,
-): SupabaseStorefrontCollectionRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabaseStorefrontCollectionRepository(client);
+export function createPostgresStorefrontCollectionRepository(
+  configuration: DatabaseConfiguration,
+): PostgresStorefrontCollectionRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresStorefrontCollectionRepository(client);
 }

@@ -12,7 +12,7 @@ const image = "postgres:17.6-alpine";
 
 function createFixture() {
   const scope = createResources();
-  const volume = `supabase_db_${scope.projectId}`;
+  const volume = `commerce_db_${scope.projectId}`;
   const container = `probe_${scope.projectId}`;
   docker(["volume", "create", ...scope.labelArgs, volume]);
   docker([
@@ -115,8 +115,8 @@ if (process.argv.includes("--worker")) {
       // Reproduce misrouting: even a discovery result returning a normal development
       // container is rejected by identity/labels BEFORE any destructive command.
       const foreign = JSON.parse(docker(["container", "inspect", unrelated.container]))[0];
-      foreign.Name = "/supabase_db_clothing-commerce-api";
-      foreign.Config.Labels["com.supabase.cli.project"] = "clothing-commerce-api";
+      foreign.Name = "/clothing-commerce-db";
+      foreign.Config.Labels["com.shifted.commerce-test.project"] = "clothing-commerce-api";
       let deletes = 0;
       assert.throws(
         () =>
@@ -129,17 +129,6 @@ if (process.argv.includes("--worker")) {
       );
       assert.equal(deletes, 0);
       console.log("PASS invalid marker and normal-project misrouting: zero deletions");
-
-      const configPath = join(subject.scope.workdir, "supabase/config.toml");
-      mkdirSync(dirname(configPath));
-      const config = `project_id = "${subject.scope.projectId}"\n`;
-      writeFileSync(configPath, config);
-      subject.scope.bindConfig(config);
-      writeFileSync(configPath, 'project_id = "clothing-commerce-api"\n');
-      assert.throws(() => subject.scope.cleanup(), /configuration changed/);
-      writeFileSync(configPath, config);
-      assert(docker(["volume", "inspect", subject.volume]));
-      console.log("PASS normal-project config substitution: cleanup aborted");
 
       let removedContainer = false;
       assert.throws(
@@ -186,14 +175,14 @@ if (process.argv.includes("--worker")) {
           `${result.stdout}\n${result.stderr}`,
         );
         assert.equal(result.status, 0, `${name} failed; see artifacts/returns-safety-${name}.log`);
-        assert.deepEqual(snapshotDevelopment(), normal, "Normal dev Supabase changed");
+        assert.deepEqual(snapshotDevelopment(), normal, "The shop database changed");
         console.log(
           `PASS ${name}: normal dev containers, ports, volumes, schema, data and migrations unchanged`,
         );
       }
     }
     const after = snapshotDevelopment();
-    assert.deepEqual(after, normal, "Normal dev Supabase changed");
+    assert.deepEqual(after, normal, "The shop database changed");
     if (process.argv.includes("--with-runners"))
       writeFileSync(
         join(root, "artifacts/returns-safety-development-after.json"),
@@ -214,7 +203,7 @@ function snapshotDevelopment() {
     "--all",
     "--quiet",
     "--filter",
-    "label=com.supabase.cli.project=clothing-commerce-api",
+    "name=^clothing-commerce-db$",
   ])
     .split(/\s+/)
     .filter(Boolean);
@@ -230,8 +219,8 @@ function snapshotDevelopment() {
       mounts: r.Mounts,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const volume = JSON.parse(docker(["volume", "inspect", "supabase_db_clothing-commerce-api"]));
-  const db = containers.find((r) => r.name === "/supabase_db_clothing-commerce-api");
+  const volume = JSON.parse(docker(["volume", "inspect", "clothing-commerce-db"]));
+  const db = containers.find((r) => r.name === "/clothing-commerce-db");
   assert(db?.running, "Normal dev database must already be running for preservation proof");
   const digest = (args) =>
     createHash("sha256")
@@ -241,9 +230,9 @@ function snapshotDevelopment() {
           db.id,
           "pg_dump",
           "--username",
-          "supabase_admin",
+          "commerce_admin",
           "--dbname",
-          "postgres",
+          "commerce",
           ...args,
         ]).replace(/^\\(?:un)?restrict .*$/gm, ""),
       )
@@ -252,6 +241,6 @@ function snapshotDevelopment() {
     containers,
     volume,
     schema: digest(["--schema-only"]),
-    data: digest(["--data-only", "--schema=public", "--schema=supabase_migrations"]),
+    data: digest(["--data-only", "--schema=public", "--schema=commerce_migrations"]),
   };
 }

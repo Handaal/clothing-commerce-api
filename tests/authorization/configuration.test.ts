@@ -1,21 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  readOfflineCachedVouchersEnabled,
-  readSupabasePrivilegedConfiguration,
-} from "../../src/config/auth-environment";
+import { readOfflineCachedVouchersEnabled } from "../../src/config/auth-environment";
+import { readDatabaseConfiguration } from "../../src/database";
 
-describe("server-only authentication configuration", () => {
-  it("fails closed when privileged Supabase values are absent", () => {
-    expect(() => readSupabasePrivilegedConfiguration({ SUPABASE_URL: "not-a-url" })).toThrow();
+describe("server-only database configuration", () => {
+  it("reads the server's database address", () => {
+    const databaseUrl = "postgresql://commerce_api:secret@127.0.0.1:5433/commerce";
+    expect(readDatabaseConfiguration({ DATABASE_URL: databaseUrl })).toEqual({ databaseUrl });
+  });
+
+  it("fails closed when the address is absent or is not a PostgreSQL address", () => {
+    for (const DATABASE_URL of [undefined, "", "not-a-url", "https://example.test"])
+      expect(() => readDatabaseConfiguration({ DATABASE_URL })).toThrow();
   });
 
   it("does not accept public-prefixed values as server credential substitutes", () => {
     expect(() =>
-      readSupabasePrivilegedConfiguration({
-        SUPABASE_URL: "https://example.supabase.co",
-        NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY: "must-not-be-used",
-      }),
+      readDatabaseConfiguration({ NEXT_PUBLIC_DATABASE_URL: "postgresql://localhost/commerce" }),
     ).toThrow();
   });
 });

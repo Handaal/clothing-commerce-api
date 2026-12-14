@@ -55,7 +55,7 @@ export class PosAuthError extends Error {
   }
 }
 
-/** Map a Supabase RPC error to a typed PosAuthError, mirroring the SQLSTATE codes the RPCs raise. */
+/** Map a database error to a typed PosAuthError, mirroring the SQLSTATE codes the RPCs raise. */
 export function posAuthDatabaseError(error: { code?: string; message?: string }): PosAuthError {
   switch (error.code) {
     case "ST404":

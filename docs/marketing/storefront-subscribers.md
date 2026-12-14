@@ -35,7 +35,7 @@ honeypot field drops simple bots (they get the same success answer; nothing is s
 pnpm test:storefront:subscribers:persistence
 ```
 
-Runs `supabase/tests/phase_4d_storefront_subscribers_persistence.sql`: privileges, case-insensitive
+Runs `database/tests/phase_4d_storefront_subscribers_persistence.sql`: privileges, case-insensitive
 de-duplication, inactive/foreign tenant or brand rejection, and email/source checks. Unit tests:
 `tests/marketing/subscribers.test.ts`.
 

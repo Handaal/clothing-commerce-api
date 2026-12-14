@@ -1,6 +1,6 @@
 # Database Ownership
 
-Only `clothing-commerce-api/supabase` may contain future Supabase schema, migrations, and seed
+Only `clothing-commerce-api/database` may contain the database schema, migrations, and seed
 tooling. POS, storefront, and admin mobile contain no database migration directories and must not
 query privileged business tables.
 

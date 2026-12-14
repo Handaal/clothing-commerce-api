@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
   CashShiftReportResponseSchema,
@@ -57,6 +57,11 @@ export interface CashShiftRepository {
     proof: AuthorizedOperationContext,
     cashierMembershipId: string,
   ): Promise<CashShift | null>;
+  /** The cashier's latest shift when it was started in the current business day and is ended. */
+  endedToday(
+    proof: AuthorizedOperationContext,
+    cashierMembershipId: string,
+  ): Promise<CashShift | null>;
   report(
     proof: AuthorizedOperationContext,
     query: CashShiftReportCommand,
@@ -64,8 +69,8 @@ export interface CashShiftRepository {
 }
 
 /** Calls the cash_drawer_private functions; the tenant and caller always come from the proof. */
-export class SupabaseCashShiftRepository implements CashShiftRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresCashShiftRepository implements CashShiftRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   private async call(fn: string, args: Record<string, unknown>) {
     const { data, error } = await this.client.schema("cash_drawer_private").rpc(fn, args);
@@ -135,6 +140,14 @@ export class SupabaseCashShiftRepository implements CashShiftRepository {
     return data === null ? null : CashShiftSchema.parse(data);
   }
 
+  async endedToday(proof: AuthorizedOperationContext, cashierMembershipId: string) {
+    const data = await this.call("ended_today", {
+      p_tenant: this.tenant(proof),
+      p_cashier: cashierMembershipId,
+    });
+    return data === null ? null : CashShiftSchema.parse(data);
+  }
+
   async report(proof: AuthorizedOperationContext, query: CashShiftReportCommand) {
     return CashShiftReportResponseSchema.parse(
       await this.call("report_cash_shifts", {
@@ -148,10 +161,6 @@ export class SupabaseCashShiftRepository implements CashShiftRepository {
   }
 }
 
-export function createCashShiftRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new SupabaseCashShiftRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createCashShiftRepository(configuration: DatabaseConfiguration) {
+  return new PostgresCashShiftRepository(createDatabaseClient(configuration));
 }

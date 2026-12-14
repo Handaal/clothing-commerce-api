@@ -17,13 +17,13 @@ pnpm test:inventory:operations:rls
 pnpm test:inventory:operations:integration
 ```
 
-All use local disposable databases and require no `.env`, linked Supabase project, cloud credential,
+All use local disposable databases and require no `.env`, remote database, cloud credential,
 Clerk key, or production data. Each is a mandatory CI layer.
 
 ## Phase 2C inventory operations suites
 
 - **Unit** (`pnpm test`, `tests/inventory/**`): the `InventoryService` (authorization, lifecycle,
-  actor derivation, idempotency forwarding) and the `SupabaseInventoryRepository` (DB-error → stable
+  actor derivation, idempotency forwarding) and the `PostgresInventoryRepository` (DB-error → stable
   `InventoryError` mapping and movement-sign construction) using a fake repository and a stub client;
   no database.
 - **`test:inventory:operations:persistence`** (`scripts/test-inventory-operations-persistence.mjs`):
@@ -33,18 +33,16 @@ Clerk key, or production data. Each is a mandatory CI layer.
 - **`test:inventory:operations:concurrency`**
   (`scripts/test-inventory-operations-concurrency.mjs`): two-session opening race, opening replay race,
   and stale-count race. Runs on Windows and Linux.
-- **`test:inventory:operations:rls`** and **`test:inventory:operations:integration`**: Supabase-local
+- **`test:inventory:operations:rls`** and **`test:inventory:operations:integration`**: isolated-database
   suites (pgTAP grants/metadata, and the real service + repository against the sanctioned functions).
-  These require Supabase-local port 54322, which is commonly reserved on Windows; **Linux CI is
-  authoritative** for them.
 
 See [inventory operations](../inventory/inventory-operations.md).
 
 ## What each suite proves
 
 `test:inventory:persistence` (`scripts/test-inventory-persistence.mjs`,
-`supabase/tests/phase_2b_inventory_persistence.sql`) starts a process-named `postgres:17.6-alpine`
-container with temporary storage and no host port, creates only non-login Supabase role fixtures,
+`database/tests/phase_2b_inventory_persistence.sql`) starts a process-named `postgres:17.6-alpine`
+container with temporary storage and no host port, creates only non-login database role fixtures,
 applies every migration, and runs 54 transaction-scoped assertions, then resets the public and
 private schemas and repeats the whole migration/assertion cycle. It exercises opening stock as a
 movement (never a seeded balance), compensating adjustments, the balance-equals-ledger-sum
@@ -84,7 +82,7 @@ runs a deterministic two-session regression with real independent psql sessions:
 Every wait is bounded and a `finally` path removes only the container it created.
 
 `test:inventory:rls` (`scripts/test-inventory-rls.mjs`,
-`supabase/tests/phase_2b_inventory_rls.test.sql`) uses the repository-pinned Supabase CLI. It starts
+`database/tests/phase_2b_inventory_rls.test.sql`) uses the isolated database runner. It starts
 the minimal local stack, resets all migrations, runs 30 pgTAP assertions with the real
 `authenticated`, `anon`, and `service_role` roles, then stops and removes its disposable project
 data. It proves same-tenant reads and foreign-row hiding on all three tables, known-UUID denial,
@@ -109,7 +107,7 @@ catalog and foundational runners; see [Docker database testing](../docker/databa
 
 Persistence and concurrency runners each `docker run --detach --rm --tmpfs /var/lib/postgresql/data`
 a uniquely process-named container, apply migrations, run their checks, and remove only that
-container in a `finally` block. The RLS runner starts and stops the local Supabase stack instead. No
+container in a `finally` block. The RLS runner starts and stops the local database instead. No
 runner reuses a container across cycles for its migration reconstruction; persistence reconstructs
 twice from an empty schema.
 
@@ -120,9 +118,9 @@ Migration files never seed inventory data; opening stock in tests is always crea
 `inventory_private.record_operation`, never by inserting a balance row.
 
 - Put table, FK, CHECK, uniqueness, trigger, reconciliation, idempotency, and mutation-function
-  behavior in `supabase/tests/phase_2b_inventory_persistence.sql`.
+  behavior in `database/tests/phase_2b_inventory_persistence.sql`.
 - Put role grants, helper privileges, policy structure, runtime tenant visibility, mutation denial,
-  and bypass behavior in `supabase/tests/phase_2b_inventory_rls.test.sql`.
+  and bypass behavior in `database/tests/phase_2b_inventory_rls.test.sql`.
 - Keep the assertion/plan counts synchronized with their Node runners; a changed count is reviewed
   evidence, not a goal.
 
@@ -149,12 +147,6 @@ this replaces server-side application authorization. See
   mutation path before touching the projection.
 - A concurrency timeout ("never blocked on the balance row lock") means the lock strategy changed;
   do not add fixed sleeps.
-- **Windows Supabase port reservation:** if `supabase start` fails to bind `54322`
-  (`An attempt was made to access a socket in a way forbidden by its access permissions`), the port
-  falls inside a Windows reserved TCP range (`netsh int ipv4 show excludedportrange protocol=tcp`).
-  This is a host issue affecting all Supabase-CLI suites (`test:rls`, `test:catalog:rls`,
-  `test:inventory:rls`, `test:authorization:integration`); the direct-container persistence and
-  concurrency suites are unaffected. CI (Linux) runs the RLS suite normally.
 
 Never point any runner at a remote or persistent database, add production credentials, or use a broad
 Docker cleanup command.

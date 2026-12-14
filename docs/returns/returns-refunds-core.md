@@ -144,9 +144,7 @@ Raw SQL messages, credentials and customer data never appear in errors.
 
 ## Development and verification
 
-No new secret environment variables are required. Migration deployment must include exposure of
-`returns_private` to the server's PostgREST, matching `supabase/config.toml`; exposure is not a grant.
-The non-login `returns_writer` owns the new tables and hardened functions. RLS denies public roles;
+No new secret environment variables are required. The non-login `returns_writer` owns the new tables and hardened functions. RLS denies public roles;
 service-role transport can read and invoke sanctioned functions but cannot mutate tables directly.
 Never grant this writer role to a client or service role.
 
@@ -160,7 +158,7 @@ pnpm build
 ```
 
 The integration runner copies the current API/migrations into a temporary workspace, creates a unique
-Supabase project with a fresh UUID and free API/DB/Next.js ports. It passes a locally signed
+database container with a fresh UUID and free API/DB/Next.js ports. It passes a locally signed
 test session through the real Clerk verifier. It owns only those temporary processes/containers and
 removes them after proving run ownership. Cleanup cannot select the regular development project;
 see the [safety closeout](../development/phase-2m-test-isolation.md) for guards and regression proof.

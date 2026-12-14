@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import type { AuthorizationContext, AuthorizationService } from "../authorization";
 import { AuthorizationError } from "../authorization/errors";
@@ -13,7 +13,7 @@ import { PosPermission } from "./model";
 import type { OverrideVerifierEntry } from "./offline-repository";
 import { verifyOverrideServerPassword } from "./override-password-crypto";
 import type { PosSaleRepository } from "./repository";
-import { SupabaseOfflinePosRepository } from "./supabase-offline-pos-repository";
+import { PostgresOfflinePosRepository } from "./postgres-offline-pos-repository";
 
 /**
  * Manager approvals at the till (SDK 0.71, copied from the Modar cafe POS). Two business settings decide
@@ -332,10 +332,10 @@ const SettingsRowSchema = z.object({
   require_refund_approval: z.boolean(),
 });
 
-export class SupabasePosApprovalRepository implements PosApprovalRepository {
-  private readonly offline: SupabaseOfflinePosRepository;
-  constructor(private readonly client: SupabaseClient) {
-    this.offline = new SupabaseOfflinePosRepository(client);
+export class PostgresPosApprovalRepository implements PosApprovalRepository {
+  private readonly offline: PostgresOfflinePosRepository;
+  constructor(private readonly client: DatabaseClient) {
+    this.offline = new PostgresOfflinePosRepository(client);
   }
 
   roster(tenantId: string, registerId: string) {
@@ -449,13 +449,6 @@ export class SupabasePosApprovalRepository implements PosApprovalRepository {
   }
 }
 
-export function createPosApprovalRepository(configuration: {
-  url: string;
-  serviceRoleKey: string;
-}) {
-  return new SupabasePosApprovalRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createPosApprovalRepository(configuration: DatabaseConfiguration) {
+  return new PostgresPosApprovalRepository(createDatabaseClient(configuration));
 }

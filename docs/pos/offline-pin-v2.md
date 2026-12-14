@@ -96,8 +96,8 @@ refreshOfflinePinAfterSignIn` → `OfflinePinEnroller.refreshAfterSignIn`):
 
 ## Files
 
-- **API:** `supabase/migrations/20261115170000_offline_pin_device_enrollment.sql`,
-  `supabase/migrations/20261115190000_fix_pos_login_record_ambiguity.sql`, `src/pos/offline-service.ts`
+- **API:** `database/migrations/20261115170000_offline_pin_device_enrollment.sql`,
+  `database/migrations/20261115190000_fix_pos_login_record_ambiguity.sql`, `src/pos/offline-service.ts`
   (`enrollOfflinePin` with step-up, `revokeOfflinePinEnrollments`, bootstrap gate), `src/contracts/pos.ts`,
   `app/api/v1/pos/offline-pin-enrollments/**`, `src/config/auth-environment.ts` (`readOfflinePinV2Enabled`),
   SDK 0.39.0.

@@ -13,8 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
 
-// Only Phase 2M test infrastructure uses this boundary. No Supabase stop/reset, prune,
-// wildcard deletion, or fallback cleanup is permitted here.
+// Every disposable test database uses this boundary. No reset, prune, wildcard deletion, or fallback cleanup is permitted here.
 export function docker(args) {
   const result = spawnSync("docker", args, {
     encoding: "utf8",
@@ -31,13 +30,11 @@ export function createResources(options = {}) {
   // minting and the empty-namespace precondition without a Docker daemon. Production callers omit it.
   const initialDockerExec = options.dockerExec ?? docker;
   const runId = randomUUID().replaceAll("-", "");
-  // Supabase truncates project IDs over 40 characters. Keep the entire UUID intact.
   const projectId = `rt-${runId}`;
   const parent = realpathSync(tmpdir());
   const workdir = mkdtempSync(join(parent, `${projectId}-`));
   const marker = JSON.stringify({ runId, projectId, workdir });
   writeFileSync(join(workdir, ".returns-test-owner.json"), marker, { flag: "wx" });
-  let configuration;
 
   function assertOwner() {
     if (
@@ -50,25 +47,11 @@ export function createResources(options = {}) {
       readFileSync(join(workdir, ".returns-test-owner.json"), "utf8") !== marker
     )
       throw new Error("Refusing cleanup: test ownership marker/path mismatch");
-    if (
-      configuration !== undefined &&
-      readFileSync(join(workdir, "supabase/config.toml"), "utf8") !== configuration
-    )
-      throw new Error("Refusing operation: isolated Supabase configuration changed");
-  }
-  function bindConfig(text) {
-    if (
-      !text.includes(`project_id = "${projectId}"`) ||
-      (text.match(/^project_id\s*=/gm) ?? []).length !== 1
-    )
-      throw new Error("Invalid isolated Supabase project");
-    configuration = text;
-    assertOwner();
   }
   const labels = {
-    "com.supabase.cli.project": projectId,
+    "com.shifted.commerce-test.project": projectId,
     "com.docker.compose.project": projectId,
-    "com.supabase.cli.workdir": workdir,
+    "com.shifted.commerce-test.workdir": workdir,
   };
   const labelArgs = Object.entries(labels).flatMap(([key, value]) => [
     "--label",
@@ -82,9 +65,9 @@ export function createResources(options = {}) {
     const metadata = kind === "container" ? resource.Config.Labels : resource.Labels;
     if (
       !name.endsWith(`_${projectId}`) ||
-      metadata?.["com.supabase.cli.project"] !== projectId ||
+      metadata?.["com.shifted.commerce-test.project"] !== projectId ||
       metadata?.["com.docker.compose.project"] !== projectId ||
-      (kind === "container" && metadata?.["com.supabase.cli.workdir"] !== workdir)
+      (kind === "container" && metadata?.["com.shifted.commerce-test.workdir"] !== workdir)
     )
       throw new Error(`Refusing cleanup: unowned ${kind} ${name}`);
     return resource;
@@ -95,7 +78,11 @@ export function createResources(options = {}) {
     for (const kind of ["container", "volume", "network"]) {
       const args =
         kind === "container" ? ["container", "ls", "--all", "--quiet"] : [kind, "ls", "--quiet"];
-      const ids = execute([...args, "--filter", `label=com.supabase.cli.project=${projectId}`])
+      const ids = execute([
+        ...args,
+        "--filter",
+        `label=com.shifted.commerce-test.project=${projectId}`,
+      ])
         .split(/\s+/)
         .filter(Boolean);
       resources[kind] = ids.map((id) => verify(kind, inspect(kind, id, execute)));
@@ -138,7 +125,7 @@ export function createResources(options = {}) {
   const initial = plan(initialDockerExec);
   if (Object.values(initial).some((items) => items.length))
     throw new Error("Test namespace already exists");
-  return { runId, projectId, workdir, labelArgs, assertOwner, bindConfig, plan, cleanup };
+  return { runId, projectId, workdir, labelArgs, assertOwner, plan, cleanup };
 }
 
 // Catchable interrupts use the same guarded cleanup as success/failure. SIGKILL or a

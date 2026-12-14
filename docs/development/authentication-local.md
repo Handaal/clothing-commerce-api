@@ -20,8 +20,9 @@ Set these in the API's `.env` (see `.env.example`). Never give them a `NEXT_PUBL
 
 | Variable                        | Purpose                                                            |
 | ------------------------------- | ------------------------------------------------------------------ |
-| `SUPABASE_URL`                  | Server Data API URL                                                |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Server transport credential, used only inside narrow adapters      |
+| `DATABASE_URL`                  | Database address with the API login (`commerce_api`)               |
+| `API_PUBLIC_URL`                | Address the apps reach the API at; photo uploads are sent there    |
+| `MEDIA_DIRECTORY`               | Folder with the shop photos (default `.data/media`)                |
 | `POS_AUTH_SIGNING_KEY`          | base64 of at least 32 random bytes; signs till sign-ins            |
 | `COMMERCE_LICENSE_FILE`         | Optional; where the activation key is saved (`.data/license.json`) |
 | `COMMERCE_LICENSE_CHECK`        | `off` only on disposable test servers (ADR-046)                    |

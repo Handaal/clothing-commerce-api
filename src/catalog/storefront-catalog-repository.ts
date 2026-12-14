@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 
 /**
  * Server-only adapter over the DB-enforced public read boundary (`catalog_public`). The published-only
@@ -24,8 +24,8 @@ export interface StorefrontCatalogRepository {
   ): Promise<unknown>;
 }
 
-export class SupabaseStorefrontCatalogRepository implements StorefrontCatalogRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresStorefrontCatalogRepository implements StorefrontCatalogRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async listPublishedProducts(
     tenantId: string,
@@ -81,16 +81,9 @@ export class SupabaseStorefrontCatalogRepository implements StorefrontCatalogRep
   }
 }
 
-export interface SupabaseStorefrontCatalogRepositoryConfiguration {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}
-
-export function createSupabaseStorefrontCatalogRepository(
-  configuration: SupabaseStorefrontCatalogRepositoryConfiguration,
-): SupabaseStorefrontCatalogRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabaseStorefrontCatalogRepository(client);
+export function createPostgresStorefrontCatalogRepository(
+  configuration: DatabaseConfiguration,
+): PostgresStorefrontCatalogRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresStorefrontCatalogRepository(client);
 }

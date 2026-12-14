@@ -19,13 +19,13 @@ See [ADR-020](../decisions/ADR-020-inventory-application-service-boundary.md),
 - `src/inventory/model.ts` — command input schemas (Zod), result types, permission keys.
 - `src/inventory/errors.ts` — `InventoryError` and the stable error codes.
 - `src/inventory/repository.ts` — the narrow `InventoryRepository` port.
-- `src/inventory/supabase-inventory-repository.ts` — the service-role adapter that hides all ledger
+- `src/inventory/postgres-inventory-repository.ts` — the service-role adapter that hides all ledger
   detail and maps database errors.
 - `src/inventory/inventory-service.ts` — the six commands, authorization, and lifecycle rules.
 - `src/inventory/index.ts` — the curated module surface.
-- `supabase/migrations/20260822180000_create_inventory_operation_functions.sql` — the two new
+- `database/migrations/20260822180000_create_inventory_operation_functions.sql` — the two new
   functions and the `issue` operation type.
-- `supabase/migrations/20260822180100_grant_inventory_operation_functions.sql` — the grants.
+- `database/migrations/20260822180100_grant_inventory_operation_functions.sql` — the grants.
 
 ## Commands
 
@@ -285,7 +285,7 @@ exercised. Do not add role-name checks; authorization always evaluates permissio
 - Concurrency (`pnpm test:inventory:operations:concurrency`): opening race, opening replay race, and
   stale-count race.
 - RLS/metadata (`pnpm test:inventory:operations:rls`) and integration
-  (`pnpm test:inventory:operations:integration`): the Supabase-local suites; **Linux CI is
+  (`pnpm test:inventory:operations:integration`): the isolated-database suites; **Linux CI is
   authoritative** because local Windows reserves port 54322.
 
 See [inventory testing](../development/inventory-testing.md).

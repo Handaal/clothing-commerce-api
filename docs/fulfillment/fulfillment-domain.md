@@ -65,10 +65,10 @@ the immutable OrderLine linkage, enforced by composite foreign keys (see
 ## Responsible files
 
 - `src/fulfillments/model.ts`, `errors.ts`, `execution-proof.ts`, `repository.ts`,
-  `supabase-fulfillment-repository.ts`, `fulfillment-service.ts`, `index.ts`
-- Migrations `supabase/migrations/20260828180000_*` … `20260828180600_*`
+  `postgres-fulfillment-repository.ts`, `fulfillment-service.ts`, `index.ts`
+- Migrations `database/migrations/20260828180000_*` … `20260828180600_*`
 - Tests: `tests/fulfillments/**`, `tests/fulfillments-integration/**`,
-  `supabase/tests/phase_2e_fulfillment*.sql`, `scripts/test-fulfillment-*.mjs`
+  `database/tests/phase_2e_fulfillment*.sql`, `scripts/test-fulfillment-*.mjs`
 
 ## Related documents
 

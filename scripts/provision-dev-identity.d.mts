@@ -12,8 +12,6 @@ export declare function requireOptIn(environment: Record<string, string | undefi
 
 export declare function requireClerkSubject(clerkSubject: unknown): string;
 
-export declare function assertLocalStatus(status: unknown): string;
-
 export declare function main(
   argv: readonly string[],
   environment: Record<string, string | undefined>,

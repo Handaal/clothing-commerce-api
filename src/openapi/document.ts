@@ -5135,7 +5135,7 @@ export function generateOpenApiDocument() {
           tags: ["pos"],
           summary: "The cashier's open cash drawer shift, if any.",
           description:
-            "Lets a cashier carry on with their open shift on any till, and a till that lost its local copy pick it back up. The cashier is the caller unless cashierMembershipId names the staff member signed in on the till. Requires orders.create on the till's branch.",
+            "Lets a cashier carry on with their open shift on any till, and a till that lost its local copy pick it back up. With no open shift, endedToday is the shift the cashier already ended this business day (for businesses with one shift per day). The cashier is the caller unless cashierMembershipId names the staff member signed in on the till. Requires orders.create on the till's branch.",
           security: accountSecurity,
           parameters: [
             tenantHeaderParameter,

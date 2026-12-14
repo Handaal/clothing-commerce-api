@@ -1,0 +1,30 @@
+# The shop database on this computer. Start it with `pnpm db:start`, which also prepares the roles.
+# The data lives in the named volume and survives stopping, updating or removing the container.
+name: clothing-commerce
+services:
+  database:
+    image: postgres:17.6
+    container_name: ${DATABASE_CONTAINER:-clothing-commerce-db}
+    restart: unless-stopped
+    # Sized for a small computer. Tests use the same values (scripts/isolated-database.mjs), because they
+    # influence how queries run.
+    command: postgres -c effective_cache_size=128MB -c extra_float_digits=0
+    environment:
+      POSTGRES_USER: commerce_admin
+      POSTGRES_PASSWORD: ${DATABASE_ADMIN_PASSWORD:?Run pnpm db:start, which creates this password.}
+      POSTGRES_DB: commerce
+      # Names sort the same way on every computer.
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=en-US --encoding=UTF8
+    ports:
+      # Reachable from this computer only.
+      - 127.0.0.1:${DATABASE_PORT:-5433}:5432
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U commerce_admin -d commerce]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  database:
+    name: ${DATABASE_VOLUME:-clothing-commerce-db}

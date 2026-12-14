@@ -87,7 +87,12 @@ class FakeCashShiftRepository implements CashShiftRepository {
   }
   async current(proof: AuthorizedOperationContext, id: string) {
     this.record("current", proof, id);
-    return null;
+    return this.openShift;
+  }
+  openShift: CashShift | null = null;
+  async endedToday(proof: AuthorizedOperationContext, id: string) {
+    this.record("endedToday", proof, id);
+    return shift({ status: "closed", countedCashMinor: 50_000 });
   }
   async recordMovement(proof: AuthorizedOperationContext, command: RecordCashMovementCommand) {
     this.record("recordMovement", proof, command);
@@ -302,10 +307,26 @@ describe("CashShiftService", () => {
     const { repository, service } = setup();
     await service.current(seller, registerId);
     await service.current(seller, registerId, operator);
-    expect(repository.calls.map((call) => call.command)).toEqual([ids.membership, operator]);
+    const reads = repository.calls.filter((call) => call.method === "current");
+    expect(reads.map((call) => call.command)).toEqual([ids.membership, operator]);
     await expect(service.current(seller, registerId, "not-a-uuid")).rejects.toMatchObject({
       code: "INVALID_CASH_SHIFT",
     });
+  });
+
+  it("answers the shift already ended today only when no shift is open (SDK 0.80)", async () => {
+    const { repository, service } = setup();
+    const none = await service.current(seller, registerId, operator);
+    expect(none.shift).toBeNull();
+    expect(none.endedToday?.status).toBe("closed");
+    expect(repository.calls.at(-1)).toMatchObject({ method: "endedToday", command: operator });
+
+    repository.openShift = shift();
+    expect(await service.current(seller, registerId)).toEqual({
+      shift: shift(),
+      endedToday: null,
+    });
+    expect(repository.calls.at(-1)?.method).toBe("current");
   });
 
   it("keeps parsing shifts from servers before 0.70 (no cashier or business day fields)", () => {

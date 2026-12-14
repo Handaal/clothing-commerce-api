@@ -1,7 +1,7 @@
 /**
  * Server-side helpers for turning raw database values into the external wire representation.
  *
- * Timestamps: PostgREST renders timestamptz in UTC with a +00:00 offset. We normalize the offset to a
+ * Timestamps: the database client renders timestamptz in UTC with a +00:00 offset. We normalize the offset to a
  * trailing Z while PRESERVING full sub-second precision, so the same string is safe both as the external
  * ISO 8601 UTC value and as an exact keyset cursor boundary (millisecond truncation would corrupt
  * pagination). Integers: bigint columns may arrive as number or string; anything outside the JavaScript

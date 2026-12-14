@@ -24,14 +24,13 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const baseUrl = process.env.POS_TEST_API_BASE_URL;
 const clerkToken = process.env.POS_TEST_CLERK_TOKEN;
-const supabaseUrl = process.env.POS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!baseUrl || !clerkToken || !supabaseUrl || !serviceRoleKey)
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+if (!baseUrl || !clerkToken || !databaseUrl)
   throw new Error(
     "POS-client offline-intents acceptance requires the isolated harness environment.",
   );
@@ -184,9 +183,7 @@ const testStorage = {
   }),
 };
 
-const admin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 async function onHand(locationId: string): Promise<number> {
   const { data, error } = await admin

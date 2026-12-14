@@ -7,6 +7,21 @@ None of it is released or deployed. Start with the [hand-over](handover.md) or t
 [current V1 state](current-v1-state.md). Sections below are dated; a note such as "uncommitted" or "needs
 applying" in an older section describes that day, not today.
 
+## 2026-12-14: plain PostgreSQL instead of Supabase (ADR-047)
+
+The API talks to PostgreSQL itself (`src/database`) and keeps photos in a folder it serves at `/media`.
+Migrations, API contract and SDK are unchanged. New commands: `pnpm db:start`, `db:migrate`, `db:status`,
+`db:stop`, `test:database`. Clients only need a new photo address: `<API address>/media`.
+See [the database guide](../development/database.md).
+
+SDK `0.81.0` (no migration; POS and Admin Mobile) and three fixes that the comparison of both versions found:
+
+- An order whose first payment is card, InstaPay or wallet opens again (it answered 500).
+- The payroll month (`/attendance/payroll-cycle/due`) opens after it is marked as paid (it answered 500).
+- A NUL character in any text is refused with 400 and the name of the field (it answered 500).
+
+Backups now include the photos (`zee-photos` beside the dumps).
+
 ## Why these changes exist
 
 The recent slices bring real shop workflows into the shared commerce model: orders containing
@@ -41,8 +56,9 @@ server contracts instead of adding client-owned inventory, discount, or money ru
 | `20261215120000_delivery_options_cash_on_delivery.sql` | Public delivery options report whether cash on delivery is on; editable promise boxes    | `0.77.0`          |
 | `20261216120000_split_payment_refunds.sql`             | Returns on sales paid several ways: one refund per payment, card/InstaPay/wallet refunds | `0.78.0`          |
 | `20261217120000_shop_operations_fixes.sql`             | Role audit fixes: payroll by day, refused deliveries, expenses, activity, and more       | `0.79.0`          |
+| `20261218120000_shift_length_and_shifts_per_day.sql`   | Shift length and one shift per day in the business settings                              | `0.80.0`          |
 
-Migrations live in `supabase/migrations/`; public shapes in `src/contracts/`; OpenAPI in
+Migrations live in `database/migrations/`; public shapes in `src/contracts/`; OpenAPI in
 `openapi/openapi.json`; client methods and shared forms/messages in `packages/sdk/src/`.
 
 **Order numbers:** the December 1 migration renumbered existing local/demo orders and reset counters
@@ -495,3 +511,11 @@ small typing mistakes, cancelling an unconfirmed order, courier details on the t
 orders that came back.
 
 Not changed on purpose (owner decisions): see [what to do next](handover.md#7-what-to-do-next).
+
+## Shift length and shifts per day — December 14, SDK 0.80.0
+
+Settings → Business (POS and Admin Mobile) now has "Shift length" and "Shifts per day" next to the start of the
+business day. Migration `20261218120000`, SDK SHA-256
+`04dd62bd63e54942575fae32ddda4000f2c6c4b491f902d27ed3a90396440820`, vendored in the POS and Admin Mobile; the
+Storefront stays on `0.79.0` because nothing it uses changed. Rules and limits:
+[cash drawer shifts](../pos/cash-drawer-shifts.md#since-0800-shift-length-and-shifts-per-day).

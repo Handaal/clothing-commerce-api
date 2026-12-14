@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import type { CatalogImageInput } from "../contracts/management/catalog-images";
@@ -128,8 +128,8 @@ const SetProductsRowSchema = z.object({
  * the merchandising tables); writes call the sanctioned catalog_private functions by name. Every method
  * asserts the authorization proof before any privileged database access.
  */
-export class SupabaseCollectionRepository implements CollectionRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresCollectionRepository implements CollectionRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async listCollections(
     proof: AuthorizedOperationContext,
@@ -323,16 +323,9 @@ export class SupabaseCollectionRepository implements CollectionRepository {
   }
 }
 
-export interface SupabaseCollectionRepositoryConfiguration {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}
-
-export function createSupabaseCollectionRepository(
-  configuration: SupabaseCollectionRepositoryConfiguration,
-): SupabaseCollectionRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabaseCollectionRepository(client);
+export function createPostgresCollectionRepository(
+  configuration: DatabaseConfiguration,
+): PostgresCollectionRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresCollectionRepository(client);
 }

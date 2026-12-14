@@ -65,6 +65,10 @@ export const PaymentSummarySchema = z.object({
   // When the payment was captured (online cash on delivery: when staff marked it collected).
   capturedAt: z.string().nullable().optional(),
 });
+/** What staff see on an order. A shop sale can also be paid by card, InstaPay or wallet (SDK 0.81). */
+export const OrderPaymentSummarySchema = PaymentSummarySchema.extend({
+  method: z.enum(["cash", "cash_on_delivery", "electronic", "card", "instapay", "wallet"]),
+});
 export const CheckoutResultSchema = z.object({
   orderReference: z.string().min(1),
   channel: z.literal("online"),
@@ -98,7 +102,7 @@ export const OrderCommerceDetailsSchema = z.object({
   customerId: z.uuid().nullable(),
   customer: CustomerContactSchema.nullable(),
   delivery: DeliveryAddressSchema.nullable(),
-  payment: PaymentSummarySchema.nullable(),
+  payment: OrderPaymentSummarySchema.nullable(),
   reservations: z.array(
     z.object({
       variantId: z.uuid(),

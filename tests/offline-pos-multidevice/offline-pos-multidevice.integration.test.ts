@@ -9,7 +9,7 @@
 // Launched by scripts/test-offline-pos-http-isolated.mjs --dir tests/offline-pos-multidevice (its own
 // fresh isolated server + DB, so it never shares a database or location lock with the other HTTP suite).
 import { generateKeyPairSync, randomUUID, sign, type KeyObject } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { createCommerceClient, ApiHttpError } from "../../packages/sdk/src/index";
@@ -22,9 +22,8 @@ import {
 
 const baseUrl = process.env.POS_TEST_API_BASE_URL;
 const clerkToken = process.env.POS_TEST_CLERK_TOKEN;
-const supabaseUrl = process.env.POS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!baseUrl || !clerkToken || !supabaseUrl || !serviceRoleKey)
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+if (!baseUrl || !clerkToken || !databaseUrl)
   throw new Error("Multi-device acceptance requires the isolated harness environment.");
 
 const TENANT = "2a000001-0000-4000-8000-000000000001";
@@ -32,9 +31,7 @@ const REGISTER_A = "2a000005-0000-4000-8000-000000000001"; // location L1
 const REGISTER_B = "2a000005-0000-4000-8000-000000000002"; // same location L1 (seed shares it)
 const VARIANT = "2a000007-0000-4000-8000-000000000001";
 
-const admin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 const tenant = createCommerceClient({
   baseUrl: baseUrl!,
   getToken: async () => clerkToken!,

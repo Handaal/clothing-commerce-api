@@ -29,8 +29,12 @@ on December 8 to `0.69.0` (cash drawer; SHA-256
 `235f55de476f3e1ff5a96ea5e0916ebeefb064942d2d89ddcc4575d59e739121`); on December 9 to `0.70.0` (cashier
 shifts and the business day; SHA-256 `744fb455dfffaae9f545f9c2b5ab92785f1e369ec9f41aedc11caef2f5d5a7c2`, migration `20261209120000`); then to `0.71.0` (shift report, cash in/out, approvals, backups; SHA-256
 `932b88efa9ef616bf9acfd1562d9ead3f64af380bf4dc80f0c3471176dcd04a8`, migration `20261210120000`) and `0.72.0` (shop licence). December 10 to 14: `0.73.0` to `0.79.0`, listed with their
-migrations in [recent work](recent-work.md#december-10-to-14-sdk-0730-to-0790). The pinned `0.79.0` file has SHA-256
+migrations in [recent work](recent-work.md#december-10-to-14-sdk-0730-to-0790). The `0.79.0` file has SHA-256
 `03e072723b973685fed15184f0073e75675a357669d85b4f72fc19da985eba88`.
+`0.80.0` (shift length and shifts per day; migration `20261218120000`; POS and Admin Mobile only) has SHA-256
+`04dd62bd63e54942575fae32ddda4000f2c6c4b491f902d27ed3a90396440820`.
+`0.81.0` (card, InstaPay and wallet on order details; no migration; POS and Admin Mobile only) has SHA-256
+`c8faff2251ee45b9bc29dec50aeced52b3da05d553a10c6f52f1ede0ef326280`.
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace
@@ -45,7 +49,7 @@ dependencies: the API owns the packed `@shifted/clothing-commerce-sdk` contract.
 | POS          | Cashier desktop, durable local commands, bounded emergency offline sale/sync | POS-native username/PIN (ADR-043); first-business setup with the activation key     |
 | Storefront   | Published catalog, browser cart, guest checkout and after-purchase requests  | Public API context; guest checkout and number/phone tracking                        |
 
-Supabase service-role credentials are server transport credentials, never application authorization.
+The database login (`DATABASE_URL`) is a server transport credential, never application authorization.
 Every client uses the API; none accesses privileged business tables directly. The POS keeps tokens,
 keys, and SQLite in Electron main behind fixed typed preload operations.
 
@@ -248,4 +252,4 @@ features and remaining acceptance/production work; it does not remove earlier re
    local review as evidence that an uncommitted change is released.
 
 Startup and phone testing: [LAN development](../development/lan-development.md).
-Test ownership and reset behavior: [local Supabase](../development/supabase-local.md).
+Test ownership and reset behavior: [the local database](../development/database.md).

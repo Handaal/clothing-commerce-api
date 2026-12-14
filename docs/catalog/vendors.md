@@ -19,7 +19,7 @@ every brand-scoped permission and query.
 
 ## How it works
 
-Migration `supabase/migrations/20261120100000_catalog_vendors.sql`:
+Migration `database/migrations/20261120100000_catalog_vendors.sql`:
 
 | Function (`catalog_private`, service_role only, idempotent) | Effect                                  |
 | ----------------------------------------------------------- | --------------------------------------- |
@@ -53,9 +53,9 @@ Authorization: `catalog.author` tenant-wide (same as categories). Management pro
 pnpm test:storefront:vendors:persistence
 ```
 
-Runs `supabase/tests/phase_5a_catalog_vendors_persistence.sql` on a disposable database.
+Runs `database/tests/phase_5a_catalog_vendors_persistence.sql` on a disposable database.
 
-Dev data: `supabase/dev/seed-vendors.sql` (Zara, Polo Ralph Lauren, H&M, Armani Exchange and two made-up
+Dev data: `database/dev/seed-vendors.sql` (Zara, Polo Ralph Lauren, H&M, Armani Exchange and two made-up
 local labels on the rich catalog fixture).
 
 Responsible files: `src/catalog/vendor-{repository,service}.ts`, `src/contracts/management/vendors.ts`,

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 // bounded so the test cannot hang. A finally block removes only the container it created.
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
 // Unique disposable rt-<32hex> container owned by this run (tmpfs, no published port).
 const containerName = `rt-${randomBytes(16).toString("hex")}`;
 const postgresImage = "postgres:17.6-alpine";
@@ -446,7 +446,7 @@ try {
       "create role authenticated nologin noinherit;",
       "create role service_role nologin noinherit bypassrls;",
     ].join("\n"),
-    "[setup] created local Supabase role fixtures",
+    "[setup] created the database roles",
   );
   applyMigrations();
   seedFixtures();

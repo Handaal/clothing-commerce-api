@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
@@ -94,8 +94,8 @@ const ProductVendorRowSchema = z.object({
  * catalog_private functions, and the public list goes through catalog_public. Every management method
  * asserts the authorization proof before privileged access.
  */
-export class SupabaseVendorRepository implements VendorRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresVendorRepository implements VendorRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   async listVendors(proof: AuthorizedOperationContext, tenantId: string): Promise<VendorSummary[]> {
     assertAuthorizedOperationProof(proof);
@@ -200,12 +200,9 @@ export class SupabaseVendorRepository implements VendorRepository {
   }
 }
 
-export function createSupabaseVendorRepository(configuration: {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}): SupabaseVendorRepository {
-  const client = createClient(configuration.url, configuration.serviceRoleKey, {
-    auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-  });
-  return new SupabaseVendorRepository(client);
+export function createPostgresVendorRepository(
+  configuration: DatabaseConfiguration,
+): PostgresVendorRepository {
+  const client = createDatabaseClient(configuration);
+  return new PostgresVendorRepository(client);
 }

@@ -1,12 +1,8 @@
-// DEV-ONLY: generate on-brand "lookbook" PNG tiles for the rich catalog fixture and upload them to the
-// local public Supabase storage bucket. Pure-Node PNG encoder (no deps). Mirrors seed-dev-product-media.mjs
+// DEV-ONLY: generate on-brand "lookbook" PNG tiles for the rich catalog fixture and save them in the
+// local photo folder. Pure-Node PNG encoder (no deps). Mirrors seed-dev-product-media.mjs
 // but covers the full rich catalog (two tiles per product). Not part of the product.
 import { deflateSync } from "node:zlib";
-
-const STORAGE = "http://127.0.0.1:54321/storage/v1";
-const BUCKET = "product-media";
-const SERVICE_ROLE =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+import { saveSeedPhoto } from "./seed-media-folder.mjs";
 
 const W = 720;
 const H = 900;
@@ -117,36 +113,6 @@ function encodePng(raw) {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-async function ensureBucket() {
-  const res = await fetch(`${STORAGE}/bucket`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${SERVICE_ROLE}`,
-      apikey: SERVICE_ROLE,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ name: BUCKET, id: BUCKET, public: true }),
-  });
-  if (res.ok) return console.log(`bucket "${BUCKET}" created`);
-  const text = await res.text();
-  if (res.status === 409 || /already exists/i.test(text))
-    return console.log(`bucket "${BUCKET}" exists`);
-  throw new Error(`bucket create failed ${res.status}: ${text}`);
-}
-async function upload(path, png) {
-  const res = await fetch(`${STORAGE}/object/${BUCKET}/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${SERVICE_ROLE}`,
-      apikey: SERVICE_ROLE,
-      "Content-Type": "image/png",
-      "x-upsert": "true",
-    },
-    body: png,
-  });
-  if (!res.ok) throw new Error(`upload ${path} failed ${res.status}: ${await res.text()}`);
-}
-
 // slug -> [primaryKind, secondaryKind]; chosen to suit each category.
 const CATALOG = {
   "everyday-crew-tee": ["linen", "stack"],
@@ -174,11 +140,10 @@ const CATALOG = {
   "sample-capsule-hoodie": ["knit", "mono"],
 };
 
-await ensureBucket();
 let seed = 10;
 for (const [slug, kinds] of Object.entries(CATALOG)) {
-  await upload(`${slug}/01.png`, encodePng(paint(kinds[0], seed++)));
-  await upload(`${slug}/02.png`, encodePng(paint(kinds[1], seed++)));
-  console.log(`uploaded ${slug} (2 tiles)`);
+  await saveSeedPhoto(`${slug}/01.png`, encodePng(paint(kinds[0], seed++)));
+  await saveSeedPhoto(`${slug}/02.png`, encodePng(paint(kinds[1], seed++)));
+  console.log(`saved ${slug} (2 tiles)`);
 }
 console.log("done:", Object.keys(CATALOG).length, "products");

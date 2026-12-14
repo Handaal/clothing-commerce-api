@@ -176,6 +176,6 @@ session acquisition remains a `getToken` callback, and the caller supplies one s
 
 The inventory write boundary has a dedicated integration suite that exercises the real HTTP handlers
 against a freshly reset local database with a disposable fixture:
-`pnpm test:inventory:write:integration` (requires Docker + local Supabase). It proves once-only
+`pnpm test:inventory:write:integration` (requires Docker). It proves once-only
 application, safe replay, conflicting-replay rejection, authorization/scope enforcement, and tenant
 isolation.

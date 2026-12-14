@@ -7730,7 +7730,7 @@
         "operationId": "getCurrentCashShift",
         "tags": ["pos"],
         "summary": "The cashier's open cash drawer shift, if any.",
-        "description": "Lets a cashier carry on with their open shift on any till, and a till that lost its local copy pick it back up. The cashier is the caller unless cashierMembershipId names the staff member signed in on the till. Requires orders.create on the till's branch.",
+        "description": "Lets a cashier carry on with their open shift on any till, and a till that lost its local copy pick it back up. With no open shift, endedToday is the shift the cashier already ended this business day (for businesses with one shift per day). The cashier is the caller unless cashierMembershipId names the staff member signed in on the till. Requires orders.create on the till's branch.",
         "security": [{ "accountToken": [] }],
         "parameters": [
           { "$ref": "#/components/parameters/TenantIdHeader" },
@@ -14467,6 +14467,11 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
           },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+          },
           "overdue": { "default": false, "type": "boolean" },
           "openedAt": {
             "type": "string",
@@ -14731,6 +14736,11 @@
                 "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
                 "status": { "type": "string", "enum": ["open", "closed", "closed_without_count"] },
                 "businessDayEndsAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                },
+                "endsAt": {
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
@@ -15005,6 +15015,289 @@
                     "format": "date-time",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
                   },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                  },
+                  "overdue": { "default": false, "type": "boolean" },
+                  "openedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                  },
+                  "openedByMembershipId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "openedByName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "openingCashMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "openingNote": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "closedAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "closedByMembershipId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      { "type": "null" }
+                    ]
+                  },
+                  "closedByName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "countedCashMinor": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      { "type": "null" }
+                    ]
+                  },
+                  "closingNote": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "cashSalesMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cashSaleCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "cashCustomerPaymentsMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cashRefundsMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cashInMinor": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cashOutMinor": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "movements": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": { "type": "string", "enum": ["in", "out"] },
+                        "amountMinor": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "reason": { "type": "string" },
+                        "occurredAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                        },
+                        "byName": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+                      },
+                      "required": ["id", "kind", "amountMinor", "reason", "occurredAt", "byName"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "summary": {
+                    "type": "object",
+                    "properties": {
+                      "salesByMethod": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "method": { "type": "string" },
+                            "amountMinor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": ["method", "amountMinor"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "salesTotalMinor": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "refundsByMethod": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "method": { "type": "string" },
+                            "amountMinor": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": ["method", "amountMinor"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "refundsTotalMinor": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "netSalesMinor": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "discountsMinor": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "saleCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "returnCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "itemsSold": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+                    },
+                    "required": [
+                      "salesByMethod",
+                      "salesTotalMinor",
+                      "refundsByMethod",
+                      "refundsTotalMinor",
+                      "netSalesMinor",
+                      "discountsMinor",
+                      "saleCount",
+                      "returnCount",
+                      "itemsSold"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "expectedCashMinor": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "differenceMinor": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      { "type": "null" }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "registerId",
+                  "registerName",
+                  "branchId",
+                  "branchName",
+                  "currency",
+                  "status",
+                  "overdue",
+                  "openedAt",
+                  "openedByMembershipId",
+                  "openedByName",
+                  "openingCashMinor",
+                  "openingNote",
+                  "closedAt",
+                  "closedByMembershipId",
+                  "closedByName",
+                  "countedCashMinor",
+                  "closingNote",
+                  "cashSalesMinor",
+                  "cashSaleCount",
+                  "cashCustomerPaymentsMinor",
+                  "cashRefundsMinor",
+                  "cashInMinor",
+                  "cashOutMinor",
+                  "movements",
+                  "expectedCashMinor",
+                  "differenceMinor"
+                ],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "endedToday": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "shiftNumber": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "cashierMembershipId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "cashierName": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "registerId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "registerName": { "type": "string" },
+                  "branchId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "branchName": { "type": "string" },
+                  "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+                  "status": {
+                    "type": "string",
+                    "enum": ["open", "closed", "closed_without_count"]
+                  },
+                  "businessDayEndsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                  },
+                  "endsAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
+                  },
                   "overdue": { "default": false, "type": "boolean" },
                   "openedAt": {
                     "type": "string",
@@ -15235,7 +15528,7 @@
             ]
           }
         },
-        "required": ["shift"],
+        "required": ["shift", "endedToday"],
         "additionalProperties": false
       },
       "OpenCashShiftRequest": {
@@ -16868,6 +17161,11 @@
                 "minimum": 0,
                 "maximum": 23
               },
+              "shiftDurationHours": {
+                "default": null,
+                "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 23 }, { "type": "null" }]
+              },
+              "oneShiftPerDay": { "default": false, "type": "boolean" },
               "cashierDiscountLimitPercent": {
                 "default": 100,
                 "type": "integer",
@@ -16967,6 +17265,8 @@
               "taxIdentifier",
               "lowStockThreshold",
               "businessDayStartHour",
+              "shiftDurationHours",
+              "oneShiftPerDay",
               "cashierDiscountLimitPercent",
               "requireRefundApproval",
               "backup",
@@ -17555,6 +17855,13 @@
                   "defaultCurrency": { "type": "string", "pattern": "^[A-Z]{3}$" },
                   "lowStockThreshold": { "type": "integer", "minimum": 1, "maximum": 1000 },
                   "businessDayStartHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+                  "shiftDurationHours": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 23 },
+                      { "type": "null" }
+                    ]
+                  },
+                  "oneShiftPerDay": { "type": "boolean" },
                   "cashierDiscountLimitPercent": {
                     "type": "integer",
                     "minimum": 0,
@@ -25513,7 +25820,14 @@
                     "properties": {
                       "method": {
                         "type": "string",
-                        "enum": ["cash", "cash_on_delivery", "electronic"]
+                        "enum": [
+                          "cash",
+                          "cash_on_delivery",
+                          "electronic",
+                          "card",
+                          "instapay",
+                          "wallet"
+                        ]
                       },
                       "provider": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
                       "status": {
@@ -25864,6 +26178,13 @@
                   },
                   "timezone": { "type": "string", "minLength": 1 },
                   "businessDayStartHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+                  "shiftDurationHours": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": 1, "maximum": 23 },
+                      { "type": "null" }
+                    ]
+                  },
+                  "oneShiftPerDay": { "type": "boolean" },
                   "cashierDiscountLimitPercent": {
                     "type": "integer",
                     "minimum": 0,
@@ -25877,6 +26198,8 @@
                   "taxIdentifier",
                   "receipt",
                   "businessDayStartHour",
+                  "shiftDurationHours",
+                  "oneShiftPerDay",
                   "cashierDiscountLimitPercent",
                   "requireRefundApproval"
                 ],
@@ -31388,6 +31711,11 @@
           "taxIdentifier": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
           "lowStockThreshold": { "type": "integer", "minimum": 1, "maximum": 1000 },
           "businessDayStartHour": { "default": 0, "type": "integer", "minimum": 0, "maximum": 23 },
+          "shiftDurationHours": {
+            "default": null,
+            "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 23 }, { "type": "null" }]
+          },
+          "oneShiftPerDay": { "default": false, "type": "boolean" },
           "cashierDiscountLimitPercent": {
             "default": 100,
             "type": "integer",
@@ -31479,6 +31807,8 @@
           "taxIdentifier",
           "lowStockThreshold",
           "businessDayStartHour",
+          "shiftDurationHours",
+          "oneShiftPerDay",
           "cashierDiscountLimitPercent",
           "requireRefundApproval",
           "backup",
@@ -31520,6 +31850,10 @@
           "defaultCurrency": { "type": "string", "pattern": "^[A-Z]{3}$" },
           "lowStockThreshold": { "type": "integer", "minimum": 1, "maximum": 1000 },
           "businessDayStartHour": { "type": "integer", "minimum": 0, "maximum": 23 },
+          "shiftDurationHours": {
+            "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 23 }, { "type": "null" }]
+          },
+          "oneShiftPerDay": { "type": "boolean" },
           "cashierDiscountLimitPercent": { "type": "integer", "minimum": 0, "maximum": 100 },
           "requireRefundApproval": { "type": "boolean" },
           "backup": {
