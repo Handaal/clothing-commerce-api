@@ -23,7 +23,7 @@ admin input simple and avoids a separate "define options first" step.
 
 ## How it works
 
-Migration `supabase/migrations/20261119120000_catalog_options_categories_storefront.sql`:
+Migration `database/migrations/20261119120000_catalog_options_categories_storefront.sql`:
 
 | Function (`catalog_private`, service_role only, idempotent)   | Effect                                                                            |
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -63,7 +63,7 @@ need `catalog.author` tenant-wide (same as collections). Errors: `CATEGORY_NOT_F
 `VARIANT_OPTIONS_CONFLICT` (409).
 
 Responsible files: `src/catalog/category-{repository,service}.ts`, `src/catalog/catalog-management-service.ts`,
-`src/catalog/supabase-catalog-{read,write}-repository.ts`, `src/catalog/public-product-shape.ts`,
+`src/catalog/postgres-catalog-{read,write}-repository.ts`, `src/catalog/public-product-shape.ts`,
 `src/contracts/management/{categories,catalog-management,products}.ts`, `src/contracts/storefront/catalog.ts`.
 
 ## Size guides, "few left" and best sellers (SDK 0.46)
@@ -87,7 +87,7 @@ rows: [{ size, values }], note }` — 1–8 columns, 1–30 rows, one value per 
 pnpm test:storefront:catalog:persistence
 ```
 
-Runs `supabase/tests/phase_4a_catalog_options_categories_persistence.sql` on a disposable database with
+Runs `database/tests/phase_4a_catalog_options_categories_persistence.sql` on a disposable database with
 every migration: privileges, first-use creation, case-insensitive matching, replay/ID409, duplicate
 combinations, swatch validation, category cycles/slug conflicts/tenant isolation, the public projection, and
 archived-branch hiding.
@@ -96,7 +96,7 @@ archived-branch hiding.
 pnpm test:storefront:size-guides:persistence
 ```
 
-Runs `supabase/tests/phase_4c_size_guides_best_sellers_persistence.sql`: privileges, guide inheritance and
+Runs `database/tests/phase_4c_size_guides_best_sellers_persistence.sql`: privileges, guide inheritance and
 nearest-wins, idempotency/ID409, shape check, clearing, archived branches, and best-seller ranking (brand
 filter, tenant isolation, unpublished products excluded).
 

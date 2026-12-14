@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createDatabaseClient } from "../../src/database";
 import { describe, expect, it, vi } from "vitest";
 import { AuthorizationService } from "../../src/authorization";
 import { ReportingRepository } from "../../src/reporting/repository";
@@ -47,7 +47,9 @@ describe("Export query validation", () => {
 });
 
 describe("Export authorization + bounds (tenant-wide reports.read)", () => {
-  const repository = new ReportingRepository(createClient("https://example.test", "test-key"));
+  const repository = new ReportingRepository(
+    createDatabaseClient({ databaseUrl: "postgresql://localhost/never-opened" }),
+  );
   const service = new ReportingService(
     new AuthorizationService(new StubResourceRepository(new Map())),
     repository,

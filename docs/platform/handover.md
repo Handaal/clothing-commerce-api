@@ -9,7 +9,7 @@ One shop's commerce system: a central API and three apps that use it.
 
 | Repository                       | What it is                                                     | Stack                   |
 | -------------------------------- | -------------------------------------------------------------- | ----------------------- |
-| `clothing-commerce-api`          | All business rules, database, HTTP API, and the SDK            | Next.js + Supabase      |
+| `clothing-commerce-api`          | All business rules, database, HTTP API, and the SDK            | Next.js + PostgreSQL    |
 | `clothing-commerce-pos`          | Cashier desktop app for the shop, works offline for cash sales | Electron + Vite + React |
 | `clothing-commerce-admin-mobile` | Owner/manager phone app (products, stock, orders, reports)     | Expo / React Native     |
 | `clothing-commerce-storefront`   | Customer website: catalog, cart, cash-on-delivery checkout     | Next.js                 |
@@ -52,9 +52,8 @@ Requirements: Node 24+, pnpm 10.33.1, Docker Desktop, Git. On Windows use PowerS
 ```powershell
 cd clothing-commerce-api
 pnpm install --frozen-lockfile
-pnpm exec supabase start            # full local Supabase; applies every migration on first start
-pnpm exec supabase status           # copy the API URL and service_role key from here
-Copy-Item .env.example .env         # then fill SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+pnpm db:start                      # creates the database in Docker, writes its address to .env, applies every migration
+# then add the other values of .env.example to .env: API_PUBLIC_URL,
                                     # POS_AUTH_SIGNING_KEY, COMMERCE_CORS_ALLOWED_ORIGINS
 pnpm dev                            # http://localhost:3000/api/v1/health
 ```
@@ -68,12 +67,12 @@ web. Each README's configuration section explains its values. To use a
 phone on the same Wi-Fi, see [LAN development](../development/lan-development.md).
 
 **Updating an existing copy:** after `git pull`, run `pnpm install --frozen-lockfile` in every repository and
-apply new migrations (`pnpm exec supabase migration up --local`) **before** using the new API code. The API
+apply new migrations (`pnpm db:migrate`) **before** using the new API code. The API
 reads the new columns straight away, so an API on an older database answers 500 (for example "website
 orders" on the till). Back up first if the database holds anything you need.
 
-The `supabase start` above is fine on **your own** machine. On the owner's machine the local database
-holds real shop data: there, never run `supabase start/reset/stop` in the repository and never prune
+The `pnpm db:start` above is fine on **your own** machine. On the owner's machine the local database
+holds real shop data: there, never remove the `clothing-commerce-db` volume and never prune
 Docker volumes. The owner uses a private helper (`Zee/.runtime/database.ps1`) that is not in Git.
 
 ### First run: create the business
@@ -107,7 +106,7 @@ pnpm test
 The API also has slower suites that each start their own throwaway database in Docker (they never touch
 your dev database). Run the ones for the area you changed, e.g. `pnpm test:pos:cash-shifts:http`,
 `pnpm test:reporting:persistence`, or all of them with `pnpm test:all`. See
-[testing](../development/testing.md) and [local Supabase](../development/supabase-local.md).
+[testing](../development/testing.md) and [the local database](../development/database.md).
 
 These suites are **out of date, not broken code**, and still need rewriting or deleting:
 `test:pos:offline:returns-client` and `test:pos:offline:adr042-client` (offline returns and stock partitions were turned off),
@@ -122,7 +121,7 @@ committing.
 
 ## 5. Changing the API contract
 
-1. Add a migration in `supabase/migrations/` (append-only: never edit one that is already committed).
+1. Add a migration in `database/migrations/` (append-only: never edit one that is already committed).
 2. Update the Zod schemas in `src/contracts/`, the service/route, and `src/openapi/document.ts`.
 3. Bump `packages/sdk/package.json`, the version test in `packages/sdk/src/index.test.ts`, and
    `packages/sdk/README.md`; add the client methods in `packages/sdk/src/index.ts`.

@@ -16,31 +16,31 @@ implementation as complete.
 | Type checking              | `pnpm typecheck`                             | Strict TypeScript errors across configured packages                                                       | Runtime values or SQL constraints                         |
 | Unit/contract tests        | `pnpm test`                                  | Vitest behavior, health contracts/routes, OpenAPI drift, SDK code                                         | Live PostgreSQL and RLS behavior                          |
 | Identity/authorization     | `pnpm test:authorization`                    | Provider mapping, lifecycle, Permission/scope, ownership, proof                                           | Live Clerk, provisioning, or production credentials       |
-| Auth repository            | `pnpm test:authorization:integration`        | Real Supabase adapter, hydration, corrupt-state denial                                                    | Live Clerk, cloud Supabase, or production credentials     |
-| Persistence tests          | `pnpm test:persistence`                      | Ordered migrations and SQL invariants on PostgreSQL 17.6, twice                                           | Supabase RLS/auth context or production upgrade safety    |
-| Catalog persistence        | `pnpm test:catalog:persistence`              | Catalog relations and invariants on PostgreSQL 17.6, twice                                                | Supabase role behavior or production upgrade safety       |
-| Inventory persistence      | `pnpm test:inventory:persistence`            | Inventory ledger/balance invariants on PostgreSQL 17.6, twice                                             | Supabase role behavior or production upgrade safety       |
-| Supabase/RLS tests         | `pnpm test:rls`                              | Roles, request claims, RLS policy behavior, tenant attacks                                                | Application authorization or production safety            |
+| Auth repository            | `pnpm test:authorization:integration`        | Real repository adapter, hydration, corrupt-state denial                                                  | Live Clerk, a cloud database, or production credentials   |
+| Persistence tests          | `pnpm test:persistence`                      | Ordered migrations and SQL invariants on PostgreSQL 17.6, twice                                           | RLS/auth context or production upgrade safety             |
+| Catalog persistence        | `pnpm test:catalog:persistence`              | Catalog relations and invariants on PostgreSQL 17.6, twice                                                | database role behavior or production upgrade safety       |
+| Inventory persistence      | `pnpm test:inventory:persistence`            | Inventory ledger/balance invariants on PostgreSQL 17.6, twice                                             | database role behavior or production upgrade safety       |
+| RLS tests                  | `pnpm test:rls`                              | Roles, request claims, RLS policy behavior, tenant attacks                                                | Application authorization or production safety            |
 | Catalog RLS tests          | `pnpm test:catalog:rls`                      | Catalog policies, runtime isolation, write denial, bypass role                                            | Catalog application authorization or public publication   |
 | Inventory RLS tests        | `pnpm test:inventory:rls`                    | Inventory policies, runtime isolation, write and helper denial                                            | Inventory application authorization or public publication |
 | Catalog concurrency        | `pnpm test:catalog:concurrency`              | Tenant-scoped category advisory lock; two-session cycle race                                              | Non-hierarchy catalog behavior                            |
 | Inventory concurrency      | `pnpm test:inventory:concurrency`            | Balance row-lock oversell/creation races; two-session tests                                               | Non-stock inventory behavior                              |
-| Inventory ops persistence  | `pnpm test:inventory:operations:persistence` | record_opening/record_count_adjustment + issue on PostgreSQL, twice                                       | Application authorization or Supabase RLS behavior        |
+| Inventory ops persistence  | `pnpm test:inventory:operations:persistence` | record_opening/record_count_adjustment + issue on PostgreSQL, twice                                       | Application authorization or RLS behavior                 |
 | Inventory ops concurrency  | `pnpm test:inventory:operations:concurrency` | Opening race, opening replay race, and stale-count race                                                   | Non-operation inventory behavior                          |
 | Inventory ops RLS          | `pnpm test:inventory:operations:rls`         | Grants/metadata for the new functions; client execute denial                                              | Application command semantics                             |
 | Inventory ops integration  | `pnpm test:inventory:operations:integration` | Real service + repository against the sanctioned functions                                                | Non-inventory application behavior                        |
-| Orders persistence         | `pnpm test:orders:persistence`               | orders/order_lines/counter, create_order/cancel_order, integrity, twice                                   | Application authorization or Supabase RLS behavior        |
+| Orders persistence         | `pnpm test:orders:persistence`               | orders/order_lines/counter, create_order/cancel_order, integrity, twice                                   | Application authorization or RLS behavior                 |
 | Orders RLS                 | `pnpm test:orders:rls`                       | Deny-authenticated policy stance, function grants, writer hardening                                       | Application command semantics                             |
 | Orders concurrency         | `pnpm test:orders:concurrency`               | Idempotent/conflicting create races, order-number race, cancel race                                       | Non-order behavior                                        |
 | Orders integration         | `pnpm test:orders:integration`               | Real service + repository: create/read/cancel, replay after catalog/register change                       | Non-order application behavior                            |
-| Fulfillment persistence    | `pnpm test:fulfillment:persistence`          | fulfillments/lines, no status column, integrity, over-fulfillment, immutability, privilege graph, twice   | Application authorization or Supabase RLS behavior        |
+| Fulfillment persistence    | `pnpm test:fulfillment:persistence`          | fulfillments/lines, no status column, integrity, over-fulfillment, immutability, privilege graph, twice   | Application authorization or RLS behavior                 |
 | Fulfillment RLS            | `pnpm test:fulfillment:rls`                  | Deny-authenticated stance, function/issue grants, writer hardening, inventory_writer read-only            | Application command semantics                             |
 | Fulfillment concurrency    | `pnpm test:fulfillment:concurrency`          | Idempotency race, over-fulfillment race, cancel-vs-fulfill (both), lock ordering, location lifecycle race | Non-fulfillment behavior                                  |
 | Fulfillment integration    | `pnpm test:fulfillment:integration`          | Real service + repository: two-authority, partial/multi-location, replay, cancellation guard              | Non-fulfillment application behavior                      |
 | Management persistence     | `pnpm test:management:persistence`           | `catalog.read` seeded and granted to no role; the three list indexes with exact columns/order, twice      | Application behavior                                      |
 | API contracts              | `pnpm test:api:contracts`                    | Management DTO parsing, safe integers, ISO-UTC time, pagination envelope, cursor encode/decode, envelope  | Live database or authorization behavior                   |
 | OpenAPI                    | `pnpm test:openapi`                          | Seven paths, Clerk security scheme, tenant-header placement, schemas/error responses, health unchanged    | Runtime request handling                                  |
-| Management API integration | `pnpm test:api:integration`                  | Real resolver + read services vs Supabase: auth, /me/*, visibility-before-pagination, 404/403, detail     | Real Clerk configuration                                  |
+| Management API integration | `pnpm test:api:integration`                  | Real resolver + read services vs PostgreSQL: auth, /me/*, visibility-before-pagination, 404/403, detail   | Real Clerk configuration                                  |
 | Connected POS integration  | `pnpm test:pos:sale:integration`             | Connected price/stock/authorization, atomic composition, and replay                                       | Offline device authority                                  |
 | Offline POS RLS            | `pnpm test:pos:offline:rls`                  | New table denial, writer ownership, function grants, tenant-safe keys                                     | Application command semantics                             |
 | Offline POS integration    | `pnpm test:pos:offline:integration`          | Enrollment, grant, signature, policy, historical price, replay, reconciliation, revocation                | Electron/local persistence                                |
@@ -53,9 +53,9 @@ implementation as complete.
 
 At the Phase 1D review point, `pnpm test` runs the four existing unit/contract files with eleven
 tests, including `tests/openapi-drift.test.ts`. `pnpm test:authorization` separately runs five files
-with 57 deterministic tests, and the Supabase adapter integration file runs 20 cases. The
+with 57 deterministic tests, and the repository adapter integration file runs 20 cases. The
 persistence SQL suite performs 27 assertions per cycle and the runner executes two clean cycles.
-The RLS suite performs 87 pgTAP assertions from a reset local Supabase database. Counts are
+The RLS suite performs 87 pgTAP assertions from a isolated database. Counts are
 descriptive, not a target to preserve when useful coverage is added. Phase 2A adds 47 catalog
 persistence assertions per cycle, 43 catalog RLS assertions, and a separate deterministic
 seven-check category concurrency regression. Phase 2B adds 39 inventory persistence assertions per
@@ -92,9 +92,9 @@ git diff --check
 ```
 
 `pnpm format` writes formatting changes; review its diff before continuing. The database commands
-require a running Docker engine. None needs an `.env` file, Supabase login, linked cloud project, or
-production credentials. The Supabase commands own and remove disposable local stacks; see
-[Local Supabase development](supabase-local.md). `pnpm test:all` is the shorter aggregate for the
+require a running Docker engine. None needs an `.env` file, login, linked cloud project, or
+production credentials. The database commands own and remove disposable containers; see
+[the local database](database.md). `pnpm test:all` is the shorter aggregate for the
 test commands; formatting, lint, typecheck, build, packing, and diff checks remain separate.
 
 ## What runs in CI
@@ -105,15 +105,15 @@ and real-repository authorization steps, all three persistence commands, all thr
 security steps, the catalog category and inventory balance concurrency regressions, the build, and
 SDK packing. A separate required `modern-domain-suites` job runs Catalog management, Online
 persistence/real public HTTP, Promotions persistence/concurrency, Reporting persistence/export, and
-Settings persistence sequentially. The local Supabase suites are deliberately not parallelized inside
+Settings persistence sequentially. The isolated database suites are deliberately not parallelized inside
 one runner because they share ports. Application authorization and all database layers are mandatory
 in every pull request.
 
 The GitHub-hosted Ubuntu runner supplies Docker. CI invokes the same Node runner used locally, which
 checks Docker availability, creates its own disposable PostgreSQL container, runs both clean test
 cycles, and removes the container. The authorization-integration and RLS runners use the same
-repository-pinned Supabase CLI and start/reset/test/stop lifecycle locally and in CI. The workflow
-defines no persistent PostgreSQL service and uses no database or Supabase cloud credentials.
+isolated database runner and start/reset/test/stop lifecycle locally and in CI. The workflow
+defines no persistent PostgreSQL service and uses no database or cloud credentials.
 
 The OpenAPI drift test is part of `pnpm test`; it guards the committed generated specification
 against the Zod transport source of truth. SDK packing is a separate CI step so publishable-file
@@ -131,7 +131,7 @@ mistakes are visible even when source tests pass.
   a local reset; never weaken production constraints to manufacture corrupt states.
 - Update transport schemas first, regenerate the OpenAPI artifact through the repository command,
   and let the drift test verify that they agree.
-- Put portable structural assertions in the Phase 1C-A SQL file and Supabase role/policy assertions
+- Put portable structural assertions in the Phase 1C-A SQL file and database role/policy assertions
   in the Phase 1C-B pgTAP file. Use transaction-scoped fixtures and rollback so production seed data
   is never implied.
 - Put Phase 2A catalog constraints and role behavior in the dedicated catalog persistence and RLS
@@ -162,8 +162,8 @@ than replace them.
   ports, reset/fixture output, and then the first adapter assertion. Local keys must stay captured.
 - **Persistence:** separate Docker-engine, PostgreSQL-readiness, migration, and SQL-assertion errors
   using [Docker database testing](../docker/database-testing.md).
-- **Supabase/RLS:** inspect Docker, first-run image pulls, port `54322`, migration output, then the
-  first pgTAP failure using [Local Supabase development](supabase-local.md).
+- **RLS:** inspect Docker, first-run image pulls, port `54322`, migration output, then the
+  first pgTAP failure using [the local database](database.md).
 - **Build/SDK pack:** confirm earlier type and test layers pass, then inspect emitted/package file
   lists for missing or accidentally included artifacts.
 
@@ -176,7 +176,7 @@ fixtures, snapshots, logs, generated OpenAPI, and SDK packages. Deterministic au
 use no network; all database environments are local and disposable. The adapter runner passes its
 captured local service key only to its child Vitest process and never prints it. Passing the suites
 proves the tested provider adapter boundary, mapping/evaluation behavior, database policies, and
-Supabase roles—not live Clerk configuration, provisioning workflows, production deployment,
+database roles—not live Clerk configuration, provisioning workflows, production deployment,
 backups, or operational recovery.
 
 For the schema under test, see [Foundational schema](../database/foundational-schema.md). For safe

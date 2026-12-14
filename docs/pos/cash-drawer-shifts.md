@@ -102,3 +102,24 @@ payments at a till count toward its drawer. Older clients and earlier records ha
   stored, because the cash already left.
 - A wrong movement is undone by its opposite; both stay in the report.
 - A drawer that does not match sends one alert to the phones of people who may read reports.
+
+## Since 0.80.0: shift length and shifts per day
+
+Owner request, December 14. Migration `20261218120000_shift_length_and_shifts_per_day.sql`. Both settings are
+in Settings → Business, next to "Business day starts at", in the POS and Admin Mobile (`settings.manage`).
+The defaults keep the earlier behaviour.
+
+- **Shift length** (`tenants.shift_duration_hours`, `shiftDurationHours`, 1-23 hours, null = until the business
+  day ends): a shift ends that long after it was opened, and never after its business day. The shift carries
+  `endsAt`; `overdue` follows it. The end is worked out from the current settings, so a change applies to
+  shifts that are already open.
+- **Shifts per day** (`tenants.one_shift_per_day`, `oneShiftPerDay`): with one shift a day, a cashier who ended
+  their shift starts the next one on the next business day. It is per cashier: colleagues still start theirs.
+  The end-shift window warns about it first.
+- The **till** applies both rules, online and offline (`business-day.ts`, `CashDrawerGate.tsx`); it keeps the
+  settings saved, so they also hold after a restart without a connection. `GET /pos/cash-shifts/current`
+  answers `endedToday`, so a shift ended on another till counts. The API does not refuse a second opening: it
+  may come from a till that was offline, and a count must not be lost.
+- The end of a shift never interrupts a sale: the count is asked for once the cart is empty.
+- A shift nobody ended is still closed "without a count" at the end of its business day or at the cashier's next
+  opening, not at its length, so every sale stays in a shift.

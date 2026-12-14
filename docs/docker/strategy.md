@@ -11,7 +11,7 @@ The strategy has three distinct contexts. The two development/test contexts are 
 | Context                        | Current state | Intended use                                                    |
 | ------------------------------ | ------------- | --------------------------------------------------------------- |
 | PostgreSQL migration test      | Implemented   | Disposable PostgreSQL 17.6 for DDL and constraint verification  |
-| Local Supabase integration     | Implemented   | Phase 1C-B roles, request context, RLS, and policy verification |
+| Isolated database suites       | Implemented   | Phase 1C-B roles, request context, RLS, and policy verification |
 | Production application runtime | Deferred      | API and web workloads deployed as versioned containers          |
 
 ## Local development today
@@ -21,14 +21,11 @@ host port, uses temporary in-memory storage, contains no production secret, and 
 the run. This provides a reproducible PostgreSQL boundary without requiring a developer to install
 or maintain a local database service.
 
-It is deliberately not the Supabase local stack. Portable DDL and structural constraints can be
-tested cheaply at this layer. `pnpm test:rls` separately starts the official local Supabase
-PostgreSQL environment, resets the same migration history, runs pgTAP using actual Supabase roles,
-and removes the project data. Long-running services unrelated to Phase 1C-B are excluded; the CLI
-may use short-lived initialization and pgTAP images.
+`pnpm test:rls` and the integration suites use the same PostgreSQL version with the roles of
+`database/bootstrap.sql`, the same migration history and pgTAP, and remove their own container.
 
 See [Docker database testing](database-testing.md) for the fast runner and
-[Local Supabase development](../development/supabase-local.md) for commands, services, lifecycle,
+[the local database](../development/database.md) for commands, services, lifecycle,
 safe cleanup, and troubleshooting.
 
 ## Continuous integration
@@ -38,14 +35,14 @@ tests, the same disposable `pnpm test:persistence` workflow used locally, a sepa
 `pnpm test:rls` step, the build, and SDK package verification. The GitHub-hosted Ubuntu runner's
 Docker engine supports both repository-owned runners. Each creates and removes its own database
 environment; the workflow provisions no persistent service and uses no production or cloud
-Supabase credentials.
+credentials.
 
 ## Intended production boundary
 
 The documented deployment direction is a Hostinger KVM VPS running Docker Compose for the API,
-storefront, a future worker, and a reverse proxy when introduced. Managed Supabase remains outside
-that Compose stack by default and supplies PostgreSQL and future platform services over an
-authenticated, encrypted connection.
+storefront, a future worker, and a reverse proxy when introduced. PostgreSQL 17 runs either
+in the same stack (see `database/compose.yaml`) or as a managed service over an encrypted connection.
+The photo folder needs a volume that is backed up.
 
 This boundary supports reproducible releases, independent service rollout, clear ownership in the
 polyrepo model, and application rollback without pretending that rolling back an image also rolls
@@ -57,15 +54,15 @@ deployment automation, or production migration command is implemented in Phase 1
 
 ## Development versus production
 
-| Concern          | Fast migration test                  | Local Supabase security test                    | Intended production                              |
+| Concern          | Fast migration test                  | Isolated database suites                        | Intended production                              |
 | ---------------- | ------------------------------------ | ----------------------------------------------- | ------------------------------------------------ |
-| Database         | Disposable PostgreSQL 17.6           | Official Supabase PostgreSQL 17                 | Managed Supabase PostgreSQL                      |
-| Data lifetime    | Temporary `tmpfs`                    | Local project data discarded by test/stop       | Durable managed storage with backups             |
-| Network          | No host database port                | Local port `54322`                              | Restricted encrypted service connectivity        |
-| Credentials      | Fixed disposable runner values       | CLI-generated local-only values                 | Runtime-injected secrets                         |
+| Database         | Disposable PostgreSQL 17.6           | Disposable PostgreSQL 17.6                      | PostgreSQL 17, own or managed                    |
+| Data lifetime    | Temporary `tmpfs`                    | Removed with its container                      | Durable managed storage with backups             |
+| Network          | No host database port                | Random local port                               | Restricted encrypted service connectivity        |
+| Credentials      | Fixed disposable runner values       | Random per run                                  | Runtime-injected secrets                         |
 | Workloads        | PostgreSQL only                      | PostgreSQL plus one-shot setup/pgTAP containers | API/storefront/future worker containers          |
 | Schema promotion | Rebuild from empty migrations        | Reset from empty migrations                     | Future controlled, append-only migration process |
-| RLS/auth context | Metadata only, no Supabase roles/JWT | Tested as `authenticated`, `anon`, service role | Required with application authorization          |
+| RLS/auth context | Metadata only, no database roles/JWT | Tested as `authenticated`, `anon`, service role | Required with application authorization          |
 
 ## Security and operations principles
 
@@ -87,7 +84,7 @@ These are forward constraints, not claims of completed infrastructure. See
 ## Known limitations
 
 Current Docker coverage proves clean migration construction against PostgreSQL 17.6 and the tested
-Supabase RLS behavior. It does not prove identity-provider verification, Phase 1D application
+RLS behavior. It does not prove identity-provider verification, Phase 1D application
 authorization, production networking, persistent-volume behavior, managed backup recovery,
 production resource sizing, rolling deployment, or disaster recovery. Those capabilities must be
 designed and verified in their approved future phases.

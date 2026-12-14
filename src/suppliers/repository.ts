@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import {
   assertAuthorizedOperationProof,
@@ -71,7 +71,7 @@ function pageInfo(ids: string[], limit: number, sort: string) {
 const selection =
   "id,tenantId:tenant_id,name,code,status,contactPerson:contact_person,phone,email,address,notes,createdAt:created_at,updatedAt:updated_at";
 export class SuppliersRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
     return proof.authorization.tenant.id;
@@ -90,7 +90,7 @@ export class SuppliersRepository {
   async list(proof: AuthorizedOperationContext, query: SupplierListQuery) {
     const sort = "suppliers_id_asc";
     const after = cursorId(query.cursor, sort);
-    // Search uses SQL position(), not interpolated PostgREST filters or LIKE wildcards.
+    // Search uses SQL position(), not interpolated filters or LIKE wildcards.
     const { data, error } = await this.client.schema("suppliers_private").rpc("list_suppliers", {
       p_tenant: this.tenant(proof),
       p_search: query.search ?? null,
@@ -291,10 +291,6 @@ export class SuppliersRepository {
     return DeleteSupplierReminderResponseSchema.parse(data);
   }
 }
-export function createSuppliersRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new SuppliersRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createSuppliersRepository(configuration: DatabaseConfiguration) {
+  return new SuppliersRepository(createDatabaseClient(configuration));
 }

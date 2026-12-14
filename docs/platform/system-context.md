@@ -4,7 +4,7 @@ The platform has one commerce core and three independently versioned clients:
 
 ```text
 POS desktop -----------\
-Storefront ------------- HTTP(S) / versioned SDK --> Commerce API --> Supabase PostgreSQL / Storage
+Storefront ------------- HTTP(S) / versioned SDK --> Commerce API --> PostgreSQL / photo folder
 Admin Mobile ----------/
 ```
 

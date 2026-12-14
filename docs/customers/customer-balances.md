@@ -48,10 +48,10 @@ Reports distinguish installment paydowns by method without counting them as a ne
 ## Files, verification, and limits
 
 - Contract: `src/contracts/management/customers.ts`.
-- Read/alias resolution: `src/customers/supabase-customers-read-repository.ts`.
+- Read/alias resolution: `src/customers/postgres-customers-read-repository.ts`.
 - Money/reminders: `src/customers/customers-ar-service.ts` and `customers-ar-repository.ts`.
-- SQL: `supabase/migrations/20261128150000_customer_dues_reminders_and_merge.sql`.
-- Acceptance: `supabase/tests/phase_3m_customer_balances_persistence.sql`.
+- SQL: `database/migrations/20261128150000_customer_dues_reminders_and_merge.sql`.
+- Acceptance: `database/tests/phase_3m_customer_balances_persistence.sql`.
 - Shared copy: `packages/sdk/src/messages.ts`.
 
 ```powershell

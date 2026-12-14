@@ -17,18 +17,17 @@
 //   W10 a cancelled order, a POS order and an operator without brand authority cannot be collected
 //
 // Launched exclusively by `pnpm test:online:orders:http` (isolated rt-<hex> stack; never the shared dev DB).
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { ApiHttpError, createCommerceClient } from "../../packages/sdk/src/index";
 
 const baseUrl = process.env.POS_TEST_API_BASE_URL;
-const dbUrl = process.env.POS_TEST_SUPABASE_URL;
-const serviceKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
 const token = process.env.POS_TEST_CLERK_TOKEN;
 const restrictedToken = process.env.POS_TEST_CLERK_TOKEN_RESTRICTED;
-if (!baseUrl || !dbUrl || !serviceKey || !token || !restrictedToken)
+if (!baseUrl || !databaseUrl || !token || !restrictedToken)
   throw new Error("Run through `pnpm test:online:orders:http` (isolated harness environment).");
 
 const T = "2a000001-0000-4000-8000-000000000001";
@@ -37,7 +36,7 @@ const V = "2a000007-0000-4000-8000-000000000001";
 const L = "2a000004-0000-4000-8000-000000000001";
 const REGISTER = "2a000005-0000-4000-8000-000000000001";
 
-const db = createClient(dbUrl, serviceKey, { auth: { persistSession: false } });
+const db = createTestDatabase(databaseUrl);
 const storefront = createCommerceClient({ baseUrl });
 const staff = createCommerceClient({ baseUrl, getToken: () => token }).withTenant(T);
 const restricted = createCommerceClient({ baseUrl, getToken: () => restrictedToken }).withTenant(T);

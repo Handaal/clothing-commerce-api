@@ -26,7 +26,7 @@ In this repository those Docker terms mean:
 - Docker Desktop or another compatible Docker engine must be installed and running.
 - Docker must be able to run Linux containers and pull `postgres:17.6-alpine`.
 - Run the command from the repository root after `pnpm install`.
-- No `.env` file, Supabase project, remote database URL, or production credential is required.
+- No `.env` file, remote project, database URL, or production credential is required.
 
 PostgreSQL 17.6 is pinned because it is the Phase 1C compatibility target. The Alpine image keeps
 the disposable test footprint small; it does not define the production hosting topology.
@@ -42,12 +42,12 @@ The implementation is in `scripts/test-persistence.mjs`, with the package comman
 3. Gives the container a fixed disposable database name and password, mounts PostgreSQL data as
    `tmpfs`, and publishes no host port.
 4. Polls `pg_isready` for up to approximately 60 seconds.
-5. Creates non-login `anon`, `authenticated`, and `service_role` role fixtures so Supabase-targeted
+5. Creates non-login `anon`, `authenticated`, and `service_role` role fixtures so role-targeted
    policy declarations can be constructed in plain PostgreSQL. They are test-only role names, not
    credentials or a simulation of JWT behavior.
-6. Discovers all `.sql` files in `supabase/migrations/` and applies them in filename order through
+6. Discovers all `.sql` files in `database/migrations/` and applies them in filename order through
    `psql` with `ON_ERROR_STOP=1`.
-7. Runs `supabase/tests/phase_1c_a_foundational_persistence.sql`. Its fixtures and assertions are
+7. Runs `database/tests/phase_1c_a_foundational_persistence.sql`. Its fixtures and assertions are
    enclosed in a transaction that is rolled back.
 8. Drops the private `commerce_context` schema, then drops and recreates the public schema.
 9. Repeats the complete migration and SQL test cycle from empty state.
@@ -74,13 +74,13 @@ TCP `127.0.0.1:5432` with an explicit `PGPASSWORD` and never publish a host port
 The repository CI workflow runs `pnpm test:persistence` on its GitHub-hosted Ubuntu runner after the
 unit/OpenAPI tests and before the build. This is the same runner and disposable-container lifecycle
 used locally: CI does not define a persistent PostgreSQL service, publish a database port, or use
-production or Supabase cloud credentials.
+production or cloud credentials.
 
 CI also runs `pnpm test:catalog:persistence` and `pnpm test:inventory:persistence`, then the separate
 mandatory `pnpm test:rls`, `pnpm test:catalog:rls`, and `pnpm test:inventory:rls` layers against
-official local Supabase, plus the `pnpm test:catalog:concurrency` and `pnpm test:inventory:concurrency`
+an isolated database, plus the `pnpm test:catalog:concurrency` and `pnpm test:inventory:concurrency`
 two-session regressions. Keeping the steps distinct preserves clear per-domain diagnostics while also
-enforcing Supabase-role and policy behavior.
+enforcing database-role and policy behavior.
 
 Persistence is a mandatory pull-request check because migration ordering, PostgreSQL constraints,
 and cross-tenant rejection paths are not exercised by TypeScript or OpenAPI tests. A failing Docker
@@ -151,19 +151,19 @@ double-cycle reset, and unconditional cleanup as safety properties. If one chang
 tests and this guide in the same change. Never add production credentials or make a remote database
 the runner's implicit target.
 
-Foundational assertions remain in Phase 1C files; catalog migration assertions and Supabase
+Foundational assertions remain in Phase 1C files; catalog migration assertions and
 role/RLS behavior belong in their Phase 2A files. All use transaction rollback for fixtures. Keep
 failure messages specific enough to distinguish Docker startup, PostgreSQL readiness, migration
 application, and invariant assertion failures.
 
 ## Development and production differences
 
-This is a local integration-test harness, not a production database container or Supabase-role
+This is a local integration-test harness, not a production database container or database-role
 simulator. It validates portable PostgreSQL DDL and constraints. Phase 1C-B's implemented
-Supabase-aware RLS layer complements rather than replaces it; see
-[Local Supabase development](../development/supabase-local.md).
+RLS layer complements rather than replaces it; see
+[the local database](../development/database.md).
 
-Production is expected to use managed Supabase PostgreSQL and a separately containerized API. No
+Production is expected to use PostgreSQL 17 and a separately containerized API. No
 production Dockerfile, Compose topology, database deployment command, backup process, or secret
 distribution mechanism exists in this phase. See [Docker strategy](strategy.md) for the intended
 boundary and [Database migrations](../database/migrations.md) for schema-change policy.

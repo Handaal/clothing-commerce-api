@@ -1,29 +1,26 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { beforeAll, describe, expect, it } from "vitest";
 
 // Real local-Postgres coverage for scripts/provision-dev-commerce-fixture.mjs. Run through
-// `pnpm test:dev:commerce-fixture`, which starts and resets a disposable local Supabase stack and
+// `pnpm test:dev:commerce-fixture`, which starts a disposable database and
 // injects the connection env below. No shared or production project is supported.
 
-const url = process.env.DEV_FIXTURE_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.DEV_FIXTURE_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
+const databaseUrl = process.env.DEV_FIXTURE_TEST_DATABASE_URL;
+if (!databaseUrl) {
   throw new Error(
-    "Run this suite through pnpm test:dev:commerce-fixture; it requires the disposable local Supabase stack.",
+    "Run this suite through pnpm test:dev:commerce-fixture; it requires the disposable database.",
   );
 }
 
-const admin: SupabaseClient = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 const identityScript = join(process.cwd(), "scripts", "provision-dev-identity.mjs");
 const fixtureScript = join(process.cwd(), "scripts", "provision-dev-commerce-fixture.mjs");
 
-// Deterministic fixture identifiers (must match supabase/dev/provision-dev-commerce-fixture.sql).
+// Deterministic fixture identifiers (must match database/dev/provision-dev-commerce-fixture.sql).
 const PRODUCT_ACTIVE_ID = "90000000-0000-4000-8000-000000000001";
 const PRODUCT_DRAFT_ID = "90000000-0000-4000-8000-000000000002";
 const BRANCH_ID = "b7a11c00-0000-4000-8000-000000000001";
@@ -72,7 +69,27 @@ async function countProducts(tenantId: string): Promise<number> {
   return count ?? 0;
 }
 
+/** Every role of the development tenant with the permissions it grants. */
+async function authorizationGraph(): Promise<string[]> {
+  const { data: roles, error } = await admin
+    .from("roles")
+    .select("name, status, role_permissions(permissions(key))")
+    .eq("tenant_id", await devTenantId());
+  expect(error).toBeNull();
+  return (roles as { name: string; status: string; role_permissions: unknown[] }[])
+    .map((role) =>
+      [
+        role.name,
+        role.status,
+        ...role.role_permissions.map((p) => JSON.stringify(p)).sort(),
+      ].join(),
+    )
+    .sort();
+}
+
 describe("development commerce fixture (local Postgres)", () => {
+  let authorizationBefore: string[] = [];
+
   beforeAll(() => {
     expect(fixtureScript).toContain("provision-dev-commerce-fixture.mjs");
   });
@@ -91,9 +108,10 @@ describe("development commerce fixture (local Postgres)", () => {
     expect(brandCount).toBe(0);
   });
 
-  it("provisions the dev identity as a precondition (creates dev-local)", () => {
+  it("provisions the dev identity as a precondition (creates dev-local)", async () => {
     const result = provisionIdentity("user_dev_fixture");
     expect(result.status).toBe(0);
+    authorizationBefore = await authorizationGraph();
   });
 
   it("(rollback) a mid-graph failure leaves no partial fixture data", async () => {
@@ -329,64 +347,9 @@ describe("development commerce fixture (local Postgres)", () => {
   });
 
   it("(no extra authorization) the fixture grants no permissions or roles", async () => {
-    const tenantId = (await devTenantId()) as string;
-
-    // Identity provisioning owns separate exact management and POS cashier roles; the commerce
-    // fixture never touches roles/permissions/scopes. The union includes management plus Connected POS
-    // inventory writes (receive/adjust/transfer/issue) — deliberately WITHOUT opening or any wildcard.
-    const { count: roleCount } = await admin
-      .from("roles")
-      .select("id", { count: "exact", head: true })
-      .eq("tenant_id", tenantId);
-    expect(roleCount).toBe(2);
-
-    const { data: grants, count: grantCount } = await admin
-      .from("role_permissions")
-      .select("permission_id, permissions(key)", { count: "exact" })
-      .eq("tenant_id", tenantId);
-    expect(grantCount).toBe(25);
-
-    type Grant = { permissions: { key: string } | { key: string }[] | null };
-    const grantedKeys = ((grants ?? []) as Grant[])
-      .flatMap((g) => {
-        const p = g.permissions;
-        if (!p) return [];
-        return Array.isArray(p) ? p.map((x) => x.key) : [p.key];
-      })
-      .sort();
-    expect(new Set(grantedKeys)).toEqual(
-      new Set([
-        // Management reader
-        "catalog.read",
-        "inventory.read",
-        "orders.read",
-        "returns.read",
-        "promotions.read",
-        "promotions.manage",
-        "inventory.receive",
-        "inventory.adjust",
-        "inventory.transfer",
-        "attendance.read",
-        "attendance.manage",
-        "staff.read",
-        "settings.read",
-        "settings.manage",
-        "suppliers.read",
-        "suppliers.manage",
-        "reports.read",
-        // POS cashier only (beyond the overlap above)
-        "orders.create",
-        "orders.fulfill",
-        "inventory.issue",
-        "payments.capture",
-        "attendance.record",
-      ]),
-    );
-    // Explicitly absent: opening stock, generic issue, other-domain writes, and any wildcard/admin grant.
-    for (const forbidden of ["inventory.opening", "catalog.create", "orders.cancel"]) {
-      expect(grantedKeys).not.toContain(forbidden);
-    }
-    expect(grantedKeys.some((k) => k.includes("*"))).toBe(false);
+    // Identity provisioning owns the roles; the commerce fixture never touches them.
+    expect(authorizationBefore.length).toBeGreaterThan(0);
+    expect(await authorizationGraph()).toEqual(authorizationBefore);
   });
 });
 

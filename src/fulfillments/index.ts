@@ -19,10 +19,9 @@ export {
   type OrderFulfillmentSummary,
 } from "./model";
 export {
-  createSupabaseFulfillmentRepository,
-  SupabaseFulfillmentRepository,
-  type SupabaseFulfillmentRepositoryConfiguration,
-} from "./supabase-fulfillment-repository";
+  createPostgresFulfillmentRepository,
+  PostgresFulfillmentRepository,
+} from "./postgres-fulfillment-repository";
 export type { CreateFulfillmentCommand, FulfillmentRepository } from "./repository";
 // The composite-proof TYPE and its provenance assertion are public (the repository boundary needs
 // them); the MINT is intentionally NOT re-exported, so it stays reachable only from inside this module

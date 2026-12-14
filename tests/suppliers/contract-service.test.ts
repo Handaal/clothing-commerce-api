@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createDatabaseClient } from "../../src/database";
 import { describe, expect, it, vi } from "vitest";
 import { AuthorizationService } from "../../src/authorization";
 import {
@@ -85,7 +85,9 @@ describe("Supplier validation", () => {
 });
 
 describe("Supplier permission coupling", () => {
-  const repository = new SuppliersRepository(createClient("https://example.test", "test-key"));
+  const repository = new SuppliersRepository(
+    createDatabaseClient({ databaseUrl: "postgresql://localhost/never-opened" }),
+  );
   const service = new SuppliersService(
     new AuthorizationService(new StubResourceRepository(new Map())),
     repository,

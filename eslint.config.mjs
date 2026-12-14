@@ -5,13 +5,5 @@ import nextTypeScript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextCoreWebVitals,
   ...nextTypeScript,
-  globalIgnores([
-    ".next/**",
-    "artifacts/**",
-    "openapi/**",
-    "**/dist/**",
-    "next-env.d.ts",
-    "supabase/.temp/**",
-    "supabase/.branches/**",
-  ]),
+  globalIgnores([".next/**", "artifacts/**", "openapi/**", "**/dist/**", "next-env.d.ts"]),
 ]);

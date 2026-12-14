@@ -14,10 +14,10 @@ import { fileURLToPath } from "node:url";
 // truncation), invalid-bound/end-before-start rejection, and empty periods. It runs twice from empty.
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
 const testFile = join(
   repositoryRoot,
-  "supabase",
+  "database",
   "tests",
   "phase_2q_c_reporting_export_persistence.sql",
 );
@@ -115,14 +115,14 @@ function applyMigrations(cycle) {
   }
 }
 
-function createSupabaseRoleFixtures() {
+function createRoleFixtures() {
   runPsql(
     [
       "create role anon nologin noinherit;",
       "create role authenticated nologin noinherit;",
       "create role service_role nologin noinherit bypassrls;",
     ].join("\n"),
-    "[setup] created local Supabase role fixtures",
+    "[setup] created the database roles",
   );
 }
 
@@ -180,7 +180,7 @@ try {
   process.stdout.write(`Started PostgreSQL container ${start.stdout.trim()}\n`);
 
   waitForPostgres();
-  createSupabaseRoleFixtures();
+  createRoleFixtures();
 
   for (let cycle = 1; cycle <= 2; cycle += 1) {
     applyMigrations(cycle);

@@ -8,7 +8,7 @@ fees; checkout charges them; the fee is part of what the courier collects (COD).
 
 ## How it works
 
-Migration `supabase/migrations/20261119130000_storefront_delivery_fees.sql`:
+Migration `database/migrations/20261119130000_storefront_delivery_fees.sql`:
 
 - `public.storefront_delivery_zones` — per brand: `code` (upper-case, e.g. `EG-C` for Cairo), `name`,
   `fee_minor`, `position`, `active`. Written only by `settings_private.write_storefront_delivery`
@@ -50,12 +50,12 @@ Order reads expose the fee: list items `deliveryFeeMinor`; online order detail `
 pnpm test:storefront:delivery:persistence
 ```
 
-`supabase/tests/phase_4b_storefront_delivery_fees_persistence.sql` on a disposable database: privileges,
+`database/tests/phase_4b_storefront_delivery_fees_persistence.sql` on a disposable database: privileges,
 unconfigured brands stay free, zone settings replay/ID409/duplicates, quotes (required, fee, free threshold,
 inactive zone), placement (required/unknown zone, stale total, fee in order + payment, snapshot, replay,
 guard), POS untouched, and the total identity on every order.
 
-Local data: `supabase/dev/seed-storefront-delivery.sql` enables COD and seeds Egypt's 27 governorates
+Local data: `database/dev/seed-storefront-delivery.sql` enables COD and seeds Egypt's 27 governorates
 (test fees) for every dev brand with published products.
 
 ## Known limitations

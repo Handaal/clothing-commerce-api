@@ -12,8 +12,6 @@ artifacts/
 Thumbs.db
 .idea/
 .vscode/
-supabase/.branches/
-supabase/.temp/
 
 # Licensing: the signing private key and the issued-keys log never leave this computer.
 tools/keys/

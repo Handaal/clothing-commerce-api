@@ -23,7 +23,7 @@ Merge LAN origins into the API's comma-separated lists rather than replacing the
 
 | Repo         | Ignored environment setting                                                            |
 | ------------ | -------------------------------------------------------------------------------------- |
-| API          | `SUPABASE_URL=http://<PC-IP>:54321` when returning signed storage URLs to the phone    |
+| API          | `API_PUBLIC_URL=http://<PC-IP>:3000`, so the phone can upload photos                   |
 | API          | Add `http://<PC-IP>:8081` and `http://<PC-IP>:3001` to `COMMERCE_CORS_ALLOWED_ORIGINS` |
 | Admin Mobile | `EXPO_PUBLIC_COMMERCE_API_URL=http://<PC-IP>:3000`                                     |
 | Admin Mobile | `EXPO_PUBLIC_MEDIA_BASE_URL=http://<PC-IP>:3001/media`                                 |
@@ -34,26 +34,23 @@ Merge LAN origins into the API's comma-separated lists rather than replacing the
 | POS          | `COMMERCE_API_URL=http://localhost:3000` on the computer                               |
 
 The storefront turns loopback `/media/...` URLs into relative browser paths and proxies them to
-local storage. Mobile previews use the LAN URL. The API's Supabase URL must be reachable from the
+the API. Mobile previews use the LAN URL. The API's `API_PUBLIC_URL` must be reachable from the
 phone when it mints a signed upload URL; changing only the preview base does not fix uploads.
 Do not copy server secrets into `EXPO_PUBLIC_*`, `NEXT_PUBLIC_*`, or `VITE_*` variables.
 
 ## Database and storage
 
-First check the existing stack. The API needs PostgREST, and media workflows need storage/Kong;
-the `supabase:start` package script starts only a minimal database, not the full app stack.
-
 From the API repo:
 
 ```powershell
-docker ps --filter name=clothing-commerce-api
-pnpm exec supabase start --exclude edge-runtime,logflare,vector
+pnpm db:status
+pnpm db:start
 ```
 
-Run the start command only when the needed local services are stopped/missing. CLI status output
-includes credentials; do not commit or paste that output into docs. Use the existing provisioning
+Starting it again is harmless: it keeps the data and applies new migrations. Photos are files in the
+API's `.data/media` folder. Use the existing provisioning
 workflow for a new database; do not rerun provisioning or reset a working business merely to start it.
-See [local Supabase](supabase-local.md) for test isolation and destructive reset commands.
+See [the local database](database.md) for backups and test isolation.
 
 ## Start each component in its own terminal
 
@@ -105,7 +102,7 @@ development login on mobile and existing POS PIN accounts on desktop.
 - If the phone cannot connect, verify the current Wi-Fi IPv4, both devices' network, the process
   listeners, Node/Docker firewall allowance for that network, and router client isolation.
 - If HTML loads but storefront buttons do not work, check `STOREFRONT_DEV_ORIGINS` and restart Next.
-- If images work but uploads fail, inspect the signed upload host and the API `SUPABASE_URL`.
+- If images work but uploads fail, inspect the signed upload host and the API `API_PUBLIC_URL`.
 - If Metro reports a stale cache/unknown module, stop only this app's Metro process and restart with
   `--clear`. Do not reset the database or reinstall unrelated dependencies for a bundler cache.
 - If Electron reports an undefined `app`, clear `ELECTRON_RUN_AS_NODE` in its launch environment.

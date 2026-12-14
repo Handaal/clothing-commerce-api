@@ -5,12 +5,12 @@ import {
   CheckoutResultSchema,
 } from "../../../../../src/contracts/storefront/checkout";
 import { createCheckoutService } from "../../../../../src/checkout/checkout-service";
-import { readSupabasePrivilegedConfiguration } from "../../../../../src/config/auth-environment";
+import { readDatabaseConfiguration } from "../../../../../src/database";
 import { parseJsonBody, requireIdempotencyKey } from "../../../../../src/http/management-route";
 import { publicOptionsResponse, runPublicRoute } from "../../../../../src/http/public-route";
 import {
   alertNewOnlineOrder,
-  createSupabasePushDeviceRepository,
+  createPostgresPushDeviceRepository,
 } from "../../../../../src/notifications/push-alerts";
 
 export async function POST(request: Request) {
@@ -20,12 +20,12 @@ export async function POST(request: Request) {
     handler: async () => {
       const key = requireIdempotencyKey(request);
       const intent = await parseJsonBody(request, CheckoutRequestSchema);
-      const configuration = readSupabasePrivilegedConfiguration(process.env);
+      const configuration = readDatabaseConfiguration(process.env);
       const result = await createCheckoutService(configuration).place(key, intent);
       // SDK 0.76: alert the shop's phones once the customer has their answer.
       after(() =>
         alertNewOnlineOrder(
-          createSupabasePushDeviceRepository(configuration),
+          createPostgresPushDeviceRepository(configuration),
           intent.tenantId,
           result,
         ),

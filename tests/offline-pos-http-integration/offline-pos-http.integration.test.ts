@@ -1,14 +1,14 @@
 // Phase 6B — FULL HTTP-SERVER-PATH offline-POS acceptance.
 //
 // Every request below leaves the test process over HTTP (loopback) to a REAL running Next.js API server
-// and hits the real route/middleware/service/Supabase-RPC stack on an isolated disposable database. The
+// and hits the real route/middleware/service/database stack on an isolated disposable database. The
 // client is the packed SDK (`createCommerceClient`), i.e. the same adapter the POS main process uses.
 // Nothing here calls a route handler in-process. Only the external Clerk identity is provided via the
 // server's standard CLERK_JWT_KEY env path (a test signing key, not a verifier override).
 //
 // Launched exclusively by `scripts/test-offline-pos-http-isolated.mjs`.
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createAnonymousReader, createTestDatabase } from "../support/test-database";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { createCommerceClient, ApiHttpError } from "../../packages/sdk/src/index";
@@ -32,9 +32,9 @@ import {
 
 const baseUrl = process.env.POS_TEST_API_BASE_URL;
 const clerkToken = process.env.POS_TEST_CLERK_TOKEN;
-const supabaseUrl = process.env.POS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!baseUrl || !clerkToken || !supabaseUrl || !serviceRoleKey)
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+const anonDatabaseUrl = process.env.POS_TEST_ANON_DATABASE_URL;
+if (!baseUrl || !clerkToken || !databaseUrl || !anonDatabaseUrl)
   throw new Error("Phase 6B HTTP acceptance requires the isolated harness environment.");
 
 const TENANT = "2a000001-0000-4000-8000-000000000001";
@@ -43,9 +43,7 @@ const REGISTER2 = "2a000005-0000-4000-8000-000000000002";
 const VARIANT = "2a000007-0000-4000-8000-000000000001";
 const CUSTOMER = "2a000030-0000-4000-8000-000000000001"; // Layla Hassan, outstanding 0 at seed
 
-const admin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 const deviceKeys = generateKeyPairSync("ed25519");
 const devicePublicKey = deviceKeys.publicKey
@@ -708,13 +706,7 @@ describe.sequential("Phase 9 offline attendance over the real HTTP server", () =
   });
 
   it("case A8 — the provisional attendance store is invisible to an anon client (tenant RLS)", async () => {
-    const anon = createClient(
-      supabaseUrl!,
-      process.env.POS_TEST_SUPABASE_ANON_KEY ?? serviceRoleKey!,
-      {
-        auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-      },
-    );
+    const anon = createAnonymousReader(anonDatabaseUrl!);
     const { data, error } = await anon
       .from("offline_attendance_ingestions")
       .select("id")
@@ -1025,11 +1017,7 @@ describe.sequential("ADR-042 offline scope over real HTTP", () => {
   });
 
   it("case R4 — the intent store is invisible to an anon client (tenant RLS)", async () => {
-    const anon = createClient(
-      supabaseUrl!,
-      process.env.POS_TEST_SUPABASE_ANON_KEY ?? serviceRoleKey!,
-      { auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false } },
-    );
+    const anon = createAnonymousReader(anonDatabaseUrl!);
     const { data, error } = await anon
       .from("offline_operation_intents")
       .select("id")
@@ -1176,11 +1164,7 @@ describe.sequential("ADR-042 §13.5 sync conflict report over real HTTP", () => 
   });
 
   it("case K3 — the conflict table is invisible to an anon client (RLS)", async () => {
-    const anon = createClient(
-      supabaseUrl!,
-      process.env.POS_TEST_SUPABASE_ANON_KEY ?? serviceRoleKey!,
-      { auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false } },
-    );
+    const anon = createAnonymousReader(anonDatabaseUrl!);
     for (const table of ["pos_sync_conflicts", "offline_conflict_ingestions"]) {
       const { data, error } = await anon.from(table).select("id").eq("tenant_id", TENANT);
       if (!error) expect(data ?? []).toEqual([]);

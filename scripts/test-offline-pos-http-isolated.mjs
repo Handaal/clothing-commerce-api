@@ -6,163 +6,36 @@
 // the wire, installment + balance-reducing payment ingestion, non-cash tender semantics, schema-version
 // rejection, and (best-effort) concurrent-device stock behaviour.
 //
-// ISOLATION: reuses the PROVEN Phase 2M ownership boundary (`returns-test-resources.mjs`) exactly like
-// the returns integration runner — unique `rt-<32hex>` project, disposable workdir, `--workdir`-pinned
-// CLI, fresh-project migrations (NO reset), fail-closed config bind, label-scoped cleanup. It never
-// calls `supabase stop`, never prunes, and never touches the shared dev project.
+// ISOLATION: a disposable database of its own (isolated-database.mjs), removed at the end. It never touches
+// the shared database.
 //
 // AUTH: ordinary POS tokens signed with a per-run key (scripts/local-test-session.mjs). No server bypass.
 import { BIND_FIXTURE_IDENTITIES_SQL, createTestSessions } from "./local-test-session.mjs";
-import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, scryptSync } from "node:crypto";
-import { readFileSync, cpSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
-import { createServer } from "node:net";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createResources, handleInterrupts } from "./returns-test-resources.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
-  assertIsolatedSupabaseArgs,
-  assertLoopbackDbHost,
-  assertNotSharedProject,
-  sanitizedChildEnv,
-  assertIsolatedDbContainer,
-} from "./supabase-isolation-guard.mjs";
+  bootIsolatedApiServer,
+  createIsolatedStack,
+  freePort,
+} from "./isolated-database-suite.mjs";
+import { handleInterrupts } from "./returns-test-resources.mjs";
+import { sanitizedChildEnv } from "./isolation-guard.mjs";
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const supabase = join(root, "node_modules/supabase/dist/supabase.js");
+const stack = await createIsolatedStack();
+const { root, sql, run } = stack;
+const { databaseUrl, anonUrl } = stack.database;
+const nextPort = await freePort();
 const vitest = join(root, "node_modules/vitest/vitest.mjs");
-const resources = createResources();
-const isolated = resources.workdir;
-const projectId = resources.projectId;
-// Fail closed before any CLI/Docker call if the minted id is not a disposable rt-<hex> project.
-assertNotSharedProject(projectId);
-const dbContainer = assertIsolatedDbContainer("supabase_db_" + projectId);
-// Lowest-resource FAITHFUL backend for the attendance/offline HTTP path: db + gotrue + kong + postgrest.
-// Everything heavy and unused by any offline route or the acceptance assertions is excluded (analytics/
-// logflare, vector, realtime, storage, studio, imgproxy, mailpit, postgres-meta, edge-runtime, supavisor).
-// gotrue is intentionally KEPT: `supabase status` only emits SERVICE_ROLE_KEY/ANON_KEY when auth is in the
-// stack, and the test (PostgREST RLS) + server (supabase-js) need those static JWTs. Container memory is not
-// the constraint here (~5 GB free on this host); the prior "4th stack" failure was the attendance migration
-// failing to apply, not resource exhaustion.
-const excluded =
-  "realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor";
-
-async function freePort() {
-  const socket = createServer();
-  await new Promise((resolve, reject) => {
-    socket.once("error", reject);
-    socket.listen(0, "127.0.0.1", resolve);
-  });
-  const port = socket.address().port;
-  await new Promise((resolve) => socket.close(resolve));
-  return port;
-}
-const ports = new Set();
-while (ports.size < 3) ports.add(await freePort());
-const [apiPort, dbPort, nextPort] = [...ports];
-
-mkdirSync(join(isolated, "supabase"));
-cpSync(join(root, "supabase/migrations"), join(isolated, "supabase/migrations"), {
-  recursive: true,
-});
-cpSync(join(root, "supabase/tests"), join(isolated, "supabase/tests"), { recursive: true });
-const config = readFileSync(join(root, "supabase/config.toml"), "utf8")
-  .replace('project_id = "clothing-commerce-api"', `project_id = "${projectId}"`)
-  .replace("port = 54322", `port = ${dbPort}`)
-  .replace("[api]", `[api]\nport = ${apiPort}`);
-writeFileSync(join(isolated, "supabase/config.toml"), config);
-resources.bindConfig(config); // fails closed if the project_id swap did not take
-for (const name of [
-  "app",
-  "src",
-  "packages",
-  "package.json",
-  "tsconfig.json",
-  "next-env.d.ts",
-  "next.config.ts",
-])
-  cpSync(join(root, name), join(isolated, name), { recursive: true });
-symlinkSync(
-  join(root, "node_modules"),
-  join(isolated, "node_modules"),
-  process.platform === "win32" ? "junction" : "dir",
-);
-
-// Drop any line that could carry a key / token / connection string, so `redacted` output stays safe to
-// print while still surfacing the actual error (e.g. a failing migration) instead of a blind "[redacted]".
-function secretFilter(text) {
-  return String(text ?? "")
-    .split(/\r?\n/)
-    .filter(
-      (line) =>
-        !/(key|secret|token|jwt|password|postgres(ql)?:\/\/|anon|service_role|eyJ)/i.test(line),
-    )
-    .join("\n");
-}
-function run(command, args, options = {}) {
-  const r = spawnSync(command, args, {
-    cwd: isolated,
-    encoding: "utf8",
-    windowsHide: true,
-    ...options,
-  });
-  if (r.status !== 0) {
-    const raw = [r.stdout, r.stderr].filter(Boolean).join("\n");
-    throw new Error(
-      `isolated command failed: ${command} ${args.join(" ")} (${r.status})\n` +
-        (options.redacted ? secretFilter(raw).slice(-4000) : raw),
-    );
-  }
-  return r;
-}
-// Every Supabase CLI call goes through here so the static isolation guard runs first.
-function supa(args, options = {}) {
-  assertIsolatedSupabaseArgs(args, { repoRoot: root });
-  return run(process.execPath, [supabase, ...args], options);
-}
-function sql(source) {
-  return run(
-    "docker",
-    [
-      "exec",
-      "-i",
-      dbContainer,
-      "psql",
-      "-X",
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-U",
-      "supabase_admin",
-      "-d",
-      "postgres",
-    ],
-    { input: source, stdio: ["pipe", "inherit", "inherit"] },
-  );
-}
-
-let server;
+let stopServer = () => {};
 function cleanup() {
-  if (server?.pid && server.exitCode === null) {
-    if (process.platform === "win32") {
-      const killed = spawnSync("taskkill", ["/pid", String(server.pid), "/t", "/f"], {
-        windowsHide: true,
-        stdio: "ignore",
-      });
-      if (killed.status !== 0)
-        throw new Error("Could not stop owned Next.js process; cleanup aborted");
-    } else process.kill(-server.pid, "SIGTERM");
-  }
-  resources.cleanup();
+  stopServer();
+  stack.cleanup();
 }
 const removeInterruptHandlers = handleInterrupts(cleanup);
 try {
-  resources.assertOwner();
-  run("docker", ["version", "--format", "Docker engine {{.Server.Version}}"], { stdio: "inherit" });
-  process.stdout.write(`Isolated project: ${projectId}; Next API on 127.0.0.1:${nextPort}\n`);
-  supa(["start", "--workdir", isolated, "--exclude", excluded], { redacted: true });
-  resources.plan();
   for (const name of ["phase_2h_pos_sale.setup.sql", "phase_2i_offline_pos.setup.sql"])
-    sql(readFileSync(join(root, "supabase/tests", name), "utf8"));
+    sql(readFileSync(join(root, "database/tests", name), "utf8"));
   // The team-attendance case uses a POS operator with an explicit tenant-wide management grant.
   sql(
     "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
@@ -172,7 +45,7 @@ try {
   );
   // Raise ONLY this isolated run's offline policy headroom for REGISTER so the HTTP tender/installment
   // regression matrix can execute several sales on one grant. This is a per-run fixture tweak on the
-  // disposable DB (supabase_admin) — it does not touch the shared seed, the in-process suite's 3/10000
+  // disposable DB — it does not touch the shared seed, the in-process suite's 3/10000
   // boundary assertions, or any production policy. The commercial limit *logic* is unchanged.
   sql(
     "update public.offline_pos_policies set max_pending_offline_sales = 50, " +
@@ -181,7 +54,7 @@ try {
       "where tenant_id = '2a000001-0000-4000-8000-000000000001';",
   );
   // Opt this isolated tenant into returns so the offline-return (Phase 5) acceptance matrix can issue return
-  // grants and ingest returns. Per-run fixture on the disposable DB (supabase_admin) — no window / any reason /
+  // grants and ingest returns. Per-run fixture on the disposable DB — no window / any reason /
   // manual settlement allowed; the offline path still only ever creates PENDING (withheld) refunds. Does not
   // touch the shared seed or any production policy; no live tenant is implicitly opted in by the migration.
   // ADR-042 D-7: offline return grants now require an owner refund budget. A large test-only budget keeps
@@ -241,7 +114,7 @@ try {
     sql(
       "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
         "select '2a000001-0000-4000-8000-000000000001'::uuid,'2a000013-0000-4000-8000-000000000001'::uuid,id " +
-        "from public.permissions where key in ('returns.create','returns.read','payments.refund','reports.read','orders.read','payments.capture') " +
+        "from public.permissions where key in ('returns.create','returns.read','payments.refund','reports.read','orders.read','payments.capture','settings.read','settings.manage') " +
         "on conflict do nothing;",
     );
 
@@ -250,7 +123,7 @@ try {
   // seeded POS Full role (it already holds orders.fulfill + inventory.issue tenant-wide), plus returns.read so
   // the cash-on-delivery collection case can see a collected order become refundable.
   if (process.argv.includes("tests/online-order-operations-http")) {
-    sql(readFileSync(join(root, "supabase/tests/phase_2l_online.setup.sql"), "utf8"));
+    sql(readFileSync(join(root, "database/tests/phase_2l_online.setup.sql"), "utf8"));
     sql(
       "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
         "select '2a000001-0000-4000-8000-000000000001'::uuid,'2a000013-0000-4000-8000-000000000001'::uuid,id " +
@@ -261,7 +134,7 @@ try {
   // Website management suite: the online-commerce fixture plus catalog.author/catalog.read/catalog.publish and
   // settings.manage/settings.read for the seeded POS Full role (an owner-like website editor), on THIS run's DB only.
   if (process.argv.includes("tests/website-management-http")) {
-    sql(readFileSync(join(root, "supabase/tests/phase_2l_online.setup.sql"), "utf8"));
+    sql(readFileSync(join(root, "database/tests/phase_2l_online.setup.sql"), "utf8"));
     sql(
       "insert into public.role_permissions(tenant_id,role_id,permission_id) " +
         "select '2a000001-0000-4000-8000-000000000001'::uuid,'2a000013-0000-4000-8000-000000000001'::uuid,id " +
@@ -413,7 +286,7 @@ try {
   // vouchers (SAVE10 has a SHARED code limit of 3; the others are unlimited), and read-only OBSERVATION grants
   // for the assertions. Channel policies are set by the suite through the real API.
   if (process.argv.includes("tests/pos-client-vouchers-http")) {
-    sql(readFileSync(join(root, "supabase/tests", "phase_2l_online.setup.sql"), "utf8"));
+    sql(readFileSync(join(root, "database/tests", "phase_2l_online.setup.sql"), "utf8"));
     const T = "'2a000001-0000-4000-8000-000000000001'";
     const promo = (n, name, type, value, code, max) =>
       `insert into public.promotions (id, tenant_id, name, benefit_type, ${type === "percentage" ? "benefit_percent_bp" : "benefit_amount_minor, benefit_currency"}, target_type, activation_type, status) values ` +
@@ -441,7 +314,7 @@ try {
   // (posted through the sanctioned ledger receipt, no direct balance write), published for the Website, and
   // read-only OBSERVATION grants for the final SQL assertions.
   if (process.argv.includes("tests/pos-client-shortfall-http")) {
-    sql(readFileSync(join(root, "supabase/tests", "phase_2l_online.setup.sql"), "utf8"));
+    sql(readFileSync(join(root, "database/tests", "phase_2l_online.setup.sql"), "utf8"));
     sql(
       "insert into public.products (id, tenant_id, brand_id, name, slug, status) values " +
         "('2a000006-0000-4000-8000-0000000000b1','2a000001-0000-4000-8000-000000000001'," +
@@ -474,25 +347,13 @@ try {
       "grant select on public.staff_offline_pin_enrollments, public.staff_offline_pin_credentials to service_role;",
     );
 
-  const status = JSON.parse(
-    supa(["status", "--workdir", isolated, "--output", "json"], { redacted: true }).stdout,
-  );
-  const supaUrl = new URL(status.API_URL);
-  // Verify the resolved DB/API host is loopback and on this run's allocated port before any write.
-  assertLoopbackDbHost(supaUrl.hostname, "isolated Supabase API");
-  if (supaUrl.port !== String(apiPort))
-    throw new Error("Isolated Supabase returned unexpected API routing");
-
   // Every fixture is loaded by now.
   sql(BIND_FIXTURE_IDENTITIES_SQL);
   const sessions = createTestSessions();
-  const baseUrl = `http://127.0.0.1:${nextPort}`;
   const { issueToken } = sessions;
-  // Strip inherited .env / SUPABASE_* / POS_TEST_* / PG* / connection-string vars, then set exactly the
-  // isolated server configuration so the real Next.js API can only reach THIS run's disposable database.
-  const serverEnv = sanitizedChildEnv({
-    SUPABASE_URL: status.API_URL,
-    SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
+  // Exactly the isolated server configuration, so the real API can only reach THIS run's database.
+  const serverEnv = {
+    DATABASE_URL: databaseUrl,
     POS_AUTH_SIGNING_KEY: sessions.signingKey,
     // The retired OFFLINE_PIN_KEK is deliberately NOT provided: nothing reads it (offline PIN v2), and the
     // suites prove the server works without it. sanitizedChildEnv drops any inherited value.
@@ -508,50 +369,12 @@ try {
     POS_OFFLINE_CACHED_VOUCHERS: process.argv.includes("tests/pos-client-vouchers-http")
       ? "enabled"
       : undefined,
-    NEXT_TELEMETRY_DISABLED: "1",
-    // Disposable test server: no activation key on this machine.
-    COMMERCE_LICENSE_CHECK: "off",
-  });
-  server = spawn(
-    process.execPath,
-    [
-      join(root, "node_modules/next/dist/bin/next"),
-      "dev",
-      "--webpack",
-      "--hostname",
-      "127.0.0.1",
-      "--port",
-      String(nextPort),
-    ],
-    {
-      cwd: isolated,
-      env: serverEnv,
-      windowsHide: true,
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  let diagnostic = "";
-  for (const stream of [server.stdout, server.stderr])
-    stream.on("data", (chunk) => {
-      diagnostic = (diagnostic + chunk.toString()).slice(-40000);
-    });
-  let ready = false;
-  for (let n = 0; n < 120; n++) {
-    if (server.exitCode !== null) throw new Error(`API server exited: ${diagnostic}`);
-    try {
-      if ((await fetch(`${baseUrl}/api/v1/health`)).ok) {
-        ready = true;
-        break;
-      }
-    } catch {
-      /* starting */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  if (!ready) throw new Error(`API server did not start: ${diagnostic}`);
+  };
+  const server = await bootIsolatedApiServer({ stack, nextPort, env: serverEnv });
+  stopServer = server.killer;
+  const { baseUrl } = server;
   process.stdout.write(
-    "Real Next.js API + isolated Supabase ready; running HTTP acceptance over the SDK.\n",
+    "Real Next.js API + isolated database ready; running HTTP acceptance over the SDK.\n",
   );
 
   // Which HTTP acceptance suite to run against this isolated server (default: the offline-sale/tender/
@@ -566,9 +389,8 @@ try {
       POS_TEST_CLERK_TOKEN: issueToken("pos-full"),
       // A branch/location-scoped operator with no brand-wide order authority (negative cases).
       POS_TEST_CLERK_TOKEN_RESTRICTED: issueToken("pos-wrong-location"),
-      POS_TEST_SUPABASE_URL: status.API_URL,
-      POS_TEST_SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
-      POS_TEST_SUPABASE_ANON_KEY: status.ANON_KEY,
+      POS_TEST_DATABASE_URL: databaseUrl,
+      POS_TEST_ANON_DATABASE_URL: anonUrl,
     });
     run(process.execPath, [vitest, "run", testDir, "--testTimeout=60000", "--hookTimeout=60000"], {
       cwd: root,
@@ -590,7 +412,7 @@ try {
     // the underlying SQL/stack) flushes before we print the tail. Server-generated only — never secrets.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     process.stderr.write(
-      `\n----- API server log tail -----\n${diagnostic}\n----- end server log -----\n`,
+      `\n----- API server log tail -----\n${server.diagnosticTail()}\n----- end server log -----\n`,
     );
     throw error;
   }

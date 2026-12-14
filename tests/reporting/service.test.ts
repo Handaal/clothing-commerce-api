@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createDatabaseClient } from "../../src/database";
 import { describe, expect, it, vi } from "vitest";
 import { AuthorizationService } from "../../src/authorization";
 import { ReportingRepository } from "../../src/reporting/repository";
@@ -54,7 +54,9 @@ describe("Reporting query validation", () => {
 });
 
 describe("Reporting authorization (tenant-wide reports.read)", () => {
-  const repository = new ReportingRepository(createClient("https://example.test", "test-key"));
+  const repository = new ReportingRepository(
+    createDatabaseClient({ databaseUrl: "postgresql://localhost/never-opened" }),
+  );
   const service = new ReportingService(
     new AuthorizationService(new StubResourceRepository(new Map())),
     repository,
@@ -103,7 +105,9 @@ describe("Reporting authorization (tenant-wide reports.read)", () => {
 });
 
 describe("Product lifecycle report (0.67)", () => {
-  const repository = new ReportingRepository(createClient("https://example.test", "test-key"));
+  const repository = new ReportingRepository(
+    createDatabaseClient({ databaseUrl: "postgresql://localhost/never-opened" }),
+  );
   const service = new ReportingService(
     new AuthorizationService(new StubResourceRepository(new Map())),
     repository,

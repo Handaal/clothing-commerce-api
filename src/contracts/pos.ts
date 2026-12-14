@@ -49,6 +49,10 @@ export const PosBusinessIdentitySchema = z.object({
   timezone: z.string().min(1).optional(),
   /** Hour (0–23) a business day starts; a cashier's shift must end with its business day. */
   businessDayStartHour: z.number().int().min(0).max(23).prefault(0),
+  /** SDK 0.80: hours a cashier's shift lasts, never past its business day; null = until the day ends. */
+  shiftDurationHours: z.number().int().min(1).max(23).nullable().prefault(null),
+  /** SDK 0.80: a cashier starts at most one shift per business day. */
+  oneShiftPerDay: z.boolean().prefault(false),
   /** SDK 0.71: instant discounts above this share need a manager's approval (100 = no limit). */
   cashierDiscountLimitPercent: z.number().int().min(0).max(100).prefault(100),
   /** SDK 0.71: returns at a till need a manager's approval. */

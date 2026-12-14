@@ -4,46 +4,46 @@ import { createAccountRepository } from "../accounts/repository";
 import { AccountService } from "../accounts/service";
 import { createServerAuthorizationBoundary } from "../authentication/server-authorization-boundary";
 import { CatalogReadService } from "../catalog/catalog-read-service";
-import { createSupabaseCatalogReadRepository } from "../catalog/supabase-catalog-read-repository";
+import { createPostgresCatalogReadRepository } from "../catalog/postgres-catalog-read-repository";
 import { CatalogManagementService } from "../catalog/catalog-management-service";
-import { createSupabaseCatalogWriteRepository } from "../catalog/supabase-catalog-write-repository";
+import { createPostgresCatalogWriteRepository } from "../catalog/postgres-catalog-write-repository";
 import { StorefrontCatalogService } from "../catalog/storefront-catalog-service";
-import { createSupabaseStorefrontCatalogRepository } from "../catalog/storefront-catalog-repository";
+import { createPostgresStorefrontCatalogRepository } from "../catalog/storefront-catalog-repository";
 import { CollectionManagementService } from "../catalog/collection-management-service";
-import { createSupabaseCollectionRepository } from "../catalog/collection-repository";
+import { createPostgresCollectionRepository } from "../catalog/collection-repository";
 import { StorefrontCollectionService } from "../catalog/storefront-collection-service";
-import { createSupabaseStorefrontCollectionRepository } from "../catalog/storefront-collection-repository";
+import { createPostgresStorefrontCollectionRepository } from "../catalog/storefront-collection-repository";
 import { CategoryService } from "../catalog/category-service";
-import { createSupabaseCategoryRepository } from "../catalog/category-repository";
+import { createPostgresCategoryRepository } from "../catalog/category-repository";
 import { VendorService } from "../catalog/vendor-service";
-import { createSupabaseVendorRepository } from "../catalog/vendor-repository";
-import { SubscriberService, createSupabaseSubscriberRepository } from "../marketing/subscribers";
+import { createPostgresVendorRepository } from "../catalog/vendor-repository";
+import { SubscriberService, createPostgresSubscriberRepository } from "../marketing/subscribers";
 import {
   AfterPurchaseService,
-  createSupabaseAfterPurchaseRepository,
+  createPostgresAfterPurchaseRepository,
 } from "../orders/after-purchase";
 import {
   readOfflinePinV2Enabled,
   readOfflineCachedVouchersEnabled,
   readPosAuthSigningConfiguration,
-  readSupabasePrivilegedConfiguration,
 } from "../config/auth-environment";
+import { readDatabaseConfiguration } from "../database";
 import { FulfillmentService } from "../fulfillments";
-import { createSupabaseFulfillmentRepository } from "../fulfillments";
+import { createPostgresFulfillmentRepository } from "../fulfillments";
 import { InventoryReadService } from "../inventory/inventory-read-service";
-import { createSupabaseInventoryReadRepository } from "../inventory/supabase-inventory-read-repository";
+import { createPostgresInventoryReadRepository } from "../inventory/postgres-inventory-read-repository";
 import { InventoryService } from "../inventory/inventory-service";
-import { createSupabaseInventoryRepository } from "../inventory/supabase-inventory-repository";
+import { createPostgresInventoryRepository } from "../inventory/postgres-inventory-repository";
 import { InventoryChannelService } from "../inventory/channel-service";
-import { createSupabaseInventoryChannelRepository } from "../inventory/supabase-inventory-channel-repository";
+import { createPostgresInventoryChannelRepository } from "../inventory/postgres-inventory-channel-repository";
 import { OrderService } from "../orders";
-import { createSupabaseOrdersRepository } from "../orders";
+import { createPostgresOrdersRepository } from "../orders";
 import { OrdersReadService } from "../orders/orders-read-service";
 import { OnlineOrderOperationsService } from "../orders/online-order-operations-service";
 import { CustomersReadService, CustomersArService } from "../customers";
 import {
-  createSupabaseCustomersReadRepository,
-  createSupabaseCustomersArRepository,
+  createPostgresCustomersReadRepository,
+  createPostgresCustomersArRepository,
 } from "../customers";
 import { SuppliersService } from "../suppliers/service";
 import { createSuppliersRepository } from "../suppliers/repository";
@@ -51,7 +51,7 @@ import { StaffService } from "../staff/service";
 import { createStaffRepository } from "../staff/repository";
 import { AttendanceService } from "../attendance/service";
 import {
-  createSupabasePushDeviceRepository,
+  createPostgresPushDeviceRepository,
   PushDeviceService,
 } from "../notifications/push-alerts";
 import { CashShiftService } from "../cash-shifts/service";
@@ -60,7 +60,7 @@ import { createAttendanceRepository } from "../attendance/repository";
 import { PromotionsService } from "../promotions/service";
 import { MerchandisingService } from "../merchandising/service";
 import { createMerchandisingRepository } from "../merchandising/repository";
-import { createSupabaseMediaUploadSigner } from "../merchandising/storage-signer";
+import { createMediaUploadSigner } from "../merchandising/media-storage";
 import { createPromotionsRepository } from "../promotions/repository";
 import { ReportingService } from "../reporting/service";
 import { createReportingRepository } from "../reporting/repository";
@@ -73,19 +73,19 @@ import { ReturnsService } from "../returns/service";
 import { ShopOperationsService } from "../shop-operations/service";
 import { createShopOperationsRepository } from "../shop-operations/repository";
 import { createReturnsRepository } from "../returns/repository";
-import { createSupabaseOrdersReadRepository } from "../orders/supabase-orders-read-repository";
+import { createPostgresOrdersReadRepository } from "../orders/postgres-orders-read-repository";
 import {
   OfflinePosService,
   PosAuthService,
   PosSaleService,
   createPosAuthRepository,
-  createSupabaseOfflinePosRepository,
-  createSupabasePosSaleRepository,
+  createPostgresOfflinePosRepository,
+  createPostgresPosSaleRepository,
 } from "../pos";
 import { ManagementContextService } from "./context-service";
 import { IdentityMembershipResolver } from "./identity-membership-resolver";
-import { createSupabaseIdentityMembershipRepository } from "./supabase-identity-membership-repository";
-import { createSupabaseOrganizationReadRepository } from "./supabase-organization-read-repository";
+import { createPostgresIdentityMembershipRepository } from "./postgres-identity-membership-repository";
+import { createPostgresOrganizationReadRepository } from "./postgres-organization-read-repository";
 import { activateLicense, verifyActivationKey } from "../licensing/license";
 
 /**
@@ -96,101 +96,101 @@ import { activateLicense, verifyActivationKey } from "../licensing/license";
 export function createManagementApiBoundary(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
-  const supabaseConfiguration = readSupabasePrivilegedConfiguration(environment);
+  const databaseConfiguration = readDatabaseConfiguration(environment);
   const posAuthSigningConfiguration = readPosAuthSigningConfiguration(environment);
 
   // One verifier for tenant requests and for the identity bootstrap (/me/tenants): till tokens and app sessions.
   const { identityVerifier, contextResolver, authorizationService } =
     createServerAuthorizationBoundary(environment);
-  const accountRepository = createAccountRepository(supabaseConfiguration);
+  const accountRepository = createAccountRepository(databaseConfiguration);
 
   const identityMembershipResolver = new IdentityMembershipResolver(
     identityVerifier,
-    createSupabaseIdentityMembershipRepository(supabaseConfiguration),
+    createPostgresIdentityMembershipRepository(databaseConfiguration),
   );
 
   const contextService = new ManagementContextService(
-    createSupabaseOrganizationReadRepository(supabaseConfiguration),
+    createPostgresOrganizationReadRepository(databaseConfiguration),
   );
 
   const catalogReadService = new CatalogReadService(
-    createSupabaseCatalogReadRepository(supabaseConfiguration),
+    createPostgresCatalogReadRepository(databaseConfiguration),
   );
 
   // The Phase 2J catalog WRITE surface. It authorizes catalog.author / catalog.publish against the
   // target product's brand before any privileged database access.
   // One Storage signer for every server-chosen media destination (product media + storefront hero).
   // It returns null when Storage is unreachable, which the contract models as uploadUrl: null.
-  const mediaUploadSigner = createSupabaseMediaUploadSigner(supabaseConfiguration);
+  const mediaUploadSigner = createMediaUploadSigner(environment);
   const catalogManagementService = new CatalogManagementService(
     authorizationService,
-    createSupabaseCatalogWriteRepository(supabaseConfiguration),
+    createPostgresCatalogWriteRepository(databaseConfiguration),
     mediaUploadSigner,
   );
 
   // The public Storefront read surface over the DB-enforced published-only boundary.
   const storefrontCatalogService = new StorefrontCatalogService(
-    createSupabaseStorefrontCatalogRepository(supabaseConfiguration),
+    createPostgresStorefrontCatalogRepository(databaseConfiguration),
   );
 
   // Collections: tenant-wide merchandising groupings. The management surface authorizes catalog.author
   // tenant-wide; the public surface reads the DB-enforced published-only collection boundary.
   const collectionManagementService = new CollectionManagementService(
     authorizationService,
-    createSupabaseCollectionRepository(supabaseConfiguration),
+    createPostgresCollectionRepository(databaseConfiguration),
   );
   const storefrontCollectionService = new StorefrontCollectionService(
-    createSupabaseStorefrontCollectionRepository(supabaseConfiguration),
+    createPostgresStorefrontCollectionRepository(databaseConfiguration),
   );
   // Categories: tenant-wide taxonomy (catalog.author) plus the published-only public list.
   const categoryService = new CategoryService(
     authorizationService,
-    createSupabaseCategoryRepository(supabaseConfiguration),
+    createPostgresCategoryRepository(databaseConfiguration),
   );
   // Vendors (SDK 0.50): the labels the tenant sells, shown as "Brand" (catalog.author + public list).
   const vendorService = new VendorService(
     authorizationService,
-    createSupabaseVendorRepository(supabaseConfiguration),
+    createPostgresVendorRepository(databaseConfiguration),
   );
 
   // Storefront email sign-ups: public subscribe + management list (orders.read).
   const subscriberService = new SubscriberService(
-    createSupabaseSubscriberRepository(supabaseConfiguration),
+    createPostgresSubscriberRepository(databaseConfiguration),
   );
 
   const inventoryReadService = new InventoryReadService(
-    createSupabaseInventoryReadRepository(supabaseConfiguration),
+    createPostgresInventoryReadRepository(databaseConfiguration),
   );
 
   // The Phase 2G inventory WRITE surface. It authorizes every command against the target inventory
   // location(s) via the shared authorization service before any privileged database access.
   const inventoryService = new InventoryService(
     authorizationService,
-    createSupabaseInventoryRepository(supabaseConfiguration),
+    createPostgresInventoryRepository(databaseConfiguration),
   );
 
   const orderService = new OrderService(
     authorizationService,
-    createSupabaseOrdersRepository(supabaseConfiguration),
+    createPostgresOrdersRepository(databaseConfiguration),
   );
   const fulfillmentService = new FulfillmentService(
     authorizationService,
-    createSupabaseFulfillmentRepository(supabaseConfiguration),
+    createPostgresFulfillmentRepository(databaseConfiguration),
   );
   // SDK 0.71: manager approvals at the till (over-limit discounts, returns when the business asks).
   const posApprovalService = new PosApprovalService(
     authorizationService,
-    createSupabasePosSaleRepository(supabaseConfiguration),
-    createPosApprovalRepository(supabaseConfiguration),
+    createPostgresPosSaleRepository(databaseConfiguration),
+    createPosApprovalRepository(databaseConfiguration),
     // SDK 0.79: a manager may approve with their till PIN (same check and lockout as signing in).
     (username, pin) => posAuthService.reauthenticate(username, pin),
   );
   const returnsService = new ReturnsService(
     authorizationService,
-    createReturnsRepository(supabaseConfiguration),
+    createReturnsRepository(databaseConfiguration),
     posApprovalService,
   );
-  const ordersReadRepository = createSupabaseOrdersReadRepository(supabaseConfiguration);
+  const ordersReadRepository = createPostgresOrdersReadRepository(databaseConfiguration);
   const ordersReadService = new OrdersReadService(
     ordersReadRepository,
     orderService,
@@ -205,16 +205,16 @@ export function createManagementApiBoundary(
     ordersReadRepository,
   );
   const customersReadService = new CustomersReadService(
-    createSupabaseCustomersReadRepository(supabaseConfiguration),
+    createPostgresCustomersReadRepository(databaseConfiguration),
   );
   const customersArService = new CustomersArService(
     authorizationService,
-    createSupabaseCustomersArRepository(supabaseConfiguration),
+    createPostgresCustomersArRepository(databaseConfiguration),
   );
   const posSaleService = new PosSaleService(
     authorizationService,
-    createSupabasePosSaleRepository(supabaseConfiguration),
-    createSupabaseOrdersRepository(supabaseConfiguration),
+    createPostgresPosSaleRepository(databaseConfiguration),
+    createPostgresOrdersRepository(databaseConfiguration),
     posApprovalService,
   );
 
@@ -222,14 +222,14 @@ export function createManagementApiBoundary(
   // (login rejects with a clear config error) when POS_AUTH_SIGNING_KEY is unset.
   const posAuthService = new PosAuthService(
     authorizationService,
-    createPosAuthRepository(supabaseConfiguration),
+    createPosAuthRepository(databaseConfiguration),
     posAuthSigningConfiguration,
     accountRepository,
   );
   const offlinePosService = new OfflinePosService(
     authorizationService,
-    createSupabasePosSaleRepository(supabaseConfiguration),
-    createSupabaseOfflinePosRepository(supabaseConfiguration),
+    createPostgresPosSaleRepository(databaseConfiguration),
+    createPostgresOfflinePosRepository(databaseConfiguration),
     null, // retired OFFLINE_PIN_KEK slot (ignored)
     (username, pin) => posAuthService.reauthenticate(username, pin),
     readOfflineCachedVouchersEnabled(environment),
@@ -240,10 +240,10 @@ export function createManagementApiBoundary(
     contextResolver,
     shopSetupService: new ShopSetupService(
       authorizationService,
-      createSettingsRepository(supabaseConfiguration),
+      createSettingsRepository(databaseConfiguration),
     ),
     businessSetupService: new BusinessSetupService(
-      createBusinessSetupRepository(supabaseConfiguration),
+      createBusinessSetupRepository(databaseConfiguration),
       {
         isValid: (key) => verifyActivationKey(key) !== null,
         activate: (key) => {
@@ -254,7 +254,7 @@ export function createManagementApiBoundary(
     accountService: new AccountService(authorizationService, accountRepository),
     // SDK 0.76: Admin Mobile phones that get new-order alerts.
     pushDeviceService: new PushDeviceService(
-      createSupabasePushDeviceRepository(supabaseConfiguration),
+      createPostgresPushDeviceRepository(databaseConfiguration),
     ),
     identityMembershipResolver,
     contextService,
@@ -269,14 +269,14 @@ export function createManagementApiBoundary(
     // Phase 4 after purchase: public tracking + return requests, staff decisions.
     afterPurchaseService: new AfterPurchaseService(
       authorizationService,
-      createSupabaseAfterPurchaseRepository(supabaseConfiguration),
+      createPostgresAfterPurchaseRepository(databaseConfiguration),
     ),
     inventoryReadService,
     inventoryService,
     // ADR-042 Website/POS channel stock (read + initialize + admin split). Enforcement is not reachable here.
     inventoryChannelService: new InventoryChannelService(
       authorizationService,
-      createSupabaseInventoryChannelRepository(supabaseConfiguration),
+      createPostgresInventoryChannelRepository(databaseConfiguration),
     ),
     ordersReadService,
     onlineOrderOperationsService,
@@ -285,53 +285,53 @@ export function createManagementApiBoundary(
     returnsService,
     suppliersService: new SuppliersService(
       authorizationService,
-      createSuppliersRepository(supabaseConfiguration),
+      createSuppliersRepository(databaseConfiguration),
     ),
     staffService: new StaffService(
       authorizationService,
-      createStaffRepository(supabaseConfiguration),
+      createStaffRepository(databaseConfiguration),
     ),
     attendanceService: new AttendanceService(
       authorizationService,
-      createAttendanceRepository(supabaseConfiguration),
+      createAttendanceRepository(databaseConfiguration),
     ),
     // Storefront merchandising: catalog sales (promotions.* permissions) and home-page content
     // (catalog.author), plus the public content read.
     merchandisingService: new MerchandisingService(
       authorizationService,
-      createMerchandisingRepository(supabaseConfiguration),
+      createMerchandisingRepository(databaseConfiguration),
       mediaUploadSigner,
     ),
     promotionsService: new PromotionsService(
       authorizationService,
-      createPromotionsRepository(supabaseConfiguration),
+      createPromotionsRepository(databaseConfiguration),
     ),
     reportingService: new ReportingService(
       authorizationService,
-      createReportingRepository(supabaseConfiguration),
+      createReportingRepository(databaseConfiguration),
     ),
     settingsService: new SettingsService(
       authorizationService,
-      createSettingsRepository(supabaseConfiguration),
+      createSettingsRepository(databaseConfiguration),
     ),
     posSaleService,
     // Till cash drawer shifts: opening/closing counts and the expected-vs-counted report.
     cashShiftService: new CashShiftService(
       authorizationService,
-      createSupabasePosSaleRepository(supabaseConfiguration),
-      createCashShiftRepository(supabaseConfiguration),
+      createPostgresPosSaleRepository(databaseConfiguration),
+      createCashShiftRepository(databaseConfiguration),
     ),
     posApprovalService,
     // SDK 0.79: refused deliveries, courier details, shop expenses, the activity report.
     shopOperationsService: new ShopOperationsService(
       authorizationService,
-      createShopOperationsRepository(supabaseConfiguration),
+      createShopOperationsRepository(databaseConfiguration),
       ordersReadService,
     ),
     // SDK 0.71: database backups into the owner's folder (manual + daily, see instrumentation.ts).
     backupService: new BackupService(
       authorizationService,
-      createBackupRepository(supabaseConfiguration),
+      createBackupRepository(databaseConfiguration),
     ),
     offlinePosService,
     posAuthService,

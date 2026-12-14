@@ -31,7 +31,7 @@ The main implementation files are:
 - `src/authorization/context-resolver.ts`: maps verified provenance to current internal state.
 - `src/authorization/authorization-service.ts`: evaluates Permission, assignment-coupled scope,
   and resource ownership and creates an opaque operation proof.
-- `src/authorization/supabase-authorization-repository.ts`: private, read-only authorization-state
+- `src/authorization/postgres-authorization-repository.ts`: private, read-only authorization-state
   adapter around the service-role client.
 - `src/authorization/role-governance.ts`: protected-role mutation guard.
 
@@ -144,7 +144,7 @@ before a privileged business operation.
 
 ## Privileged database boundary
 
-Supabase `service_role` bypasses RLS and is never authorization. The production adapter keeps its
+The `service_role` bypasses RLS and is never authorization. The production adapter keeps its
 client private, exposes no generic query or mutation method, and permits only current
 authorization-state reads and `tenant_id` owner lookups. These narrow reads are necessary to
 establish authorization and return no business payload.
@@ -215,7 +215,7 @@ provisioning/support diagnosis without enabling anonymous binding enumeration.
 
 Run `pnpm test:authorization` for deterministic tests using verifier doubles and an in-memory
 repository. Run `pnpm test:authorization:integration` for the actual service-role adapter against
-a reset local Supabase API stack. The integration runner captures its local service key without
+a fresh isolated database. The integration runner captures its local service key without
 printing it, applies test-only fixtures outside migration history, and always stops the stack
 without backup. Controlled constraint bypasses exist only in that disposable database to prove
 that duplicate, missing-related-row, invalid tenant-scope-target, partial-Permission, and malformed

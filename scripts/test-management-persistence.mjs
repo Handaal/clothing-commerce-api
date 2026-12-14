@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
-const testFile = join(repositoryRoot, "supabase", "tests", "phase_2f_management_persistence.sql");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
+const testFile = join(repositoryRoot, "database", "tests", "phase_2f_management_persistence.sql");
 const expectedAssertionCount = 5;
 // Unique disposable rt-<32hex> container owned by this run (tmpfs, no published port).
 const containerName = `rt-${randomBytes(16).toString("hex")}`;
@@ -108,14 +108,14 @@ function applyMigrations(cycle) {
   }
 }
 
-function createSupabaseRoleFixtures() {
+function createRoleFixtures() {
   runPsql(
     [
       "create role anon nologin noinherit;",
       "create role authenticated nologin noinherit;",
       "create role service_role nologin noinherit bypassrls;",
     ].join("\n"),
-    "[setup] created local Supabase role fixtures",
+    "[setup] created the database roles",
   );
 }
 
@@ -175,7 +175,7 @@ try {
   process.stdout.write(`Started PostgreSQL container ${start.stdout.trim()}\n`);
 
   waitForPostgres();
-  createSupabaseRoleFixtures();
+  createRoleFixtures();
 
   for (let cycle = 1; cycle <= 2; cycle += 1) {
     applyMigrations(cycle);

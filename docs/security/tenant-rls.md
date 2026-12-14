@@ -17,8 +17,8 @@ AccessScope coverage. Phase 1D application services enforce the implemented staf
 workflow-specific business decisions remain later work.
 
 The implementation is owned by the append-only Phase 1C-B migrations in
-`supabase/migrations/`. Security integration tests live in
-`supabase/tests/phase_1c_b_tenant_rls.test.sql` and run through the repository-pinned Supabase CLI.
+`database/migrations/`. Security integration tests live in
+`database/tests/phase_1c_b_tenant_rls.test.sql` and run through the isolated database runner.
 
 ## Request-context trust boundary
 
@@ -45,7 +45,7 @@ must occur only after this boundary. Never populate these top-level claims from 
 identity metadata.
 Never treat client headers, URL values, request bodies, or other client-provided UserIdentity/Tenant
 values as authority. Signed claims must come from an approved trusted issuer. Local tests simulate
-the PostgREST request setting directly; this is test infrastructure, not a client-controlled
+the request setting directly; this is test infrastructure, not a client-controlled
 production API.
 
 Missing claims, malformed JSON, invalid UUID text, unknown Tenant IDs, and inactive Memberships all
@@ -95,16 +95,16 @@ The Membership lookup uses the existing unique index on `(tenant_id, user_identi
 `status` to a second index would be redundant because at most one row can match those two leading
 columns. No speculative policy index is added.
 
-Only the Supabase `authenticated` role receives schema/function use. The fast PostgreSQL runner
-creates non-login role fixtures before applying migrations so explicit Supabase policy targets can
-be constructed without pretending to test Supabase authentication behavior.
+Only the `authenticated` role receives schema/function use. The fast PostgreSQL runner
+creates non-login role fixtures before applying migrations so explicit policy targets can
+be constructed without pretending to test authentication behavior.
 
 ## Table policy matrix
 
 All 18 foundational tables and all 11 Phase 2A catalog tables have RLS enabled. The foundational
 17 SELECT policies and catalog 11 SELECT policies explicitly target `authenticated`, rather than
 targeting `PUBLIC` and repeating a database-role predicate. RLS is not forced because
-migrations, backups, maintenance, and the Supabase service role require an explicit privileged
+migrations, backups, maintenance, and the service role require an explicit privileged
 path; `FORCE ROW LEVEL SECURITY` would not constrain roles with `BYPASSRLS` in any case.
 
 | Table                             | Authenticated SELECT                         | INSERT | UPDATE | DELETE | Reason                                    |
@@ -156,8 +156,8 @@ legitimate consumer and could bypass the application's brand/branch scope semant
 holds `SELECT` on `orders`/`order_lines` (none on `order_number_sequences`) and `EXECUTE` on the
 sanctioned `orders_private` functions only — it has no direct DML. All writes run as the non-login
 `orders_writer` role inside the SECURITY DEFINER functions, mirroring the Phase 2B/2C inventory
-boundary. The `orders_private` schema is exposed to PostgREST for the service-role RPC calls; the
-function EXECUTE grants, not schema exposure, are the boundary. Future storefront customer access must
+boundary. The function EXECUTE grants are the
+boundary. Future storefront customer access must
 use a controlled application API, never broadened `anon`/`authenticated` policies.
 
 ## Phase 2E fulfillment tables
@@ -206,7 +206,7 @@ operation before privileged business data access.
 
 ## Service-role and owner behavior
 
-Supabase `service_role` receives explicit foundational-table DML privileges and, because it has
+The `service_role` receives explicit foundational-table DML privileges and, because it has
 `BYPASSRLS`, can bypass these policies. PostgreSQL table owners also bypass non-forced RLS. This is
 necessary for migrations and controlled server/maintenance operations, but it is not authorization.
 Service/secret keys must stay server-side, and every API or job using privileged access must
@@ -214,7 +214,7 @@ independently validate UserIdentity, Tenant, Membership, Permission, AccessScope
 ownership.
 
 The local tests use the privileged `postgres` role only to create fixtures and temporarily inspect
-metadata. Behavior under the actual Supabase `authenticated` and `anon` roles is tested separately.
+metadata. Behavior under the actual The `authenticated` and `anon` roles is tested separately.
 No production or cloud credential is stored or required.
 
 ## Safe modification and testing
@@ -235,10 +235,10 @@ pnpm test:catalog:rls
 ```
 
 The persistence commands check portable foundational and catalog structure. The RLS commands
-verify the approved 87- and 43-assertion plans, reset the supported local Supabase stack, execute
-pgTAP policy tests as Supabase roles, and remove disposable local data. Operational setup and
+verify the approved 87- and 43-assertion plans, reset the isolated database, execute
+pgTAP policy tests as database roles, and remove disposable local data. Operational setup and
 troubleshooting are documented in
-[Supabase local development](../development/supabase-local.md).
+[the local database](../development/database.md).
 
 ## Phase 1D closure and remaining limitations
 

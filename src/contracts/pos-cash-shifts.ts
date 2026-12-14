@@ -16,8 +16,8 @@ import { ReportPeriodSchema } from "./management/reporting";
  * Expected cash = opening count + cash the cashier kept from their POS sales during the shift + cash they
  * took at a till for customer balances − cash they handed back at a till for returns. Difference =
  * counted − expected (positive: over, negative: short). Both are worked out when read, so late offline
- * sales still count. A shift must end with its business day: still open after `businessDayEndsAt`, it is
- * `overdue`.
+ * sales still count. A shift must end with its business day, or earlier when the business set a shift length
+ * (SDK 0.80): still open after `endsAt`, it is `overdue`.
  *
  * SDK 0.71 (copied from Modar): a running `shiftNumber` per business; cash in / cash out during a shift
  * (`PUT /pos/cash-shifts/{shiftId}/movements/{movementId}`) counted in the expected cash; and a `summary`
@@ -104,9 +104,14 @@ export const CashShiftSchema = z.object({
   branchName: z.string(),
   currency: CurrencySchema,
   status: CashShiftStatusSchema,
-  /** End of the business day the shift started in; the shift must be ended by then. */
+  /** End of the business day the shift started in. */
   businessDayEndsAt: IsoDateTimeSchema.optional(),
-  /** Still open after the end of its business day. */
+  /**
+   * When the shift must be ended: its length (`shiftDurationHours`), never past its business day. Follows the
+   * current settings (SDK 0.80; older servers omit it).
+   */
+  endsAt: IsoDateTimeSchema.optional(),
+  /** Still open after `endsAt`. */
   overdue: z.boolean().default(false),
   openedAt: IsoDateTimeSchema,
   openedByMembershipId: z.uuid(),
@@ -136,7 +141,15 @@ export const CashShiftSchema = z.object({
 });
 export type CashShift = z.infer<typeof CashShiftSchema>;
 
-export const CurrentCashShiftResponseSchema = z.object({ shift: CashShiftSchema.nullable() });
+export const CurrentCashShiftResponseSchema = z.object({
+  /** The cashier's open shift. */
+  shift: CashShiftSchema.nullable(),
+  /**
+   * With no open shift: the shift the cashier already worked and ended in the current business day, on any
+   * till (SDK 0.80). A till in a business with `oneShiftPerDay` does not start another one.
+   */
+  endedToday: CashShiftSchema.nullable().default(null),
+});
 export type CurrentCashShiftResponse = z.infer<typeof CurrentCashShiftResponseSchema>;
 
 export const CashShiftReportResponseSchema = z.object({

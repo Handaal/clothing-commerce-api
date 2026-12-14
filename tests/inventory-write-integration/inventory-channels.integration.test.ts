@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AuthorizationContextResolver } from "../../src/authorization/context-resolver";
 import { AuthorizationService } from "../../src/authorization/authorization-service";
 import { AuthorizationError } from "../../src/authorization/errors";
-import { createSupabaseAuthorizationRepository } from "../../src/authorization/supabase-authorization-repository";
+import { createPostgresAuthorizationRepository } from "../../src/authorization/postgres-authorization-repository";
 import type { VerifiedExternalIdentity } from "../../src/authorization/model";
 import type { ExternalIdentityVerifier } from "../../src/authentication/external-identity";
 import {
@@ -21,16 +21,15 @@ import {
 } from "../../src/http/management-route";
 import { InventoryChannelService } from "../../src/inventory/channel-service";
 import { InventoryService } from "../../src/inventory/inventory-service";
-import { createSupabaseInventoryChannelRepository } from "../../src/inventory/supabase-inventory-channel-repository";
-import { createSupabaseInventoryRepository } from "../../src/inventory/supabase-inventory-repository";
+import { createPostgresInventoryChannelRepository } from "../../src/inventory/postgres-inventory-channel-repository";
+import { createPostgresInventoryRepository } from "../../src/inventory/postgres-inventory-repository";
 
-// ADR-042 admin split API against the real database (disposable rt-<hex> stack, real PostgREST + RPCs).
-const url = process.env.MGMT_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.MGMT_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
-  throw new Error("MGMT_TEST_SUPABASE_URL and MGMT_TEST_SUPABASE_SERVICE_ROLE_KEY are required.");
+// ADR-042 admin split API against the real database (disposable rt-<hex> stack, real functions).
+const databaseUrl = process.env.MGMT_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("MGMT_TEST_DATABASE_URL is required.");
 }
-const config = { url, serviceRoleKey };
+const config = { databaseUrl };
 
 const TG = "f2900001-0000-4000-8000-000000000001";
 const LGB = "f2900005-0000-4000-8000-0000000000e2";
@@ -49,14 +48,14 @@ let channels: InventoryChannelService;
 let inventory: InventoryService;
 
 beforeAll(() => {
-  const authRepository = createSupabaseAuthorizationRepository(config);
+  const authRepository = createPostgresAuthorizationRepository(config);
   contextResolver = new AuthorizationContextResolver(new FakeVerifier(), authRepository);
   const authorizationService = new AuthorizationService(authRepository);
   channels = new InventoryChannelService(
     authorizationService,
-    createSupabaseInventoryChannelRepository(config),
+    createPostgresInventoryChannelRepository(config),
   );
-  inventory = new InventoryService(authorizationService, createSupabaseInventoryRepository(config));
+  inventory = new InventoryService(authorizationService, createPostgresInventoryRepository(config));
 });
 
 function headers(subject: string, idempotencyKey?: string): Headers {

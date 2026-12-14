@@ -51,6 +51,8 @@ export const BackupStatusSchema = z.object({
 });
 export type BackupStatus = z.infer<typeof BackupStatusSchema>;
 
+const ShiftDurationHoursSchema = z.number().int().min(1).max(23).nullable();
+
 export const BusinessSettingsSchema = z.object({
   id: Uuid,
   slug: z.string(),
@@ -73,6 +75,13 @@ export const BusinessSettingsSchema = z.object({
    * whole business days and a cashier's shift must end with its business day. 0 = calendar day.
    */
   businessDayStartHour: z.number().int().min(0).max(23).default(0),
+  /**
+   * SDK 0.80: how many hours a cashier's shift lasts from its opening (1–23). It never runs past its business
+   * day. null = until the business day ends.
+   */
+  shiftDurationHours: ShiftDurationHoursSchema.default(null),
+  /** SDK 0.80: each cashier works one shift per business day; false = as many as they need. */
+  oneShiftPerDay: z.boolean().default(false),
   /**
    * SDK 0.71: the biggest instant discount (percent of the basket) a cashier without promotions.manage may
    * give at the till without a manager's approval. 100 = no limit.
@@ -99,6 +108,8 @@ export const UpdateBusinessRequestSchema = z
     defaultCurrency: CurrencySchema,
     lowStockThreshold: z.number().int().min(1).max(1000),
     businessDayStartHour: z.number().int().min(0).max(23),
+    shiftDurationHours: ShiftDurationHoursSchema,
+    oneShiftPerDay: z.boolean(),
     cashierDiscountLimitPercent: z.number().int().min(0).max(100),
     requireRefundApproval: z.boolean(),
     backup: z

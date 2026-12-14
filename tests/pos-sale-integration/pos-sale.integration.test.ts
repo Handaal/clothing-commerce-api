@@ -1,5 +1,5 @@
 import { ReceiptDesignSchema } from "../../src/contracts";
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { AuthorizationContextResolver } from "../../src/authorization/context-resolver";
@@ -10,15 +10,16 @@ import type { ExternalIdentityVerifier } from "../../src/authentication/external
 import {
   CreatePosSaleRequestSchema,
   CreatePosSaleResponseSchema,
+  OrderDetailResponseSchema,
   PosContextResponseSchema,
   RecordCustomerPaymentRequestSchema,
   RecordCustomerPaymentResponseSchema,
   CustomerDuesResponseSchema,
 } from "../../src/contracts";
-import { CustomersArService, createSupabaseCustomersArRepository } from "../../src/customers";
+import { CustomersArService, createPostgresCustomersArRepository } from "../../src/customers";
 import { CustomerPathSchema } from "../../src/management/request";
 import { FulfillmentService } from "../../src/fulfillments/fulfillment-service";
-import { createSupabaseFulfillmentRepository } from "../../src/fulfillments/supabase-fulfillment-repository";
+import { createPostgresFulfillmentRepository } from "../../src/fulfillments/postgres-fulfillment-repository";
 import {
   managementOptionsResponse,
   runTenantManagementRoute,
@@ -26,20 +27,17 @@ import {
 } from "../../src/http/management-route";
 import { OrdersReadService } from "../../src/orders/orders-read-service";
 import { OrderService } from "../../src/orders/order-service";
-import { createSupabaseOrdersReadRepository } from "../../src/orders/supabase-orders-read-repository";
-import { createSupabaseOrdersRepository } from "../../src/orders/supabase-orders-repository";
+import { createPostgresOrdersReadRepository } from "../../src/orders/postgres-orders-read-repository";
+import { createPostgresOrdersRepository } from "../../src/orders/postgres-orders-repository";
 import { PosSaleService } from "../../src/pos/pos-sale-service";
-import { createSupabasePosSaleRepository } from "../../src/pos/supabase-pos-sale-repository";
+import { createPostgresPosSaleRepository } from "../../src/pos/postgres-pos-sale-repository";
 
-const url = process.env.POS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
-  throw new Error("POS_TEST_SUPABASE_URL and POS_TEST_SUPABASE_SERVICE_ROLE_KEY are required.");
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("POS_TEST_DATABASE_URL is required.");
 }
-const config = { url, serviceRoleKey };
-const admin = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const config = { databaseUrl };
+const admin = createTestDatabase(databaseUrl);
 
 const TENANT = "2a000001-0000-4000-8000-000000000001";
 const FOREIGN_TENANT = "2a000001-0000-4000-8000-000000000002";
@@ -62,23 +60,23 @@ let managementOrders: OrdersReadService;
 let customersAr: CustomersArService;
 
 beforeAll(async () => {
-  const { createSupabaseAuthorizationRepository } =
-    await import("../../src/authorization/supabase-authorization-repository");
-  const authorizationRepository = createSupabaseAuthorizationRepository(config);
+  const { createPostgresAuthorizationRepository } =
+    await import("../../src/authorization/postgres-authorization-repository");
+  const authorizationRepository = createPostgresAuthorizationRepository(config);
   resolver = new AuthorizationContextResolver(new FakeVerifier(), authorizationRepository);
   const authorization = new AuthorizationService(authorizationRepository);
-  const orderRepository = createSupabaseOrdersRepository(config);
+  const orderRepository = createPostgresOrdersRepository(config);
   sales = new PosSaleService(
     authorization,
-    createSupabasePosSaleRepository(config),
+    createPostgresPosSaleRepository(config),
     orderRepository,
   );
   managementOrders = new OrdersReadService(
-    createSupabaseOrdersReadRepository(config),
+    createPostgresOrdersReadRepository(config),
     new OrderService(authorization, orderRepository),
-    new FulfillmentService(authorization, createSupabaseFulfillmentRepository(config)),
+    new FulfillmentService(authorization, createPostgresFulfillmentRepository(config)),
   );
-  customersAr = new CustomersArService(authorization, createSupabaseCustomersArRepository(config));
+  customersAr = new CustomersArService(authorization, createPostgresCustomersArRepository(config));
 });
 
 function httpRequest(
@@ -260,6 +258,8 @@ describe.sequential("Connected POS Sale V1 real HTTP boundary", () => {
           receipt: ReceiptDesignSchema.parse({}),
           // SDK 0.71 shop settings, at their defaults for the seeded tenant.
           businessDayStartHour: 0,
+          shiftDurationHours: null,
+          oneShiftPerDay: false,
           cashierDiscountLimitPercent: 100,
           requireRefundApproval: false,
           timezone: "UTC",
@@ -302,6 +302,8 @@ describe.sequential("Connected POS Sale V1 real HTTP boundary", () => {
           receipt: ReceiptDesignSchema.parse({}),
           // SDK 0.71 shop settings, at their defaults for the seeded tenant.
           businessDayStartHour: 0,
+          shiftDurationHours: null,
+          oneShiftPerDay: false,
           cashierDiscountLimitPercent: 100,
           requireRefundApproval: false,
           timezone: "UTC",
@@ -553,5 +555,35 @@ describe.sequential("Connected POS installment sale and customer A/R", () => {
         }),
       ]),
     );
+  });
+
+  it("opens an order whose first payment is a card, InstaPay or wallet", async () => {
+    for (const method of ["card", "instapay", "wallet"] as const) {
+      const request = httpRequest("pos-full", TENANT, "/api/v1/pos/sales", {
+        key: `sale-paid-by-${method}`,
+        body: {
+          registerId: REGISTER,
+          expectedTotalMinor: 2500,
+          tenders: [{ method, amountMinor: 2500 }],
+          lines: [{ variantId: VARIANT, quantity: 1 }],
+        },
+      });
+      const sale = await json(
+        await runTenantManagementWriteRoute({
+          request,
+          contextResolver: resolver,
+          requestSchema: CreatePosSaleRequestSchema,
+          responseSchema: CreatePosSaleResponseSchema,
+          handler: ({ context, body, idempotencyKey }) =>
+            sales.createSale(context, body, idempotencyKey),
+        }),
+      );
+      const orderId = (sale.order as Record<string, unknown>).id as string;
+      const context = await resolver.resolve({ request, requestedTenantId: TENANT });
+      const detail = OrderDetailResponseSchema.parse(
+        await managementOrders.getOrder(context, orderId),
+      );
+      expect(detail.commerce?.payment).toMatchObject({ method, amountMinor: 2500 });
+    }
   });
 });

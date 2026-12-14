@@ -31,12 +31,12 @@ this page is the operating guide.
 
 | File                                                                       | Role                                                        |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `supabase/migrations/20261114140000_inventory_channel_stock_pools.sql`     | Tables, triggers, functions, privileges                     |
-| `supabase/tests/phase_3a_inventory_channels_persistence.sql`               | Invariant, isolation, shadow/enforced, privilege assertions |
+| `database/migrations/20261114140000_inventory_channel_stock_pools.sql`     | Tables, triggers, functions, privileges                     |
+| `database/tests/phase_3a_inventory_channels_persistence.sql`               | Invariant, isolation, shadow/enforced, privilege assertions |
 | `scripts/test-inventory-channels-persistence.mjs`                          | Disposable-container runner                                 |
 | `src/contracts/management/inventory-channels.ts`                           | Zod transport contracts (OpenAPI + SDK source)              |
 | `src/inventory/channel-service.ts`                                         | Authorization + validation (application service)            |
-| `src/inventory/supabase-inventory-channel-repository.ts`                   | RPC adapter, SQLSTATE → stable error mapping                |
+| `src/inventory/postgres-inventory-channel-repository.ts`                   | RPC adapter, SQLSTATE → stable error mapping                |
 | `app/api/v1/inventory/channels/**`                                         | Route handlers                                              |
 | `tests/inventory/channel-service.test.ts`                                  | Unit tests                                                  |
 | `tests/inventory-write-integration/inventory-channels.integration.test.ts` | HTTP boundary against a real isolated database              |

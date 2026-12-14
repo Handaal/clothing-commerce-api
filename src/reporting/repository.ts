@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import {
   InventoryReportResponseSchema,
@@ -86,7 +86,7 @@ function withCursor(raw: unknown): unknown {
 }
 
 export class ReportingRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
 
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
@@ -304,10 +304,6 @@ export class ReportingRepository {
   }
 }
 
-export function createReportingRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new ReportingRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createReportingRepository(configuration: DatabaseConfiguration) {
+  return new ReportingRepository(createDatabaseClient(configuration));
 }

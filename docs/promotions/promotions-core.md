@@ -25,7 +25,7 @@ for the pre-existing pricing snapshot model this extends.
   minimum basket subtotal, maximum discount cap, start/end window, channel (`pos`/`online`), brand,
   branch, global redemption cap.
 
-## Schema (`supabase/migrations/20260924180000_create_promotions.sql`)
+## Schema (`database/migrations/20260924180000_create_promotions.sql`)
 
 | Table                    | Ownership                         | Mutability                                                                                                                           |
 | ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -43,7 +43,7 @@ deny-by-default; `service_role` gets SELECT + the non-consuming `evaluate` RPC o
 Persisted lifecycle is only `active`/`inactive`. **Scheduled / expired / exhausted are derived** from
 window and redemption counts, never stored.
 
-## Engine (`supabase/migrations/20260924180100_create_promotion_evaluation.sql`)
+## Engine (`database/migrations/20260924180100_create_promotion_evaluation.sql`)
 
 - `promotions_private.evaluate(tenant, channel, currency, brand, branch, lines, code) → jsonb` —
   **non-consuming, deterministic.** Scores every eligible automatic promotion plus the entered code's
@@ -68,7 +68,7 @@ serialize on the promotion/code row locks: the final voucher has exactly one win
 redemption that just exhausted a promotion surfaces `PR409` so the client re-quotes. Any failure in the
 placement transaction rolls back the redemption — no orphan.
 
-## Returns net basis (`supabase/migrations/20260924180200_returns_net_refund_basis.sql`)
+## Returns net basis (`database/migrations/20260924180200_returns_net_refund_basis.sql`)
 
 `returns_private.accept_return` now refunds the **net** per-unit amount
 (`line_total_minor − allocated_discount`) using the same largest-remainder unit ordering (see ADR-037).
@@ -79,7 +79,7 @@ Returns behavior changed.
 ## Validation
 
 `pnpm test:promotions:persistence` (`scripts/test-promotions-persistence.mjs`,
-`supabase/tests/phase_2p_promotions_persistence.sql`) applies every migration **twice** from an empty
+`database/tests/phase_2p_promotions_persistence.sql`) applies every migration **twice** from an empty
 schema and runs 39 money invariants: percentage floor, fixed clamp, max cap, minimum basket,
 channel/brand/window gates, variant scope, largest-remainder allocation, best-eligible-saving selection,
 both tie-breaks, redemption accounting identity, adjustment immutability, global/voucher exhaustion, the

@@ -20,8 +20,7 @@ export {
   type TransferInventoryInput,
 } from "./model";
 export {
-  createSupabaseInventoryRepository,
-  SupabaseInventoryRepository,
-  type SupabaseInventoryRepositoryConfiguration,
-} from "./supabase-inventory-repository";
+  createPostgresInventoryRepository,
+  PostgresInventoryRepository,
+} from "./postgres-inventory-repository";
 export type { InventoryRepository } from "./repository";

@@ -41,6 +41,9 @@ describe("Settings SDK", () => {
     expect(await client.getBusinessSettings()).toEqual({
       ...business,
       businessDayStartHour: 0,
+      // SDK 0.80 defaults: a shift lasts until the business day ends, as many shifts as needed.
+      shiftDurationHours: null,
+      oneShiftPerDay: false,
       // SDK 0.71 defaults: no cashier discount limit, no refund approval, backups off.
       cashierDiscountLimitPercent: 100,
       requireRefundApproval: false,
@@ -51,6 +54,8 @@ describe("Settings SDK", () => {
       taxIdentifier: "TAX-1",
       lowStockThreshold: 4,
       businessDayStartHour: 6,
+      shiftDurationHours: 8,
+      oneShiftPerDay: true,
       idempotencyKey: "biz",
     });
     const [path, init] = fetcher.mock.calls[1];
@@ -60,6 +65,8 @@ describe("Settings SDK", () => {
       taxIdentifier: "TAX-1",
       lowStockThreshold: 4,
       businessDayStartHour: 6,
+      shiftDurationHours: 8,
+      oneShiftPerDay: true,
     });
     expect(headersOf(init).get("Idempotency-Key")).toBe("biz");
     expect(headersOf(init).get("X-Tenant-Id")).toBe(id);

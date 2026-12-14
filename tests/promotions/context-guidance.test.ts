@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createDatabaseClient } from "../../src/database";
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthorizationService } from "../../src/authorization";
@@ -67,7 +67,9 @@ describe("Promotion /me/context capability guidance", () => {
     ]);
     expect(promotionCapabilities(context)).toEqual({ canRead: false, canManage: false });
 
-    const repository = new PromotionsRepository(createClient("https://example.test", "test-key"));
+    const repository = new PromotionsRepository(
+      createDatabaseClient({ databaseUrl: "postgresql://localhost/never-opened" }),
+    );
     const create = vi.spyOn(repository, "create");
     const service = new PromotionsService(
       new AuthorizationService(new StubResourceRepository(new Map())),

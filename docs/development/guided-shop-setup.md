@@ -55,7 +55,7 @@ within a minute.
 
 ## Validation
 
-`pnpm test:setup` owns a disposable Supabase project. Unit and UI tests cover the stage bodies, versioned
+`pnpm test:setup` owns a disposable database. Unit and UI tests cover the stage bodies, versioned
 saves, replay, the 409 reload, blocked accounts, server-checked completion and Arabic text parity. On the
 local machine, create a new empty database with `node .runtime/new-empty-database.mjs` (after
 `.runtime/database.ps1 -Action stop`); it writes a new setup code to `.runtime/SETUP-CODE.txt`. Never reset

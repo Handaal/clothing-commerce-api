@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createAnonymousReader, createTestDatabase } from "../support/test-database";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { AuthorizationContextResolver } from "../../src/authorization/context-resolver";
@@ -28,24 +28,19 @@ import {
   runTenantDeviceWriteRoute,
   runTenantManagementWriteRoute,
 } from "../../src/http/management-route";
-import { createSupabaseOrdersRepository } from "../../src/orders";
+import { createPostgresOrdersRepository } from "../../src/orders";
 import { OfflinePosService } from "../../src/pos/offline-service";
 import { encryptOfflinePin } from "../../src/pos/offline-pin-crypto";
-import { createSupabaseOfflinePosRepository } from "../../src/pos/supabase-offline-pos-repository";
-import { createSupabasePosSaleRepository } from "../../src/pos/supabase-pos-sale-repository";
+import { createPostgresOfflinePosRepository } from "../../src/pos/postgres-offline-pos-repository";
+import { createPostgresPosSaleRepository } from "../../src/pos/postgres-pos-sale-repository";
 
-const url = process.env.POS_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
-const anonKey = process.env.POS_TEST_SUPABASE_ANON_KEY;
-if (!url || !serviceRoleKey || !anonKey)
-  throw new Error("Phase 2I local Supabase environment is required.");
-const config = { url, serviceRoleKey };
-const admin = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
-const anon = createClient(url, anonKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+const anonDatabaseUrl = process.env.POS_TEST_ANON_DATABASE_URL;
+if (!databaseUrl || !anonDatabaseUrl)
+  throw new Error("The disposable offline POS database is required.");
+const config = { databaseUrl };
+const admin = createTestDatabase(databaseUrl);
+const anon = createAnonymousReader(anonDatabaseUrl);
 const TENANT = "2a000001-0000-4000-8000-000000000001";
 const FOREIGN = "2a000001-0000-4000-8000-000000000002";
 const REGISTER = "2a000005-0000-4000-8000-000000000001";
@@ -79,21 +74,21 @@ let resolver: AuthorizationContextResolver;
 let service: OfflinePosService;
 
 beforeAll(async () => {
-  const { createSupabaseAuthorizationRepository } =
-    await import("../../src/authorization/supabase-authorization-repository");
-  const repository = createSupabaseAuthorizationRepository(config);
+  const { createPostgresAuthorizationRepository } =
+    await import("../../src/authorization/postgres-authorization-repository");
+  const repository = createPostgresAuthorizationRepository(config);
   resolver = new AuthorizationContextResolver(new FakeVerifier(), repository);
   service = new OfflinePosService(
     new AuthorizationService(repository),
-    createSupabasePosSaleRepository(config),
-    createSupabaseOfflinePosRepository(config),
+    createPostgresPosSaleRepository(config),
+    createPostgresOfflinePosRepository(config),
     { kek, keyVersion: 1 },
     null,
     false,
     // Offline PIN v2 on: this suite proves enrollment and the bootstrap's unlock authorizations.
     true,
   );
-  void createSupabaseOrdersRepository;
+  void createPostgresOrdersRepository;
 });
 
 function request(subject: string | null, tenant: string, key: string, body: unknown) {

@@ -22,7 +22,7 @@ The manifests are newer than the December 9 handover and several READMEs. The AP
 
 The database has migrations for the described features, including uncommitted delivery/COD and split-refund changes. Their presence does not establish that they have been applied to the shop database. Some filenames carry dates after this review date; they are treated as source artifacts, not evidence of future deployment.
 
-**Evidence:** [SDK manifest](../../packages/sdk/package.json), [SDK client surface](../../packages/sdk/src/index.ts), [API routes](../../app/api/v1), [database migrations](../../supabase/migrations).
+**Evidence:** [SDK manifest](../../packages/sdk/package.json), [SDK client surface](../../packages/sdk/src/index.ts), [API routes](../../app/api/v1), [database migrations](../../database/migrations).
 
 ## 2. Feature availability by channel
 
@@ -85,7 +85,7 @@ The older setup-code and Clerk onboarding descriptions are superseded by the cur
 - Mobile supports optional biometric-assisted sign-in and an app lock on supported phones, with relocking after a minute in the background. Web does not offer the native biometric workflow.
 - Mobile sessions use SecureStore on phones; POS tokens and keys stay in Electron main behind a typed preload bridge. UI visibility is guidance, while API checks remain authoritative.
 
-**Evidence:** [account service](../../src/accounts/service.ts), [POS authentication](../../src/pos/pos-auth-service.ts), [authorization](../../src/authorization), [staff service](../../src/staff/service.ts), [staff removal migration](../../supabase/migrations/20261213120000_delete_deactivated_staff.sql), [Mobile app lock](../../../clothing-commerce-admin-mobile/src/auth/AppLock.tsx).
+**Evidence:** [account service](../../src/accounts/service.ts), [POS authentication](../../src/pos/pos-auth-service.ts), [authorization](../../src/authorization), [staff service](../../src/staff/service.ts), [staff removal migration](../../database/migrations/20261213120000_delete_deactivated_staff.sql), [Mobile app lock](../../../clothing-commerce-admin-mobile/src/auth/AppLock.tsx).
 
 ## 5. Clothing catalog and product lifecycle
 
@@ -201,7 +201,7 @@ Additional durability mechanisms include device keys/credential rotation, immuta
 
 The Review desk combines server conflict information with local command review. Local projected deductions remain until a sufficiently recent server snapshot incorporates the synced event. Failed or reconciled operations remain visible rather than being silently discarded.
 
-**Evidence:** [server offline boundary](../../src/pos/offline-service.ts), [bootstrap policy](../../src/pos/supabase-offline-pos-repository.ts), [offline feature switches](../../src/config/auth-environment.ts), [offline contracts](../../src/contracts/pos.ts), [local acceptance](../../../clothing-commerce-pos/src/main/offline/offline-service.ts), [sync worker](../../../clothing-commerce-pos/src/main/offline/sync-worker.ts), [offline cashier](../../../clothing-commerce-pos/src/renderer/offline/cashier.tsx), [desk availability](../../../clothing-commerce-pos/src/renderer/offline/desk-capabilities.ts).
+**Evidence:** [server offline boundary](../../src/pos/offline-service.ts), [bootstrap policy](../../src/pos/postgres-offline-pos-repository.ts), [offline feature switches](../../src/config/auth-environment.ts), [offline contracts](../../src/contracts/pos.ts), [local acceptance](../../../clothing-commerce-pos/src/main/offline/offline-service.ts), [sync worker](../../../clothing-commerce-pos/src/main/offline/sync-worker.ts), [offline cashier](../../../clothing-commerce-pos/src/renderer/offline/cashier.tsx), [desk availability](../../../clothing-commerce-pos/src/renderer/offline/desk-capabilities.ts).
 
 ## 11. Orders, shipping and COD operations
 
@@ -240,7 +240,7 @@ An “exchange” preference on a customer request is recorded intent, not evide
 
 The split-refund migration and related client changes are local work in this snapshot; application to the shop database and live behavior were not verified in this review.
 
-**Evidence:** [returns contracts](../../src/contracts/management/returns.ts), [returns service](../../src/returns/service.ts), [split-refund migration](../../supabase/migrations/20261216120000_split_payment_refunds.sql), [POS return desk](../../../clothing-commerce-pos/src/renderer/returns/ReturnDesk.tsx), [Mobile refund detail](../../../clothing-commerce-admin-mobile/src/returns/ReturnDetailScreen.tsx).
+**Evidence:** [returns contracts](../../src/contracts/management/returns.ts), [returns service](../../src/returns/service.ts), [split-refund migration](../../database/migrations/20261216120000_split_payment_refunds.sql), [POS return desk](../../../clothing-commerce-pos/src/renderer/returns/ReturnDesk.tsx), [Mobile refund detail](../../../clothing-commerce-admin-mobile/src/returns/ReturnDetailScreen.tsx).
 
 ## 13. Customers, installments and collection follow-up
 
@@ -310,7 +310,7 @@ These are separate commercial mechanisms: online item sale prices, the best elig
 
 Item sales and promotions are different layers. “One winning promotion” should not be interpreted as a universal prohibition on a code applying to an already reduced online item price. Gift cards, loyalty points and a general rewards program are not implemented here.
 
-**Evidence:** [promotion contracts](../../src/contracts/management/promotions.ts), [promotion service](../../src/promotions/service.ts), [item-sale contracts](../../src/contracts/management/sales.ts), [merchandising service](../../src/merchandising/service.ts), [sale rounding](../../supabase/migrations/20261211120000_round_sale_prices.sql), [POS website sales](../../../clothing-commerce-pos/src/renderer/website/SalesPanel.tsx).
+**Evidence:** [promotion contracts](../../src/contracts/management/promotions.ts), [promotion service](../../src/promotions/service.ts), [item-sale contracts](../../src/contracts/management/sales.ts), [merchandising service](../../src/merchandising/service.ts), [sale rounding](../../database/migrations/20261211120000_round_sale_prices.sql), [POS website sales](../../../clothing-commerce-pos/src/renderer/website/SalesPanel.tsx).
 
 ## 17. Customer storefront: discovery and shopping
 

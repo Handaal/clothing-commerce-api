@@ -1,16 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { describe, expect, it } from "vitest";
 import { CheckoutResultSchema, OrderDetailResponseSchema } from "../../src/contracts";
 import { createCommerceClient, ApiHttpError } from "../../packages/sdk/src";
-import { assertIsolatedDbContainer } from "../../scripts/supabase-isolation-guard.mjs";
+import { assertIsolatedDbContainer } from "../../scripts/isolation-guard.mjs";
 
 const url = process.env.ONLINE_TEST_URL;
-const dbUrl = process.env.SUPABASE_URL;
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !dbUrl || !key)
+const databaseUrl = process.env.ONLINE_TEST_DATABASE_URL;
+if (!url || !databaseUrl)
   throw new Error("Use pnpm test:online:integration with the disposable database.");
-const db = createClient(dbUrl, key, { auth: { persistSession: false } });
+const db = createTestDatabase(databaseUrl);
 const sdk = createCommerceClient({ baseUrl: url });
 const management = createCommerceClient({
   baseUrl: url,
@@ -44,7 +43,7 @@ const intent = {
   paymentMethod: "cash_on_delivery" as const,
 };
 // Direct SQL goes to the disposable database of THIS run only. There is deliberately no default: the shared
-// dev stack (supabase_db_clothing-commerce-api) must never receive test writes.
+// dev stack (clothing-commerce-db) must never receive test writes.
 const DB_CONTAINER = assertIsolatedDbContainer(
   process.env.ONLINE_TEST_DB_CONTAINER,
   "ONLINE_TEST_DB_CONTAINER",
@@ -63,9 +62,9 @@ function sql(source: string): string {
       "-v",
       "ON_ERROR_STOP=1",
       "-U",
-      "supabase_admin",
+      "commerce_admin",
       "-d",
-      "postgres",
+      "commerce",
     ],
     { input: source, encoding: "utf8", windowsHide: true },
   );

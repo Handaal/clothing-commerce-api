@@ -3,13 +3,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AuthorizationContextResolver } from "../../src/authorization/context-resolver";
 import { AuthorizationService } from "../../src/authorization/authorization-service";
 import { AuthorizationError } from "../../src/authorization/errors";
-import { createSupabaseAuthorizationRepository } from "../../src/authorization/supabase-authorization-repository";
+import { createPostgresAuthorizationRepository } from "../../src/authorization/postgres-authorization-repository";
 import type { VerifiedExternalIdentity } from "../../src/authorization/model";
 import type { ExternalIdentityVerifier } from "../../src/authentication/external-identity";
 import { CatalogManagementService } from "../../src/catalog/catalog-management-service";
-import { createSupabaseCatalogWriteRepository } from "../../src/catalog/supabase-catalog-write-repository";
+import { createPostgresCatalogWriteRepository } from "../../src/catalog/postgres-catalog-write-repository";
 import { StorefrontCatalogService } from "../../src/catalog/storefront-catalog-service";
-import { createSupabaseStorefrontCatalogRepository } from "../../src/catalog/storefront-catalog-repository";
+import { createPostgresStorefrontCatalogRepository } from "../../src/catalog/storefront-catalog-repository";
 import {
   CreateMediaUploadIntentRequestSchema,
   CreateProductRequestSchema,
@@ -37,12 +37,11 @@ import {
 } from "../../src/http/management-route";
 import { runPublicReadRoute } from "../../src/http/public-route";
 
-const url = process.env.MGMT_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.MGMT_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
-  throw new Error("MGMT_TEST_SUPABASE_URL and MGMT_TEST_SUPABASE_SERVICE_ROLE_KEY are required.");
+const databaseUrl = process.env.MGMT_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("MGMT_TEST_DATABASE_URL is required.");
 }
-const config = { url, serviceRoleKey };
+const config = { databaseUrl };
 
 const T1 = "ca7a1000-0000-4000-8000-000000000001";
 const B1 = "ca7ab000-0000-4000-8000-0000000000b1";
@@ -66,14 +65,14 @@ let catalog: CatalogManagementService;
 let storefront: StorefrontCatalogService;
 
 beforeAll(() => {
-  const authRepository = createSupabaseAuthorizationRepository(config);
+  const authRepository = createPostgresAuthorizationRepository(config);
   resolver = new AuthorizationContextResolver(new FakeVerifier(), authRepository);
   const authorizationService = new AuthorizationService(authRepository);
   catalog = new CatalogManagementService(
     authorizationService,
-    createSupabaseCatalogWriteRepository(config),
+    createPostgresCatalogWriteRepository(config),
   );
-  storefront = new StorefrontCatalogService(createSupabaseStorefrontCatalogRepository(config));
+  storefront = new StorefrontCatalogService(createPostgresStorefrontCatalogRepository(config));
 });
 
 function req(

@@ -23,8 +23,8 @@ sets up _what there is to read_.
 Identical safety standard to identity provisioning. It is **development-only** and **local-only**:
 
 - It refuses to run without the explicit `COMMERCE_DEV_FIXTURES=1` opt-in.
-- It only targets the local Supabase container (`supabase_db_clothing-commerce-api`); a non-local
-  Supabase host is a hard failure with no override — it cannot reach a remote or production project.
+- It only targets a database container on this computer (`clothing-commerce-db`, or the one named in
+  `COMMERCE_DEV_DB_CONTAINER`); it cannot reach a remote or production project.
 - It never auto-seeds during an API request, adds **no** production database function (the SQL is an
   anonymous `DO` block plus the existing sanctioned domain functions), and grants **no** permission,
   role, membership, or scope. It only inserts domain records into the already-authorized tenant. For
@@ -40,13 +40,11 @@ All inventory, order, and fulfillment rows are written **only** through the exis
 functions (`inventory_private.record_operation`, `orders_private.create_order`,
 `fulfillments_private.record_fulfillment`) with stable idempotency keys — never by bypassing a
 business rule. `service_role` is not used as authorization; the SQL is applied as the local
-`supabase_admin` transport, exactly like identity provisioning.
+`commerce_admin` login, exactly like identity provisioning.
 
 ## Prerequisites
 
-1. The API-capable local Supabase stack is running with migrations applied (`pnpm supabase:reset`).
-   The repository's minimal `pnpm supabase:start` command is database-only; use the command below so
-   the provisioning guards can positively identify the local API URL.
+1. The local database is running with migrations applied (`pnpm db:start`).
 2. The `dev-local` tenant already exists — run `pnpm dev:provision-identity` first. If it is missing,
    the fixture fails clearly and seeds nothing.
 
@@ -54,8 +52,7 @@ business rule. `service_role` is not used as authorization; the SQL is applied a
 
 ```powershell
 # Windows PowerShell
-pnpm exec supabase start --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
-pnpm supabase:reset
+pnpm db:start
 $env:COMMERCE_DEV_PROVISIONING = "1"
 pnpm dev:provision-identity -- --clerk-subject <REAL_CLERK_USER_ID>
 
@@ -116,23 +113,20 @@ Running it again reuses every row and deducts no further stock — catalog rows 
 `ON CONFLICT DO NOTHING` on natural keys, and the inventory/order/fulfillment writes replay to the same
 records via stable idempotency keys. Any failure rolls the whole graph back, never leaving partial data.
 
-To wipe and recreate from scratch:
+To start from an empty database, use a second one beside the first (never wipe one that holds a shop):
 
 ```powershell
-pnpm supabase:reset            # drops all local data, re-applies migrations
+$env:DATABASE_CONTAINER = "clothing-commerce-dev"; $env:DATABASE_VOLUME = "clothing-commerce-dev"
+$env:DATABASE_PORT = "5440"; $env:COMMERCE_DEV_DB_CONTAINER = "clothing-commerce-dev"
+pnpm db:start
 $env:COMMERCE_DEV_PROVISIONING = "1"
 pnpm dev:provision-identity -- --clerk-subject <REAL_CLERK_USER_ID>
 $env:COMMERCE_DEV_FIXTURES = "1"
 pnpm dev:provision-commerce-fixture
 ```
 
-`pnpm supabase:stop` discards the disposable local stack entirely.
-
 ## Troubleshooting
 
 - **`COMMERCE_DEV_FIXTURES=1` error:** the opt-in env var is unset; export it for the session.
 - **`dev-local not found`:** run `pnpm dev:provision-identity` first to create the tenant.
-- **Non-local host refusal:** `supabase status` points at a non-local host; this command only seeds the
-  local stack by design.
-- **Container/API not running:** start the API-capable local stack with the command in
-  [Command](#command), then run `pnpm supabase:reset`.
+- **Container not running:** run `pnpm db:start`.

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
   DeletePromotionResponseSchema,
@@ -16,7 +16,7 @@ import { PromotionError, promotionDatabaseError } from "./errors";
 const SCHEMA = "promotions_private";
 
 export class PromotionsRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
     return proof.authorization.tenant.id;
@@ -155,10 +155,6 @@ export class PromotionsRepository {
   }
 }
 
-export function createPromotionsRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new PromotionsRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createPromotionsRepository(configuration: DatabaseConfiguration) {
+  return new PromotionsRepository(createDatabaseClient(configuration));
 }

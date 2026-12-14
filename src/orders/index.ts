@@ -16,8 +16,7 @@ export {
   type OrderStatus,
 } from "./model";
 export {
-  createSupabaseOrdersRepository,
-  SupabaseOrdersRepository,
-  type SupabaseOrdersRepositoryConfiguration,
-} from "./supabase-orders-repository";
+  createPostgresOrdersRepository,
+  PostgresOrdersRepository,
+} from "./postgres-orders-repository";
 export type { CancelOrderCommand, CreateOrderCommand, OrderRepository } from "./repository";

@@ -151,6 +151,8 @@ export interface PosBusinessIdentity {
   /** Business time zone and the hour a business day starts there (a cashier's shift ends with its day). */
   readonly timezone?: string;
   readonly businessDayStartHour: number;
+  readonly shiftDurationHours: number | null;
+  readonly oneShiftPerDay: boolean;
   readonly cashierDiscountLimitPercent: number;
   readonly requireRefundApproval: boolean;
 }

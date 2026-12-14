@@ -16,27 +16,29 @@
 //   C8  the business day: with a 06:00 start hour a shift's day ends at the next 06:00 (tenant time zone),
 //       a shift still open after that is overdue, the cashier's next shift closes it uncounted at that
 //       day's end, and report periods start at 06:00
+//   C9  shift length and one shift per day (SDK 0.80): saved with the business settings and carried by the POS
+//       context; a shift ends after its length but never after its business day; a forgotten shift still closes
+//       at its business day's end; a shift ended today is answered as endedToday
 //
 // Launched exclusively by `pnpm test:pos:cash-shifts:http` (isolated rt-<hex> stack; never the shared DB).
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { ApiHttpError, createCommerceClient } from "../../packages/sdk/src/index";
 
 const baseUrl = process.env.POS_TEST_API_BASE_URL;
-const dbUrl = process.env.POS_TEST_SUPABASE_URL;
-const serviceKey = process.env.POS_TEST_SUPABASE_SERVICE_ROLE_KEY;
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
 const token = process.env.POS_TEST_CLERK_TOKEN;
 const restrictedToken = process.env.POS_TEST_CLERK_TOKEN_RESTRICTED;
-if (!baseUrl || !dbUrl || !serviceKey || !token || !restrictedToken)
+if (!baseUrl || !databaseUrl || !token || !restrictedToken)
   throw new Error("Run through `pnpm test:pos:cash-shifts:http` (isolated harness environment).");
 
 const T = "2a000001-0000-4000-8000-000000000001";
 const V = "2a000007-0000-4000-8000-000000000001";
 const REGISTER = "2a000005-0000-4000-8000-000000000001";
 
-const db = createClient(dbUrl, serviceKey, { auth: { persistSession: false } });
+const db = createTestDatabase(databaseUrl);
 const staff = createCommerceClient({ baseUrl, getToken: () => token }).withTenant(T);
 const restricted = createCommerceClient({ baseUrl, getToken: () => restrictedToken }).withTenant(T);
 
@@ -278,7 +280,7 @@ describe.sequential("cashier cash drawer shifts over the real HTTP server", () =
       .from("memberships")
       .select("id")
       .eq("tenant_id", T)
-      .neq("id", cashierA)
+      .or(`id.neq.${cashierA}`)
       .limit(1);
     if (error) throw error;
     const cashierB = String(members![0]!.id);
@@ -381,6 +383,102 @@ describe.sequential("cashier cash drawer shifts over the real HTTP server", () =
       });
     } finally {
       await db.from("tenants").update({ business_day_start_hour: 0 }).eq("id", T);
+    }
+  });
+
+  it("C9 — the shift length and shifts per day settings", async () => {
+    const save = (input: Parameters<typeof staff.updateBusinessSettings>[0]) =>
+      staff.updateBusinessSettings(input);
+    const key = () => `shift-settings-${randomUUID()}`;
+    const hour = 3_600_000;
+    try {
+      expect(await staff.getBusinessSettings()).toMatchObject({
+        shiftDurationHours: null,
+        oneShiftPerDay: false,
+      });
+      expect(
+        await save({ shiftDurationHours: 2, oneShiftPerDay: true, idempotencyKey: key() }),
+      ).toMatchObject({ shiftDurationHours: 2, oneShiftPerDay: true });
+      // A save that does not mention them keeps them.
+      expect(await save({ lowStockThreshold: 4, idempotencyKey: key() })).toMatchObject({
+        shiftDurationHours: 2,
+        oneShiftPerDay: true,
+      });
+      expect((await staff.getPosContext()).business.tenant).toMatchObject({
+        shiftDurationHours: 2,
+        oneShiftPerDay: true,
+      });
+      for (const bad of [0, 24])
+        await expect(
+          save({ shiftDurationHours: bad, idempotencyKey: key() }),
+        ).rejects.toBeInstanceOf(Error);
+
+      // Opened 30 hours ago: both its length and its business day are over.
+      const stale = randomUUID();
+      const staleOpenedAt = new Date(Date.now() - 30 * hour).toISOString();
+      const old = await staff.openCashShift(stale, {
+        registerId: REGISTER,
+        openedAt: staleOpenedAt,
+        openingCashMinor: 500,
+      });
+      const expectEnd = (shift: typeof old, hours: number) =>
+        expect(Date.parse(shift.endsAt!)).toBe(
+          Math.min(Date.parse(shift.openedAt) + hours * hour, Date.parse(shift.businessDayEndsAt!)),
+        );
+      expectEnd(old, 2);
+      expect(old.overdue).toBe(true);
+
+      const id = randomUUID();
+      const opened = await staff.openCashShift(id, {
+        registerId: REGISTER,
+        openedAt: now(),
+        openingCashMinor: 500,
+      });
+      expectEnd(opened, 2);
+      expect(opened.overdue).toBe(false);
+      // The forgotten shift closed at its day's end, not at its length: no sale can fall outside it.
+      const { data: row } = await db
+        .from("pos_cash_shifts")
+        .select("closed_at")
+        .eq("id", stale)
+        .single();
+      expect(Date.parse(String(row!.closed_at))).toBe(Date.parse(old.businessDayEndsAt!));
+
+      // The end follows the setting: cleared, the same shift runs to the end of its business day.
+      await save({ shiftDurationHours: null, idempotencyKey: key() });
+      const current = await staff.getCurrentCashShift(REGISTER);
+      expect(current.shift?.id).toBe(id);
+      expect(current.shift?.endsAt).toBe(current.shift?.businessDayEndsAt);
+      expect(current.endedToday).toBeNull();
+
+      await staff.closeCashShift(id, {
+        registerId: REGISTER,
+        closedAt: now(),
+        countedCashMinor: 500,
+      });
+      const after = await staff.getCurrentCashShift(REGISTER);
+      expect(after.shift).toBeNull();
+      expect(after.endedToday?.id).toBe(id);
+
+      // A till that was offline may still send a second shift; its count is never lost.
+      const late = randomUUID();
+      expect(
+        await staff.openCashShift(late, {
+          registerId: REGISTER,
+          openedAt: now(),
+          openingCashMinor: 500,
+        }),
+      ).toMatchObject({ status: "open" });
+      await staff.closeCashShift(late, {
+        registerId: REGISTER,
+        closedAt: now(),
+        countedCashMinor: 500,
+      });
+    } finally {
+      await db
+        .from("tenants")
+        .update({ shift_duration_hours: null, one_shift_per_day: false })
+        .eq("id", T);
     }
   });
 });

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import {
   CheckoutResultSchema,
   type CheckoutRequest,
@@ -58,8 +58,8 @@ export class CheckoutService {
     return this.repository.deliveryOptions(tenantId, brandId);
   }
 }
-export class SupabaseCheckoutRepository implements CheckoutRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresCheckoutRepository implements CheckoutRepository {
+  constructor(private readonly client: DatabaseClient) {}
   private mapError(error: { code: string; details?: string }): Error {
     const codes: Record<string, keyof typeof errors> = {
       OC001: "CHECKOUT_UNAVAILABLE",
@@ -105,15 +105,6 @@ export class SupabaseCheckoutRepository implements CheckoutRepository {
     return PublicDeliveryOptionsSchema.parse(data);
   }
 }
-export function createCheckoutService(configuration: {
-  url: string;
-  serviceRoleKey: string;
-}): CheckoutService {
-  return new CheckoutService(
-    new SupabaseCheckoutRepository(
-      createClient(configuration.url, configuration.serviceRoleKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-      }),
-    ),
-  );
+export function createCheckoutService(configuration: DatabaseConfiguration): CheckoutService {
+  return new CheckoutService(new PostgresCheckoutRepository(createDatabaseClient(configuration)));
 }

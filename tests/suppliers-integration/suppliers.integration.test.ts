@@ -5,10 +5,10 @@ import {
   type Supplier,
   type ReceiveInventoryInput,
 } from "../../packages/sdk/src";
-import { assertIsolatedDbContainer } from "../../scripts/supabase-isolation-guard.mjs";
+import { assertIsolatedDbContainer } from "../../scripts/isolation-guard.mjs";
 
 const url = process.env.RETURNS_TEST_URL;
-// Fails closed before any SQL unless this run's disposable supabase_db_rt-<hex> container was provided.
+// Fails closed before any SQL unless this run's disposable commerce_db_rt-<hex> container was provided.
 const container = assertIsolatedDbContainer(
   process.env.RETURNS_TEST_CONTAINER,
   "RETURNS_TEST_CONTAINER",
@@ -43,9 +43,9 @@ function sql(source: string) {
       "-v",
       "ON_ERROR_STOP=1",
       "-U",
-      "supabase_admin",
+      "commerce_admin",
       "-d",
-      "postgres",
+      "commerce",
     ],
     { input: source, encoding: "utf8", windowsHide: true },
   );

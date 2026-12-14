@@ -17,7 +17,7 @@ DML and forced a dedicated DEFINER writer role), Phase 2A deliberately provision
 `service_role` holding direct DML on the catalog tables ("catalog writes are server-side application
 responsibilities"). The sanctioned functions therefore run as the calling `service_role`; they exist to
 provide the multi-statement atomicity and idempotent-retry guarantees the application cannot get over
-PostgREST, not a separate privilege boundary. Custom SQLSTATEs are internal-only and mapped to stable
+separate calls, not a separate privilege boundary. Custom SQLSTATEs are internal-only and mapped to stable
 `CatalogError` codes in the repository.
 
 ## Command surface (smallest complete set)
@@ -130,7 +130,7 @@ uploadUrl, expiresAt }`. The path is derived server-side from the verified tenan
      reachable).
   3. `POST /api/v1/products/{productId}/media` registers the reference through the catalog write
      boundary.
-- **Storage dependency**: signed-URL minting is a `MediaUploadSigner` seam over the Supabase Storage
+- **Storage dependency**: signed-URL minting is a `MediaUploadSigner` seam over the API photo folder (it was Supabase Storage; see ADR-047)
   stack, which is excluded from the local DB/integration harnesses; there the signer returns `null` and
   the integration test asserts the **authorization + tenant/product path scoping** (the security
   boundary) rather than a live object round-trip. The metadata authority is fully implemented and

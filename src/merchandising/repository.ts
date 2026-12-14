@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
@@ -29,7 +29,7 @@ const PRIVATE = "catalog_private";
 const PUBLIC = "catalog_public";
 
 export class MerchandisingRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
 
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
@@ -191,13 +191,6 @@ export class MerchandisingRepository {
   }
 }
 
-export function createMerchandisingRepository(configuration: {
-  url: string;
-  serviceRoleKey: string;
-}) {
-  return new MerchandisingRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createMerchandisingRepository(configuration: DatabaseConfiguration) {
+  return new MerchandisingRepository(createDatabaseClient(configuration));
 }

@@ -64,7 +64,34 @@ const TenantHeaderSchema = z.string().uuid();
 const IdempotencyKeyHeaderSchema = z.string().trim().min(1).max(200);
 
 /** Parses and validates a request payload (query/path), raising a 400-mapped error with safe details. */
+/** Where a text holds the NUL character, which PostgreSQL text cannot store; null when nowhere. */
+function findNullCharacter(
+  value: unknown,
+  path: readonly (string | number)[] = [],
+): readonly (string | number)[] | null {
+  if (typeof value === "string") return value.includes("\u0000") ? path : null;
+  if (typeof value !== "object" || value === null) return null;
+  const entries: Iterable<[string | number, unknown]> = Array.isArray(value)
+    ? value.entries()
+    : Object.entries(value);
+  for (const [key, item] of entries) {
+    if (typeof key === "string" && key.includes("\u0000")) return path;
+    const found = findNullCharacter(item, [...path, key]);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function parseRequest<T>(schema: z.ZodType<T>, data: unknown): T {
+  const nullCharacter = findNullCharacter(data);
+  if (nullCharacter) {
+    throw new RequestValidationError([
+      {
+        path: [...nullCharacter],
+        message: "The text contains a character that cannot be saved. Type it again.",
+      },
+    ]);
+  }
   const result = schema.safeParse(data);
   if (!result.success) {
     throw new RequestValidationError(

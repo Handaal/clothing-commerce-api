@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import type { StoredVerifier } from "../accounts/crypto";
 import {
   CreateBusinessResponseSchema,
@@ -22,8 +22,8 @@ export interface BusinessSetupRepository {
   /** The business linked to the website by the first completed shop setup. */
   storefrontSite(): Promise<StorefrontSite["site"]>;
 }
-class SupabaseBusinessSetupRepository implements BusinessSetupRepository {
-  constructor(private readonly client: SupabaseClient) {}
+class PostgresBusinessSetupRepository implements BusinessSetupRepository {
+  constructor(private readonly client: DatabaseClient) {}
   private async call(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
     const { data, error } = await this.client.schema("settings_private").rpc(name, args);
     if (error) throw businessSetupDatabaseError(error);
@@ -51,13 +51,8 @@ class SupabaseBusinessSetupRepository implements BusinessSetupRepository {
     return StorefrontSiteSchema.parse({ site: await this.call("storefront_site_context") }).site;
   }
 }
-export function createBusinessSetupRepository(configuration: {
-  url: string;
-  serviceRoleKey: string;
-}): BusinessSetupRepository {
-  return new SupabaseBusinessSetupRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createBusinessSetupRepository(
+  configuration: DatabaseConfiguration,
+): BusinessSetupRepository {
+  return new PostgresBusinessSetupRepository(createDatabaseClient(configuration));
 }

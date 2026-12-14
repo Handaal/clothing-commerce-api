@@ -11,7 +11,7 @@ questions:
 3. Which global person participates in which customer account?
 4. Which stored Role and AccessScope relationships does the Phase 1D authorization service evaluate?
 
-The five files in `supabase/migrations/` are the authoritative implementation. This guide explains
+The five files in `database/migrations/` are the authoritative implementation. This guide explains
 their meaning; it is not a second schema definition. See the
 [Phase 1C-A architecture document](../architecture/phase-1c-a-foundational-persistence.md) for the
 design summary and [ADR-011](../decisions/ADR-011-foundational-postgresql-physical-design.md) for
@@ -344,8 +344,8 @@ overwrite authoritative stock.
 - Learn migration mechanics and safe change rules in [migrations.md](./migrations.md).
 - Run and troubleshoot the real database suite with
   [Docker database testing](../docker/database-testing.md).
-- Run and troubleshoot Supabase policy tests with
-  [Local Supabase development](../development/supabase-local.md).
+- Run and troubleshoot policy tests with
+  [the local database](../development/database.md).
 - Understand all test layers in [development testing](../development/testing.md).
 - Add schema changes only through a later timestamped migration plus matching SQL assertions and
   documentation.

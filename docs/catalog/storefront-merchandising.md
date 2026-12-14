@@ -2,7 +2,7 @@
 
 Lets a business's owners/managers, from Admin Mobile, (1) put items on sale, (2) run Buy-X-Get-Y
 offers, and (3) edit the Storefront home page (hero image/text, featured products and collections).
-Migration: `supabase/migrations/20261113120000_storefront_merchandising.sql`. SDK **0.29.0**.
+Migration: `database/migrations/20261113120000_storefront_merchandising.sql`. SDK **0.29.0**.
 
 ## 1. Catalog sales
 
@@ -70,7 +70,7 @@ Safety: featured ids must belong to the tenant (`SC422`); `ctaHref` must be an i
 curated order; `hero` is `null` until content is saved, and the Storefront then uses its defaults.
 
 **Image upload.** The intent returns a server-chosen path and, via the new
-`createSupabaseMediaUploadSigner` (`src/merchandising/storage-signer.ts`), a signed Storage upload URL.
+`createMediaUploadSigner` (`src/merchandising/media-storage.ts`), a signed upload address of the API itself.
 The same signer is now wired into product media intents, which previously always returned
 `uploadUrl: null`. When Storage is unreachable the signer returns `null` (documented contract).
 
@@ -84,7 +84,7 @@ Tables have RLS with no policies; `service_role` has SELECT only and writes thro
 
 - `pnpm test` — contract, shaper, service and error-mapping unit tests (`tests/merchandising`).
 - SQL money smoke test (rolled back; needs a published priced product):
-  `docker exec -i supabase_db_clothing-commerce-api psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/storefront_merchandising.smoke.sql`
+  `docker exec -i clothing-commerce-db psql -U postgres -d commerce -v ON_ERROR_STOP=1 < database/tests/storefront_merchandising.smoke.sql`
   covers sale pricing, lowest-wins, inactive sales, quote charging, Buy-2-Get-1, POS exclusion, offer
   badges, content round trip and link/image/id validation.
 

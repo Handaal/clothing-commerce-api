@@ -10,18 +10,18 @@ pnpm test:catalog:rls
 pnpm test:catalog:concurrency
 ```
 
-Both commands use local disposable databases and require no `.env`, linked Supabase project, cloud
+Both commands use local disposable databases and require no `.env`, remote database, cloud
 credential, Clerk key, or production data.
 
 `test:catalog:persistence` starts a process-named `postgres:17.6-alpine` container with temporary
-storage and no host port. It creates only non-login Supabase role fixtures, applies every migration,
+storage and no host port. It creates only non-login database role fixtures, applies every migration,
 runs 47 transaction-scoped catalog assertions, resets the public and private schemas, and repeats
 the entire migration/assertion cycle. A `finally` path removes only the exact container it created.
 The assertions include optionless single-default-variant uniqueness, lifecycle-wide archived-
 combination reservation, partial (incomplete) option coverage, and the barcode primary UPDATE
 collision.
 
-`test:catalog:rls` uses the repository-pinned Supabase CLI. It starts the minimal local database
+`test:catalog:rls` uses the isolated database runner. It starts the minimal local database
 stack, resets all migrations, runs 43 pgTAP assertions using the real `authenticated`, `anon`, and
 `service_role` roles, then stops and removes its disposable project data. The test proves runtime
 same-tenant reads and foreign-row hiding on every new table, known-UUID denial, fail-closed claims,
@@ -47,9 +47,9 @@ Catalog SQL fixtures use fixed obviously-test UUIDs inside a transaction and alw
 Migration files never seed products, permissions, or demo commerce data.
 
 - Put portable table, foreign-key, CHECK, uniqueness, trigger, index-boundary, and deletion
-  behavior in `supabase/tests/phase_2a_catalog_persistence.sql`.
+  behavior in `database/tests/phase_2a_catalog_persistence.sql`.
 - Put role grants, helper privileges, policy structure, runtime tenant visibility, mutation denial,
-  and bypass behavior in `supabase/tests/phase_2a_catalog_rls.test.sql`.
+  and bypass behavior in `database/tests/phase_2a_catalog_rls.test.sql`.
 - Keep persistence and RLS counts synchronized with their Node runners. A changed count is reviewed
   evidence, not a goal by itself.
 
@@ -78,8 +78,7 @@ selection rows, then allow the deferred canonical constraint to run. Tests may i
   failures respectively.
 - An RLS count mismatch usually means a table/policy/grant was added without updating the explicit
   catalog table list. Do not broaden policies to make a fixture pass.
-- Supabase port/start/reset problems belong to the local stack; Docker readiness and temporary
-  PostgreSQL problems belong to the persistence runner. See the general database testing guides.
+- Docker readiness and container problems are not test failures. See the general database testing guide.
 
 Never point either runner at a remote or persistent database, add production credentials, or use a
 broad Docker cleanup command.

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
   RecordCustomerPaymentResponseSchema,
@@ -50,8 +50,8 @@ export interface CustomersArRepository {
   ): Promise<ReturnType<typeof DeleteCustomerReminderResponseSchema.parse>>;
 }
 
-export class SupabaseCustomersArRepository implements CustomersArRepository {
-  constructor(private readonly client: SupabaseClient) {}
+export class PostgresCustomersArRepository implements CustomersArRepository {
+  constructor(private readonly client: DatabaseClient) {}
 
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
@@ -146,13 +146,6 @@ export class SupabaseCustomersArRepository implements CustomersArRepository {
   }
 }
 
-export function createSupabaseCustomersArRepository(configuration: {
-  url: string;
-  serviceRoleKey: string;
-}) {
-  return new SupabaseCustomersArRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createPostgresCustomersArRepository(configuration: DatabaseConfiguration) {
+  return new PostgresCustomersArRepository(createDatabaseClient(configuration));
 }

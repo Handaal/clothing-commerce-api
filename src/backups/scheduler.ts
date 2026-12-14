@@ -1,5 +1,5 @@
-import { readSupabasePrivilegedConfiguration } from "../config/auth-environment";
-import { createSupabasePushDeviceRepository, sendDaySummaries } from "../notifications/push-alerts";
+import { readDatabaseConfiguration } from "../database";
+import { createPostgresPushDeviceRepository, sendDaySummaries } from "../notifications/push-alerts";
 import { getManagementApiBoundary } from "../management/server-management-boundary";
 
 const FIRST_CHECK_MS = 2 * 60 * 1000;
@@ -15,7 +15,7 @@ export function startBackupScheduler() {
     try {
       // SDK 0.79: the same hourly check sends the end-of-day summary to the owners' phones.
       void sendDaySummaries(
-        createSupabasePushDeviceRepository(readSupabasePrivilegedConfiguration(process.env)),
+        createPostgresPushDeviceRepository(readDatabaseConfiguration(process.env)),
       );
       void getManagementApiBoundary()
         .backupService.runDue()

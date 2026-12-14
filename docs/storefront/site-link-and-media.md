@@ -36,7 +36,7 @@ signed URL for a server-chosen path. If signing fails, the API logs a `[media]` 
 
 ## Still configured per deployment
 
-Network addresses and secrets: the API's Supabase and Clerk settings and allowed origins, the storefront's
+Network addresses and secrets: the API's database address, `API_PUBLIC_URL` and allowed origins, the storefront's
 `COMMERCE_API_URL` and `STOREFRONT_MEDIA_BASE_URL`, and Admin Mobile's public API/media/storefront URLs.
 After setup the owner publishes products and turns on website checkout and delivery areas in the app.
 

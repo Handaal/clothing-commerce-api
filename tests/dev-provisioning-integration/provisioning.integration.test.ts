@@ -1,24 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { beforeAll, describe, expect, it } from "vitest";
 
 // Real local-Postgres coverage for scripts/provision-dev-identity.mjs. Run through
-// `pnpm test:dev:provisioning`, which starts and resets a disposable local Supabase stack and injects
+// `pnpm test:dev:provisioning`, which starts a disposable database and injects
 // the connection env below. No shared or production project is supported.
 
-const url = process.env.DEV_PROVISIONING_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.DEV_PROVISIONING_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
+const databaseUrl = process.env.DEV_PROVISIONING_TEST_DATABASE_URL;
+if (!databaseUrl) {
   throw new Error(
-    "Run this suite through pnpm test:dev:provisioning; it requires the disposable local Supabase stack.",
+    "Run this suite through pnpm test:dev:provisioning; it requires the disposable database.",
   );
 }
 
-const admin: SupabaseClient = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 const scriptPath = join(process.cwd(), "scripts", "provision-dev-identity.mjs");
 const READ_PERMISSIONS = ["catalog.read", "inventory.read", "orders.read", "returns.read"] as const;

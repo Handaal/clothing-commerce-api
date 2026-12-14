@@ -1,6 +1,6 @@
 // Online commerce DB/RLS/concurrency + real-API acceptance — restored on the per-run-isolated boundary.
 //
-// Boots the REAL Next.js API server on loopback against a disposable rt-<hex> Supabase and drives it over
+// Boots the REAL Next.js API server on loopback against a disposable rt-<hex> database and drives it over
 // HTTP (mirrors test-offline-pos-http-isolated). Replaces the shared-CLI stub that reset + stopped the
 // shared dev project. Never touches the shared dev project; cleans up only this run's resources.
 //
@@ -10,14 +10,14 @@ import { webcrypto as crypto } from "node:crypto";
 import {
   bootIsolatedApiServer,
   createIsolatedStack,
-  EXCLUDE_KEEP_API,
-} from "./isolated-supabase-suite.mjs";
-import { sanitizedChildEnv } from "./supabase-isolation-guard.mjs";
+  freePort,
+} from "./isolated-database-suite.mjs";
+import { sanitizedChildEnv } from "./isolation-guard.mjs";
 import { handleInterrupts } from "./returns-test-resources.mjs";
 import { join } from "node:path";
 
-const stack = await createIsolatedStack({ excluded: EXCLUDE_KEEP_API, extraPorts: 1 });
-const nextPort = stack.ports.extra[0];
+const stack = await createIsolatedStack();
+const nextPort = await freePort();
 let killServer = () => {};
 const removeInterruptHandlers = handleInterrupts(() => {
   killServer();
@@ -27,21 +27,20 @@ try {
   // phase_2l_online depends on phase_2h_pos_sale (shared tenant/brand FKs), so both are required.
   stack.applyFixtures(["phase_2h_pos_sale.setup.sql", "phase_2l_online.setup.sql"]);
   stack.sql(BIND_FIXTURE_IDENTITIES_SQL);
-  const status = stack.getStatus();
+  const { databaseUrl } = stack.database;
 
   const sessions = createTestSessions();
   const token = sessions.issueToken("pos-full");
 
   const serverEnv = {
-    SUPABASE_URL: status.API_URL,
-    SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
+    DATABASE_URL: databaseUrl,
     POS_AUTH_SIGNING_KEY: sessions.signingKey,
     OFFLINE_PIN_KEK: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
   };
   const server = await bootIsolatedApiServer({ stack, nextPort, env: serverEnv });
   killServer = server.killer;
   process.stdout.write(
-    "Real Next.js API + isolated Supabase ready; running online-commerce acceptance.\n",
+    "Real Next.js API + isolated database ready; running online-commerce acceptance.\n",
   );
 
   try {
@@ -62,14 +61,8 @@ try {
           ONLINE_TEST_TOKEN: token,
           // The suite's direct SQL must hit THIS run's disposable database, never the shared dev stack.
           ONLINE_TEST_DB_CONTAINER: stack.dbContainer,
-          // The suite re-reads the committed state directly from the disposable DB via the service-role
-          // client, so it requires SUPABASE_URL/SERVICE_ROLE_KEY (its own disposable-DB guard) in addition
-          // to the HTTP entrypoint. Point both at THIS run's isolated stack.
-          SUPABASE_URL: status.API_URL,
-          SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
-          POS_TEST_SUPABASE_URL: status.API_URL,
-          POS_TEST_SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
-          POS_TEST_SUPABASE_ANON_KEY: status.ANON_KEY,
+          // The suite re-reads the committed state directly from this run's disposable database.
+          ONLINE_TEST_DATABASE_URL: databaseUrl,
         }),
       },
     );

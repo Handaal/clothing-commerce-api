@@ -55,7 +55,7 @@ there is no redundant status endpoint. Management CORS now includes PATCH.
 
 Lists use `{ items, pageInfo: { hasMore, nextCursor } }`, default limit 25, bounded 1–100. Supplier
 search is a case-insensitive literal substring of name or code, with optional active/inactive filter.
-`%`, `_`, commas and parentheses are text, never a PostgREST expression. SQL `position` avoids
+`%`, `_`, commas and parentheses are text, never a filter expression. SQL `position` avoids
 interpolated filters. Supplier and history pages use stable ascending UUID keysets, with different
 versioned cursor discriminators. Invalid query fields, bounds and cursors fail closed. Every page
 reapplies tenant and inventory visibility; cursors do not confer access. UUID ordering is stable,
@@ -120,11 +120,8 @@ from the verified context. Private definers have an empty fixed search path and 
 NOLOGIN, NOBYPASSRLS owner. Cross-tenant supplier references have both SQL validation and a composite
 foreign-key backstop. Infrastructure superusers remain trusted, as elsewhere in the repository.
 
-Production deployment must apply the migration and expose `suppliers_private` to the server's
-PostgREST configuration before deploying the new API/SDK contract. Local configuration is in
-`supabase/config.toml`. Schema exposure is not authorization: client schema usage and function
-execution remain revoked. No new environment variable or external dependency is required. Existing
-Clerk and Supabase server configuration remains in use; no secrets enter SDK artifacts.
+Production deployment must apply the migration before
+deploying the new API/SDK contract. Client schema usage and function execution remain revoked. No new environment variable or external dependency is required. No secrets enter SDK artifacts.
 
 ## Supplier money extension
 
@@ -173,4 +170,4 @@ inventory visibility. `SUPPLIER_NOT_FOUND` deliberately does not distinguish for
 `SUPPLIER_INACTIVE` applies only to new receipts. `SUPPLIER_CODE_CONFLICT` means the normalized code
 is already used in that tenant. `IDEMPOTENCY_CONFLICT` requires a fresh key for a genuinely new
 intent, never blind retry. An internal persistence failure after deployment warrants checking
-migration and PostgREST schema exposure, not relaxing grants or RLS.
+the applied migrations, not relaxing grants or RLS.

@@ -3,7 +3,7 @@ import {
   StorefrontQuoteResponseSchema,
 } from "../../../../../src/contracts";
 import { createCheckoutService } from "../../../../../src/checkout/checkout-service";
-import { readSupabasePrivilegedConfiguration } from "../../../../../src/config/auth-environment";
+import { readDatabaseConfiguration } from "../../../../../src/database";
 import { parseJsonBody } from "../../../../../src/http/management-route";
 import { publicOptionsResponse, runPublicRoute } from "../../../../../src/http/public-route";
 
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     responseSchema: StorefrontQuoteResponseSchema,
     handler: async () => {
       const intent = await parseJsonBody(request, StorefrontQuoteRequestSchema);
-      const service = createCheckoutService(readSupabasePrivilegedConfiguration(process.env));
+      const service = createCheckoutService(readDatabaseConfiguration(process.env));
       return service.quote(intent);
     },
   });

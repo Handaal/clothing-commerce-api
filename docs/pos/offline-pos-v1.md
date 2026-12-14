@@ -115,9 +115,9 @@ the same grant rules; renderer-only enforcement is not a trust boundary.
 ## Responsible files, testing, and limitations
 
 - Contracts/canonicalization: `src/contracts/pos.ts`, `src/contracts/offline-signing.ts`
-- Domain/repository: `src/pos/offline-*`, `src/pos/supabase-offline-pos-repository.ts`
+- Domain/repository: `src/pos/offline-*`, `src/pos/postgres-offline-pos-repository.ts`
 - HTTP: `app/api/v1/pos/devices`, `offline-bootstrap`, and `offline-sales`
-- Persistence/RLS: `supabase/migrations/20260906120000_create_offline_pos.sql`
+- Persistence/RLS: `database/migrations/20260906120000_create_offline_pos.sql`
 - SDK: `packages/sdk`
 
 Run `pnpm test:pos:offline:integration` for the real boundary, then the full repository matrix in

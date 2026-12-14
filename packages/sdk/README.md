@@ -1,4 +1,8 @@
-# @shifted/clothing-commerce-sdk 0.79.0
+# @shifted/clothing-commerce-sdk 0.80.0
+
+0.80.0 (shift length and shifts per day, migration `20261218120000`): business settings and the POS context carry
+`shiftDurationHours` (1-23, null = until the business day ends) and `oneShiftPerDay`; a cash shift carries `endsAt`
+and `overdue` follows it; `getCurrentCashShift` also answers `endedToday`.
 
 0.79.0 (role audit fixes, migration `20261217120000`): `refuseDelivery`, `setOrderShipment`, `listExpenses`,
 `recordExpense`, `removeExpense`, `getActivityReport`, `receiveInventoryMany`, `listUnstockedVariants`,

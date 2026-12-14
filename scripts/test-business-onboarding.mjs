@@ -2,12 +2,12 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createIsolatedStack, EXCLUDE_DB_ONLY, ROOT } from "./isolated-supabase-suite.mjs";
+import { createIsolatedStack, ROOT } from "./isolated-database-suite.mjs";
 const exec = promisify(execFile);
-const stack = await createIsolatedStack({ excluded: EXCLUDE_DB_ONLY });
+const stack = await createIsolatedStack();
 try {
   // Rolled back so the concurrency check below starts from an empty installation again.
-  const suite = readFileSync(join(ROOT, "supabase/tests/first_business_onboarding.sql"), "utf8");
+  const suite = readFileSync(join(ROOT, "database/tests/first_business_onboarding.sql"), "utf8");
   stack.sql(`begin;\n${suite}\nrollback;`);
   const input = JSON.stringify({
     businessName: "Concurrent shop",
@@ -27,7 +27,7 @@ try {
         "docker",
         [
           ...["exec", stack.dbContainer, "psql", "-X", "-v", "ON_ERROR_STOP=1"],
-          ...["-U", "supabase_admin", "-d", "postgres", "-At", "-c", sql],
+          ...["-U", "commerce_admin", "-d", "commerce", "-At", "-c", sql],
         ],
         { windowsHide: true },
       );

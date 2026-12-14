@@ -3,11 +3,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AuthorizationContextResolver } from "../../src/authorization/context-resolver";
 import { AuthorizationService } from "../../src/authorization/authorization-service";
 import { AuthorizationError } from "../../src/authorization/errors";
-import { createSupabaseAuthorizationRepository } from "../../src/authorization/supabase-authorization-repository";
+import { createPostgresAuthorizationRepository } from "../../src/authorization/postgres-authorization-repository";
 import type { VerifiedExternalIdentity } from "../../src/authorization/model";
 import type { ExternalIdentityVerifier } from "../../src/authentication/external-identity";
 import { CatalogReadService } from "../../src/catalog/catalog-read-service";
-import { createSupabaseCatalogReadRepository } from "../../src/catalog/supabase-catalog-read-repository";
+import { createPostgresCatalogReadRepository } from "../../src/catalog/postgres-catalog-read-repository";
 import {
   InventoryListResponseSchema,
   MeContextResponseSchema,
@@ -18,14 +18,14 @@ import {
   ProductListResponseSchema,
 } from "../../src/contracts";
 import { FulfillmentService } from "../../src/fulfillments/fulfillment-service";
-import { createSupabaseFulfillmentRepository } from "../../src/fulfillments/supabase-fulfillment-repository";
+import { createPostgresFulfillmentRepository } from "../../src/fulfillments/postgres-fulfillment-repository";
 import {
   parseRequest,
   runIdentityManagementRoute,
   runTenantManagementRoute,
 } from "../../src/http/management-route";
 import { InventoryReadService } from "../../src/inventory/inventory-read-service";
-import { createSupabaseInventoryReadRepository } from "../../src/inventory/supabase-inventory-read-repository";
+import { createPostgresInventoryReadRepository } from "../../src/inventory/postgres-inventory-read-repository";
 import { ManagementContextService } from "../../src/management/context-service";
 import { IdentityMembershipResolver } from "../../src/management/identity-membership-resolver";
 import {
@@ -34,21 +34,20 @@ import {
   ProductListQuerySchema,
   queryRecord,
 } from "../../src/management/request";
-import { createSupabaseIdentityMembershipRepository } from "../../src/management/supabase-identity-membership-repository";
-import { createSupabaseOrganizationReadRepository } from "../../src/management/supabase-organization-read-repository";
+import { createPostgresIdentityMembershipRepository } from "../../src/management/postgres-identity-membership-repository";
+import { createPostgresOrganizationReadRepository } from "../../src/management/postgres-organization-read-repository";
 import { OrdersReadService } from "../../src/orders/orders-read-service";
 import { OrderService } from "../../src/orders/order-service";
-import { createSupabaseOrdersRepository } from "../../src/orders/supabase-orders-repository";
-import { createSupabaseOrdersReadRepository } from "../../src/orders/supabase-orders-read-repository";
+import { createPostgresOrdersRepository } from "../../src/orders/postgres-orders-repository";
+import { createPostgresOrdersReadRepository } from "../../src/orders/postgres-orders-read-repository";
 
-const url = process.env.MGMT_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.MGMT_TEST_SUPABASE_SERVICE_ROLE_KEY;
+const databaseUrl = process.env.MGMT_TEST_DATABASE_URL;
 
-if (!url || !serviceRoleKey) {
-  throw new Error("MGMT_TEST_SUPABASE_URL and MGMT_TEST_SUPABASE_SERVICE_ROLE_KEY are required.");
+if (!databaseUrl) {
+  throw new Error("MGMT_TEST_DATABASE_URL is required.");
 }
 
-const config = { url, serviceRoleKey };
+const config = { databaseUrl };
 
 const T = "f2000001-0000-4000-8000-000000000001";
 const T2 = "f2000001-0000-4000-8000-000000000002";
@@ -88,21 +87,21 @@ let orders: OrdersReadService;
 
 beforeAll(() => {
   const verifier = new FakeVerifier();
-  const authRepository = createSupabaseAuthorizationRepository(config);
+  const authRepository = createPostgresAuthorizationRepository(config);
   contextResolver = new AuthorizationContextResolver(verifier, authRepository);
   const authorizationService = new AuthorizationService(authRepository);
 
   identityMembershipResolver = new IdentityMembershipResolver(
     verifier,
-    createSupabaseIdentityMembershipRepository(config),
+    createPostgresIdentityMembershipRepository(config),
   );
-  contextService = new ManagementContextService(createSupabaseOrganizationReadRepository(config));
-  catalog = new CatalogReadService(createSupabaseCatalogReadRepository(config));
-  inventory = new InventoryReadService(createSupabaseInventoryReadRepository(config));
+  contextService = new ManagementContextService(createPostgresOrganizationReadRepository(config));
+  catalog = new CatalogReadService(createPostgresCatalogReadRepository(config));
+  inventory = new InventoryReadService(createPostgresInventoryReadRepository(config));
   orders = new OrdersReadService(
-    createSupabaseOrdersReadRepository(config),
-    new OrderService(authorizationService, createSupabaseOrdersRepository(config)),
-    new FulfillmentService(authorizationService, createSupabaseFulfillmentRepository(config)),
+    createPostgresOrdersReadRepository(config),
+    new OrderService(authorizationService, createPostgresOrdersRepository(config)),
+    new FulfillmentService(authorizationService, createPostgresFulfillmentRepository(config)),
   );
 });
 

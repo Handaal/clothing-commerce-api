@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
@@ -16,7 +16,7 @@ const RoutingSchema = z.object({
   branch_id: z.uuid().nullable(),
 });
 export class ReturnsRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
   async orderRouting(tenantId: string, orderId: string) {
     const { data, error } = await this.client
       .from("orders")
@@ -126,10 +126,6 @@ export class ReturnsRepository {
     );
   }
 }
-export function createReturnsRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new ReturnsRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createReturnsRepository(configuration: DatabaseConfiguration) {
+  return new ReturnsRepository(createDatabaseClient(configuration));
 }

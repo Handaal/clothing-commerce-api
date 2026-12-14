@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createTestDatabase } from "../support/test-database";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,9 +7,9 @@ import {
   type AuthorizationResource,
 } from "../../src/authorization";
 import type { EffectiveAuthorizationAssignment } from "../../src/authorization/model";
-import { createSupabaseAuthorizationRepository } from "../../src/authorization/supabase-authorization-repository";
+import { createPostgresAuthorizationRepository } from "../../src/authorization/postgres-authorization-repository";
 import { InventoryService } from "../../src/inventory";
-import { createSupabaseInventoryRepository } from "../../src/inventory/supabase-inventory-repository";
+import { createPostgresInventoryRepository } from "../../src/inventory/postgres-inventory-repository";
 
 const ids = {
   tenantA: "10000000-0000-4000-8000-000000000001",
@@ -28,24 +28,21 @@ const ids = {
   locationTenantB: "50000000-0000-4000-8000-00000000000b",
 } as const;
 
-const url = process.env.INVENTORY_TEST_SUPABASE_URL;
-const serviceRoleKey = process.env.INVENTORY_TEST_SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !serviceRoleKey) {
+const databaseUrl = process.env.INVENTORY_TEST_DATABASE_URL;
+if (!databaseUrl) {
   throw new Error(
-    "Run this suite through pnpm test:inventory:operations:integration; no shared or production Supabase project is supported.",
+    "Run this suite through pnpm test:inventory:operations:integration; no shared or production database is supported.",
   );
 }
 
-const authorizationRepository = createSupabaseAuthorizationRepository({ url, serviceRoleKey });
+const authorizationRepository = createPostgresAuthorizationRepository({ databaseUrl });
 const authorizationService = new AuthorizationService(authorizationRepository);
-const inventoryRepository = createSupabaseInventoryRepository({ url, serviceRoleKey });
+const inventoryRepository = createPostgresInventoryRepository({ databaseUrl });
 const service = new InventoryService(authorizationService, inventoryRepository);
 
 // A read-only service-role client used only to assert ledger cardinality (operations/movements) that
 // the narrow application surface intentionally does not expose. service_role holds SELECT only.
-const admin = createClient(url, serviceRoleKey, {
-  auth: { autoRefreshToken: false, detectSessionInUrl: false, persistSession: false },
-});
+const admin = createTestDatabase(databaseUrl);
 
 async function operationCountForKey(key: string): Promise<number> {
   // The ledger stores a case-insensitive normalized key (lower(btrim(...))); match that here.

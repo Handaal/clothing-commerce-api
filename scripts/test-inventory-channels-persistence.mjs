@@ -1,7 +1,7 @@
 // ADR-042 channel stock pools — isolated persistence proof.
 // Spins its own disposable postgres container (tmpfs, no published port, unique name), applies every
 // migration on a fresh database, loads the POS + online fixtures, runs the channel test with real commits,
-// and always removes the container. Never touches a shared/dev Supabase stack.
+// and always removes the container. Never touches a shared/dev database.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -9,8 +9,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
-const testsDirectory = join(repositoryRoot, "supabase", "tests");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
+const testsDirectory = join(repositoryRoot, "database", "tests");
 // Each suite runs in its own fresh database. Optional CLI filter: a substring of the suite name.
 //
 // ADR-042 §13 (owner decision 2026-11-14 night): the Website/POS stock split, per-till stock grants,
@@ -267,7 +267,7 @@ function runSuite(suite) {
     waitForPostgres();
     runPsql(
       "create role anon nologin noinherit; create role authenticated nologin noinherit; create role service_role nologin noinherit bypassrls;",
-      "[setup] Supabase role fixtures",
+      "[setup] database roles",
     );
     const migrations = readdirSync(migrationDirectory)
       .filter((f) => f.endsWith(".sql"))

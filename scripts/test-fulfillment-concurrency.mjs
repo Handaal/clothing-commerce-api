@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 //                                             re-issues.
 
 const repositoryRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const migrationDirectory = join(repositoryRoot, "supabase", "migrations");
+const migrationDirectory = join(repositoryRoot, "database", "migrations");
 // Unique disposable rt-<32hex> container owned by this run (tmpfs, no published port).
 const containerName = `rt-${randomBytes(16).toString("hex")}`;
 const postgresImage = "postgres:17.6-alpine";
@@ -545,7 +545,7 @@ try {
       "create role authenticated nologin noinherit;",
       "create role service_role nologin noinherit bypassrls;",
     ].join("\n"),
-    "[setup] Supabase role fixtures",
+    "[setup] database roles",
   );
   applyMigrations();
   seedFixtures();

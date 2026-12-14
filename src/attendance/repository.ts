@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
@@ -22,6 +22,7 @@ import {
   type UpdatePayrollSettingsRequest,
 } from "../contracts/management/attendance-payroll";
 import { InvalidCursorError } from "../management/cursor";
+import { normalizeTimestampUtc } from "../management/db-serialization";
 import {
   PayrollCyclePaymentSchema,
   PayrollCycleSettingsSchema,
@@ -51,8 +52,14 @@ function encodeCursor(entry: { clockIn: string; id: string }) {
   ).toString("base64url");
 }
 
+/** The database writes the time of payment with `+00:00`; the contract promises `Z`. */
+function parseCyclePayment(data: unknown): PayrollCyclePayment {
+  const row = z.looseObject({ paidAt: z.string() }).parse(data);
+  return PayrollCyclePaymentSchema.parse({ ...row, paidAt: normalizeTimestampUtc(row.paidAt) });
+}
+
 export class AttendanceRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
   private tenant(proof: AuthorizedOperationContext) {
     assertAuthorizedOperationProof(proof);
     return proof.authorization.tenant.id;
@@ -95,7 +102,7 @@ export class AttendanceRepository {
         p_start: periodStart,
       });
     if (error) throw attendanceDatabaseError(error);
-    return data === null ? null : PayrollCyclePaymentSchema.parse(data);
+    return data === null ? null : parseCyclePayment(data);
   }
 
   async markCyclePaid(
@@ -120,7 +127,7 @@ export class AttendanceRepository {
         p_notes: input.notes,
       });
     if (error) throw attendanceDatabaseError(error);
-    return PayrollCyclePaymentSchema.parse(data);
+    return parseCyclePayment(data);
   }
 
   async clockIn(proof: AuthorizedOperationContext, branchId: string | null) {
@@ -389,10 +396,6 @@ export class AttendanceRepository {
   }
 }
 
-export function createAttendanceRepository(configuration: { url: string; serviceRoleKey: string }) {
-  return new AttendanceRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createAttendanceRepository(configuration: DatabaseConfiguration) {
+  return new AttendanceRepository(createDatabaseClient(configuration));
 }

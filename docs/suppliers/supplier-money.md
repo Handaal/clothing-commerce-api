@@ -39,7 +39,7 @@ delivery infrastructure; this extension does not add a background notification p
 
 ## Surface and responsible files
 
-- Migration: `supabase/migrations/20261009120000_supplier_money.sql`
+- Migration: `database/migrations/20261009120000_supplier_money.sql`
 - Contracts: `src/contracts/management/suppliers.ts`
 - Service/repository: `src/suppliers`
 - Routes: `app/api/v1/suppliers/purchases`, `dues`, `reminders`, and supplier `payments`
@@ -50,15 +50,14 @@ delivery infrastructure; this extension does not add a background notification p
 The packed artifact is `artifacts/shifted-clothing-commerce-sdk-0.19.0.tgz`, SHA-256
 `78ca20340b19364ccba6936c048492e05fc2d7d6c444a2ee0ef52380e38f3c30`.
 
-Apply the migration before deploying API/SDK `0.19.0`. `suppliers_private` is already exposed to
-PostgREST by the supplier foundation; direct client table access remains revoked and RLS remains
+Apply the migration before deploying API/SDK `0.19.0`. Direct client table access remains revoked and RLS remains
 deny-by-default. No new environment variable or server secret is introduced.
 
 ## Validation
 
 Run `pnpm typecheck`, `pnpm test`, `pnpm test:openapi`, `pnpm test:sdk`, and the supplier persistence,
 RLS and integration gates. The local persistence gates require Docker Desktop and their isolated,
-ownership-checked Supabase runner; never reset or stop the normal development project to run them.
+ownership-checked database runner; never reset or stop the normal development project to run them.
 
 ## Database permissions (migration `20261217120000`)
 

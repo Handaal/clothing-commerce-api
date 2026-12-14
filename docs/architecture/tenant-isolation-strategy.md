@@ -95,7 +95,7 @@ Phase 1C-B migration-level tests now cover:
 - tenant-safe uniqueness and composite references.
 
 The implemented database suite also covers explicit multi-Tenant switching, invalid/malformed
-claims, ordinary write denial, association leakage, global-table exposure, and the Supabase
+claims, ordinary write denial, association leakage, global-table exposure, and the
 service-role bypass boundary. Future application tests must prove isolation at service and HTTP
 boundaries as well as at the database backstop. Observability may record internal tenant
 identifiers for operators but must not expose other tenants' identifiers or sensitive details to

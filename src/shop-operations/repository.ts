@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
@@ -18,7 +18,7 @@ const toExpense = (row: z.infer<typeof RawExpense>) =>
 
 /** Calls the sanctioned database functions; tenant and actor always come from the proof. */
 export class ShopOperationsRepository {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(private readonly client: DatabaseClient) {}
 
   private async call(
     proof: AuthorizedOperationContext,
@@ -149,13 +149,6 @@ export class ShopOperationsRepository {
   }
 }
 
-export function createShopOperationsRepository(configuration: {
-  readonly url: string;
-  readonly serviceRoleKey: string;
-}) {
-  return new ShopOperationsRepository(
-    createClient(configuration.url, configuration.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    }),
-  );
+export function createShopOperationsRepository(configuration: DatabaseConfiguration) {
+  return new ShopOperationsRepository(createDatabaseClient(configuration));
 }

@@ -1,12 +1,8 @@
 // DEV-ONLY: generate on-brand "lookbook" PNG tiles for the seeded storefront fixture products and
-// upload them to a public local Supabase storage bucket. Pure-Node PNG encoder (no deps, no network).
+// save them in the local photo folder. Pure-Node PNG encoder (no deps, no network).
 // Not part of the product; a convenience for local visual testing of the storefront.
 import { deflateSync } from "node:zlib";
-
-const STORAGE = "http://127.0.0.1:54321/storage/v1";
-const BUCKET = "product-media";
-const SERVICE_ROLE =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+import { saveSeedPhoto } from "./seed-media-folder.mjs";
 
 const W = 720;
 const H = 900;
@@ -122,43 +118,6 @@ function encodePng(rawFilteredRgba) {
   ]);
 }
 
-async function ensureBucket() {
-  const res = await fetch(`${STORAGE}/bucket`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${SERVICE_ROLE}`,
-      apikey: SERVICE_ROLE,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ name: BUCKET, id: BUCKET, public: true }),
-  });
-  if (res.ok) {
-    console.log(`bucket "${BUCKET}" created`);
-    return;
-  }
-  const text = await res.text();
-  if (res.status === 409 || /already exists/i.test(text)) {
-    console.log(`bucket "${BUCKET}" already exists`);
-    return;
-  }
-  throw new Error(`bucket create failed ${res.status}: ${text}`);
-}
-
-async function upload(path, png) {
-  const res = await fetch(`${STORAGE}/object/${BUCKET}/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${SERVICE_ROLE}`,
-      apikey: SERVICE_ROLE,
-      "Content-Type": "image/png",
-      "x-upsert": "true",
-    },
-    body: png,
-  });
-  if (!res.ok) throw new Error(`upload ${path} failed ${res.status}: ${await res.text()}`);
-  console.log(`uploaded ${path} (${(png.length / 1024).toFixed(0)} KB)`);
-}
-
 const PLAN = [
   { path: "dev-linen-shirt/01.png", kind: "linen", seed: 1 },
   { path: "dev-linen-shirt/02.png", kind: "fold", seed: 2 },
@@ -167,8 +126,7 @@ const PLAN = [
   { path: "dev-canvas-tote/02.png", kind: "stack", seed: 5 },
 ];
 
-await ensureBucket();
 for (const item of PLAN) {
-  await upload(item.path, encodePng(paint(item.kind, item.seed)));
+  await saveSeedPhoto(item.path, encodePng(paint(item.kind, item.seed)));
 }
 console.log("done");
