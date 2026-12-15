@@ -17,7 +17,18 @@ ship_api() {
   local version
   version="$(date -u +%Y%m%d)-$(git rev-parse --short=8 HEAD)"
   echo "== Building zee-api:$version on the server (only the committed source is uploaded)"
-  git archive --format=tar HEAD | ssh "$HOST" "docker build --quiet -t zee-api:$version -"
+  ssh "$HOST" "mkdir -p $REMOTE/build"
+  git archive --format=tar.gz HEAD | ssh "$HOST" "cat > $REMOTE/build/source-$version.tar.gz"
+  # Built in the background on the server, so a dropped connection does not stop it.
+  ssh "$HOST" "cd $REMOTE/build && nohup sh -c 'docker build -t zee-api:$version - < source-$version.tar.gz > build-$version.log 2>&1; echo \$? > build-$version.exit' >/dev/null 2>&1 &"
+  until ssh "$HOST" "test -f $REMOTE/build/build-$version.exit"; do sleep 15; printf .; done
+  echo
+  if [ "$(ssh "$HOST" "cat $REMOTE/build/build-$version.exit")" != 0 ]; then
+    ssh "$HOST" "tail -30 $REMOTE/build/build-$version.log"
+    echo "Build failed."
+    exit 1
+  fi
+  ssh "$HOST" "rm -f $REMOTE/build/source-$version.tar.gz"
   echo "== Server files"
   ssh "$HOST" "mkdir -p $REMOTE/updates/pos $REMOTE/backups"
   scp -q deploy/compose.yaml deploy/zee.sh deploy/env.example database/bootstrap.sql "$HOST:$REMOTE/"
