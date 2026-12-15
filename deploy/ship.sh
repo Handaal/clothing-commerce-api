@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Ship Zee to the server from this computer (ADR-048). Run in Git Bash from the API repository.
 #
-#   deploy/ship.sh api                 build the committed API (HEAD) into an image, upload it, copy the
-#                                      server files; then installs (first time) or updates on the server
+#   deploy/ship.sh api                 upload the committed API (HEAD), build its image on the server, copy
+#                                      the server files; then installs (first time) or updates on the server
 #   deploy/ship.sh pos <release-dir>   publish a POS release (installer + latest.yml) for the tills' updates
 #
 # Only committed code is shipped (git archive), so what runs on the server is always a known commit.
@@ -16,10 +16,8 @@ ship_api() {
   [ -z "$(git status --porcelain)" ] || echo "Note: uncommitted changes are NOT shipped (only HEAD is)."
   local version
   version="$(date -u +%Y%m%d)-$(git rev-parse --short=8 HEAD)"
-  echo "== Building zee-api:$version"
-  git archive --format=tar HEAD | docker build --platform linux/amd64 -t "zee-api:$version" -
-  echo "== Uploading image"
-  docker save "zee-api:$version" | gzip -1 | ssh "$HOST" 'gunzip | docker load'
+  echo "== Building zee-api:$version on the server (only the committed source is uploaded)"
+  git archive --format=tar HEAD | ssh "$HOST" "docker build --quiet -t zee-api:$version -"
   echo "== Server files"
   ssh "$HOST" "mkdir -p $REMOTE/updates/pos $REMOTE/backups"
   scp -q deploy/compose.yaml deploy/zee.sh deploy/env.example database/bootstrap.sql "$HOST:$REMOTE/"

@@ -18,8 +18,7 @@ Back up `tools/keys/` and never rerun `tools/license-keygen.mjs`.
 ## Releasing a fix
 
 1. Fix on a branch, tests green, merge to `main` (each repository on its own).
-2. **API first** (if it changed): on `main`, `deploy/ship.sh api`. It builds the committed code into an image,
-   uploads it, and on the server `zee.sh update` makes a backup, applies new migrations, switches, checks
+2. **API first** (if it changed): on `main`, `deploy/ship.sh api`. It uploads the committed code, builds its image on the server, and on the server `zee.sh update` makes a backup, applies new migrations, switches, checks
    health and goes back by itself if the new version does not start. Migrations must only add (new tables,
    new optional columns), so the previous API and older tills keep working.
 3. **POS** (if it changed): raise `version` in the POS `package.json`, then in the POS repository:
