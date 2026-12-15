@@ -34,8 +34,10 @@ would change when the VPS plan changes.
    checks on start and every 4 hours, downloads in the background, and installs when it is closed, never
    while sales made offline are still waiting to be sent. Its local database is kept across updates.
 6. **The server** is `deploy/` in this repository: Docker Compose project `zee` (containers `zee-db`,
-   `zee-api`, `zee-web`, volumes `zee-db`, `zee-data`, `zee-caddy`, network `zee`, folder `/opt/zee`), Caddy for
-   HTTPS with an automatic certificate. Nothing else on the server is touched. See
+   `zee-api`, `zee-updates`, volumes `zee-db`, `zee-data`, network `zee`, folder `/opt/zee`). HTTPS and its
+   certificate come from the server's existing Traefik, which reads routing labels on Zee's own containers;
+   Traefik's settings and the other sites on the server are never changed. Address for now:
+   `zee.186.241.18.173.sslip.io` (a later own domain only needs a new `SITE_ADDRESS` and a POS update). See
    [releasing.md](../development/releasing.md).
 
 ## Consequences

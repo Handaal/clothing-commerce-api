@@ -1,5 +1,6 @@
 # Zee on a hosted server (ADR-048). Everything here is its own: project "zee", its own network, volumes and
-# container names, so it never touches anything else running on the server. Run through deploy/zee.sh.
+# container names, so it never touches anything else running on the server. HTTPS comes from the server's
+# existing Traefik through the labels below. Run through deploy/zee.sh.
 name: zee
 services:
   database:
@@ -41,22 +42,29 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    # HTTPS through the server's existing Traefik (it reads these labels from our own containers only; its
+    # settings and the other sites are never changed). Traefik owns ports 80/443.
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.zee-api.rule: Host(`${SITE_ADDRESS}`)
+      traefik.http.routers.zee-api.entrypoints: websecure
+      traefik.http.routers.zee-api.tls.certresolver: letsencrypt
+      traefik.http.services.zee-api.loadbalancer.server.port: "3000"
 
-  web:
-    image: caddy:2.10
-    container_name: zee-web
+  # POS updates: each till downloads new versions from https://<SITE_ADDRESS>/updates/pos/.
+  updates:
+    image: nginx:1.29-alpine
+    container_name: zee-updates
     restart: unless-stopped
-    ports:
-      - ${HTTP_PORT:-80}:80
-      - ${HTTPS_PORT:-443}:443
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./updates:/srv/updates:ro
-      - zee-caddy:/data
+      - ./updates:/usr/share/nginx/html/updates:ro
     networks: [zee]
-    depends_on: [api]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.zee-updates.rule: Host(`${SITE_ADDRESS}`) && PathPrefix(`/updates/`)
+      traefik.http.routers.zee-updates.entrypoints: websecure
+      traefik.http.routers.zee-updates.tls.certresolver: letsencrypt
+      traefik.http.services.zee-updates.loadbalancer.server.port: "80"
 
 networks:
   zee:
@@ -67,5 +75,3 @@ volumes:
     name: zee-db
   zee-data:
     name: zee-data
-  zee-caddy:
-    name: zee-caddy

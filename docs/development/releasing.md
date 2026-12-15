@@ -24,8 +24,7 @@ Back up `tools/keys/` and never rerun `tools/license-keygen.mjs`.
    new optional columns), so the previous API and older tills keep working.
 3. **POS** (if it changed): raise `version` in the POS `package.json`, then in the POS repository:
    ```
-   COMMERCE_API_URL=https://<server> COMMERCE_MEDIA_BASE_URL=https://<server>/media \
-   ZEE_UPDATES_URL=https://<server>/updates/pos/ pnpm build:installer
+   COMMERCE_API_URL=https://<server> COMMERCE_MEDIA_BASE_URL=https://<server>/media pnpm build:installer
    ```
    and from the API repository `deploy/ship.sh pos ../clothing-commerce-pos/release`. Tills pick it up
    within 4 hours (or on their next start) and install it when they are closed.

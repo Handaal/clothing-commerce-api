@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Zee on a hosted server (ADR-048). Lives in /opt/zee with compose.yaml, Caddyfile and .env.
+# Zee on a hosted server (ADR-048). Lives in /opt/zee with compose.yaml and .env.
 #
 #   ./zee.sh install            first time: secrets, database, roles, migrations, start, daily backup
 #   ./zee.sh update <version>   backup, migrate with the new image, switch, check; goes back if it fails
@@ -7,8 +7,8 @@
 #   ./zee.sh backup             database dump + photos into /opt/zee/backups (keeps the newest 14)
 #   ./zee.sh status             what is running, which version, migrations
 #
-# It only ever touches its own things: the compose project "zee", containers zee-db/zee-api/zee-web, the
-# volumes zee-db/zee-data/zee-caddy and this folder. Nothing else on the server.
+# It only ever touches its own things: the compose project "zee", containers zee-db/zee-api/zee-updates,
+# the volumes zee-db/zee-data and this folder. Nothing else on the server.
 set -euo pipefail
 cd "$(dirname "$0")"
 DIR=$(pwd)
@@ -77,7 +77,7 @@ cmd_install() {
   } | docker exec -i zee-db psql -X -q -U commerce_admin -d commerce
   say "Migrations"
   migrate "$version"
-  say "API and HTTPS"
+  say "API and updates (HTTPS through the server's Traefik)"
   "${COMPOSE[@]}" up --detach
   wait_healthy || fail "The API did not become healthy: ./zee.sh status, docker logs zee-api"
   say "Daily backup at 03:30 (server time)"

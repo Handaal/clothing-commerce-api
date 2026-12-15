@@ -22,7 +22,7 @@ ship_api() {
   docker save "zee-api:$version" | gzip -1 | ssh "$HOST" 'gunzip | docker load'
   echo "== Server files"
   ssh "$HOST" "mkdir -p $REMOTE/updates/pos $REMOTE/backups"
-  scp -q deploy/compose.yaml deploy/Caddyfile deploy/zee.sh deploy/env.example database/bootstrap.sql "$HOST:$REMOTE/"
+  scp -q deploy/compose.yaml deploy/zee.sh deploy/env.example database/bootstrap.sql "$HOST:$REMOTE/"
   ssh "$HOST" "chmod +x $REMOTE/zee.sh"
   if ssh "$HOST" "test -f $REMOTE/.env && grep -q '^DATABASE_API_PASSWORD=' $REMOTE/.env"; then
     ssh "$HOST" "$REMOTE/zee.sh update $version"
