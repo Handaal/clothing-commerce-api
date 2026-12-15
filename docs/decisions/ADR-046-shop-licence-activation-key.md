@@ -1,6 +1,7 @@
 # ADR-046: Shop licence by machine code and activation key
 
-- Status: accepted (2026-12-09, owner decision)
+- Status: accepted (2026-12-09, owner decision); the machine code is per till computer since
+  [ADR-048](ADR-048-hosted-server-till-licences-updates.md) (2026-12-15)
 - Replaces: the setup code of [ADR-045](ADR-045-own-accounts-and-one-time-setup.md) (`COMMERCE_SETUP_CODE`)
 
 ## Decision

@@ -1,0 +1,16 @@
+# Never in the server image: secrets, the licence private key, local data, builds and tests.
+.env
+.env.*
+!.env.example
+tools/
+.data/
+node_modules/
+**/node_modules/
+.next/
+artifacts/
+coverage/
+tests/
+*.log
+*.tsbuildinfo
+.git/
+deploy/.env

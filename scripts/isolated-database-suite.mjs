@@ -166,6 +166,7 @@ export async function bootIsolatedApiServer({
       env: sanitizedChildEnv({
         NEXT_TELEMETRY_DISABLED: "1",
         COMMERCE_LICENSE_CHECK: "off",
+        COMMERCE_MIN_POS_SDK: "0.0.0",
         ...env,
       }),
       windowsHide: true,

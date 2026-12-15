@@ -11,7 +11,7 @@ The API owns the commerce domain, tenant authorization, PostgreSQL migrations, H
 contracts and `@shifted/clothing-commerce-sdk`. The three independent clients consume packed SDK
 artifacts rather than importing this repository's source.
 
-**Current baseline: 2026-12-14, SDK source 0.81.0.** Read
+**Current baseline: 2026-12-15, SDK source 0.82.0.** Hosting and releases: [docs/development/releasing.md](docs/development/releasing.md). Read
 [current V1 state](docs/platform/current-v1-state.md) for repository/version status and
 [recent work](docs/platform/recent-work.md) for the November/December integration slices and
 verification evidence. All of it is in Git; nothing is waiting on one computer. These guides do not claim release, deployment, or

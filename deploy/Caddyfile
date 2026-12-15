@@ -1,0 +1,26 @@
+# HTTPS for the Zee API with an automatic, free certificate (ADR-048).
+{
+	# Certificates for a bare IP address are short-lived (about 6 days); Caddy renews them on its own.
+	cert_issuer acme {
+		profile shortlived
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# POS updates: each till downloads new versions from here (deploy/zee.sh release-pos puts them in).
+	handle_path /updates/* {
+		root * /srv/updates
+		file_server
+	}
+
+	handle {
+		reverse_proxy zee-api:3000
+	}
+
+	header -Server
+	request_body {
+		max_size 25MB
+	}
+}

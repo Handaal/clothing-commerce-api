@@ -1,10 +1,13 @@
 import { z } from "zod";
 
-/** The shop's licence (SDK 0.72): bound to the machine code of the computer the API runs on. */
+/**
+ * A licence (SDK 0.72; per till computer since SDK 0.82, ADR-048). For a till: its own key. For phones and the
+ * website: the shop's, the best key any till has brought.
+ */
 export const LicenseStatusSchema = z
   .object({
     activated: z.boolean(),
-    /** XXXXX-XXXXX-XXXXX-XXXXX: the owner sends this to Shifted to get an activation key. */
+    /** XXXXX-XXXXX-XXXXX-XXXXX: the till computer the key was made for; empty when there is no key. */
     machineCode: z.string(),
     licensedTo: z.string().nullable(),
     /** Null: no end date. */
@@ -29,3 +32,6 @@ export const LICENSE_ERROR_CODES = [
   "LICENSE_EXPIRED",
   "LICENSE_INVALID",
 ] as const;
+
+/** SDK 0.82: a till older than the server supports; it should install its waiting update. */
+export const CLIENT_UPGRADE_REQUIRED = "CLIENT_UPGRADE_REQUIRED" as const;
