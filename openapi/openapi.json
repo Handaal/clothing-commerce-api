@@ -3344,6 +3344,55 @@
         }
       }
     },
+    "/api/v1/settings/backups/file": {
+      "get": {
+        "operationId": "downloadBackupFile",
+        "tags": ["settings"],
+        "summary": "Download a backup kept on the hosted server, to save it on the till's computer.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^zee-backup-\\d{8}-\\d{6}\\.dump$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backup file (pg_dump custom format).",
+            "content": {
+              "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/settings/backups/photos": {
+      "get": {
+        "operationId": "listBackupPhotos",
+        "tags": ["settings"],
+        "summary": "Every photo file, so a till can copy the ones it does not have yet.",
+        "security": [{ "accountToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantIdHeader" }],
+        "responses": {
+          "200": {
+            "description": "Photo files.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/BackupPhotoList" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
     "/api/v1/attendance/payroll-cycle": {
       "get": {
         "operationId": "getPayrollCycleSettings",
@@ -16295,6 +16344,7 @@
             "additionalProperties": false
           },
           "available": { "type": "boolean" },
+          "hosted": { "default": false, "type": "boolean" },
           "runs": {
             "type": "array",
             "items": {
@@ -16340,7 +16390,27 @@
             }
           }
         },
-        "required": ["settings", "available", "runs"],
+        "required": ["settings", "available", "hosted", "runs"],
+        "additionalProperties": false
+      },
+      "BackupPhotoList": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "photos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string" },
+                "sizeBytes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+              },
+              "required": ["path", "sizeBytes"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["photos"],
         "additionalProperties": false
       },
       "ClockOutAllRequest": {

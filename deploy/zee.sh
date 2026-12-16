@@ -8,7 +8,7 @@
 #   ./zee.sh status             what is running, which version, migrations
 #
 # It only ever touches its own things: the compose project "zee", containers zee-db/zee-api/zee-updates,
-# the volumes zee-db/zee-data and this folder. Nothing else on the server.
+# the volumes zee-db/zee-data/zee-backups and this folder. Nothing else on the server.
 set -euo pipefail
 cd "$(dirname "$0")"
 DIR=$(pwd)

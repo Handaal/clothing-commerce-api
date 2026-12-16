@@ -25,7 +25,7 @@ import {
   UnstockedVariantsResponseSchema,
   ProductDetailListResponseSchema,
 } from "../contracts/management/shop-operations";
-import { BackupStatusSchema } from "../contracts/management/settings";
+import { BackupPhotoListSchema, BackupStatusSchema } from "../contracts/management/settings";
 import {
   ClockOutAllRequestSchema,
   ClockOutAllResponseSchema,
@@ -1963,6 +1963,46 @@ export function generateOpenApiDocument() {
           responses: {
             "200": jsonResponse("Backups after the run.", "#/components/schemas/BackupStatus"),
             ...errorResponses(401, 403, 422, 500, 503),
+          },
+        },
+      },
+      "/api/v1/settings/backups/file": {
+        get: {
+          operationId: "downloadBackupFile",
+          tags: ["settings"],
+          summary:
+            "Download a backup kept on the hosted server, to save it on the till's computer.",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "name",
+              in: "query",
+              required: true,
+              schema: { type: "string", pattern: "^zee-backup-\\d{8}-\\d{6}\\.dump$" },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "The backup file (pg_dump custom format).",
+              content: {
+                "application/octet-stream": { schema: { type: "string", format: "binary" } },
+              },
+            },
+            ...errorResponses(401, 403, 404, 500),
+          },
+        },
+      },
+      "/api/v1/settings/backups/photos": {
+        get: {
+          operationId: "listBackupPhotos",
+          tags: ["settings"],
+          summary: "Every photo file, so a till can copy the ones it does not have yet.",
+          security: accountSecurity,
+          parameters: [tenantHeaderParameter],
+          responses: {
+            "200": jsonResponse("Photo files.", "#/components/schemas/BackupPhotoList"),
+            ...errorResponses(401, 403, 500),
           },
         },
       },
@@ -6253,6 +6293,7 @@ export function generateOpenApiDocument() {
         PosApprovalRequest: jsonSchema(PosApprovalRequestSchema),
         PosApprovalResponse: jsonSchema(PosApprovalResponseSchema),
         BackupStatus: jsonSchema(BackupStatusSchema),
+        BackupPhotoList: jsonSchema(BackupPhotoListSchema),
         ClockOutAllRequest: jsonSchema(ClockOutAllRequestSchema),
         ClockOutAllResponse: jsonSchema(ClockOutAllResponseSchema),
         ProductLifecycleListResponse: jsonSchema(ProductLifecycleListResponseSchema),

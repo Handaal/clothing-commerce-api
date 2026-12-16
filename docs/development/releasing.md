@@ -40,3 +40,8 @@ Back up `tools/keys/` and never rerun `tools/license-keygen.mjs`.
 
 Backups are in `/opt/zee/backups` (database dump + photos/licences). Restore a dump with `pg_restore` into
 `zee-db`. Secrets are in `/opt/zee/.env` (made by `zee.sh install`; never commit it).
+
+**Backups on the shop's computers (SDK 0.83).** Besides zee.sh's nightly copy, the API makes its own backups
+into the `zee-backups` volume (Settings → Backups on the POS: daily when switched on, and Back up now). Each
+till that has a folder chosen there keeps a copy of the newest one, with every photo, on its own computer:
+right after Back up now, and every hour while a manager is signed in.

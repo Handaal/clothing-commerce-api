@@ -1,7 +1,8 @@
 import { spawn, execFile } from "node:child_process";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import type { AuthorizationContext, AuthorizationService } from "../authorizatio
 import {
   BackupRunSchema,
   BackupSettingsSchema,
+  type BackupPhotoList,
   type BackupStatus,
 } from "../contracts/management/settings";
 import { mediaDirectory } from "../merchandising/media-storage";
@@ -31,11 +33,17 @@ import { mediaDirectory } from "../merchandising/media-storage";
  * `zee-photos` in the same folder up to date. A photo never changes once uploaded, so one copy serves every
  * dump: only new photos are copied and none is ever deleted there. To restore, copy `zee-photos` back.
  *
+ * Hosted server (SDK 0.83, ADR-048): with `BACKUP_DIRECTORY` set, the dumps go into that server folder
+ * (the owner's `folder` is then not used) and photos are not copied there, since they already live on the
+ * server. Each till copies the newest dump and any new photos into a folder on its own computer:
+ * `openFile` streams a dump and `photos` lists the photo files, both for settings.manage only.
+ *
  * Security: a dump holds every record, including password verifiers. Keep the folder private to the shop
  * computer's owner. Only settings.manage can set the folder or start a backup.
  */
 
-export type BackupErrorCode = "BACKUP_FOLDER_MISSING" | "BACKUP_UNAVAILABLE" | "BACKUP_FAILED";
+export type BackupErrorCode =
+  "BACKUP_FOLDER_MISSING" | "BACKUP_UNAVAILABLE" | "BACKUP_FAILED" | "BACKUP_NOT_FOUND";
 const errors: Record<BackupErrorCode, readonly [number, string]> = {
   BACKUP_FOLDER_MISSING: [422, "Choose a backup folder first."],
   BACKUP_UNAVAILABLE: [
@@ -43,7 +51,37 @@ const errors: Record<BackupErrorCode, readonly [number, string]> = {
     "Backups are not available on this computer (the database container was not found).",
   ],
   BACKUP_FAILED: [500, "The backup did not finish. See the backup history for the reason."],
+  BACKUP_NOT_FOUND: [404, "That backup is not on the server."],
 };
+
+/** The server folder for backups on a hosted server, or null when the owner picks the folder. */
+export function hostedBackupDirectory(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  return environment.BACKUP_DIRECTORY?.trim() || null;
+}
+
+/** Every photo file under `source`, relative and with forward slashes; none for a missing folder. */
+export async function listPhotoFiles(
+  source: string = mediaDirectory(),
+): Promise<BackupPhotoList["photos"]> {
+  const root = path.resolve(/* turbopackIgnore: true */ source);
+  let entries;
+  try {
+    entries = await readdir(root, { recursive: true, withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+  const photos: BackupPhotoList["photos"] = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name.endsWith(".partial")) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const { size } = await stat(file);
+    photos.push({ path: path.relative(root, file).split(path.sep).join("/"), sizeBytes: size });
+  }
+  return photos.sort((a, b) => a.path.localeCompare(b.path));
+}
 
 export class BackupError extends Error {
   readonly httpStatus: number;
@@ -206,7 +244,8 @@ const SettingsRowSchema = z.object({
 
 export interface BackupRepository {
   settings(tenantId: string): Promise<z.infer<typeof BackupSettingsSchema>>;
-  enabledTenants(): Promise<string[]>;
+  /** Businesses with daily backups on; `needsFolder`: only those that chose a folder. */
+  enabledTenants(needsFolder: boolean): Promise<string[]>;
   record(run: {
     tenantId: string;
     trigger: "manual" | "automatic";
@@ -239,12 +278,9 @@ export class PostgresBackupRepository implements BackupRepository {
     };
   }
 
-  async enabledTenants() {
-    const { data, error } = await this.client
-      .from("tenants")
-      .select("id")
-      .eq("backup_enabled", true)
-      .not("backup_folder", "is", null);
+  async enabledTenants(needsFolder: boolean) {
+    const query = this.client.from("tenants").select("id").eq("backup_enabled", true);
+    const { data, error } = await (needsFolder ? query.not("backup_folder", "is", null) : query);
     if (error) throw new Error("Could not list backup settings.");
     return z
       .array(z.object({ id: z.uuid() }))
@@ -294,6 +330,8 @@ export class BackupService {
     private readonly dump: BackupDump = createBackupDump(),
     private readonly now: () => Date = () => new Date(),
     private readonly photos: PhotoBackup = new FolderPhotoBackup(),
+    private readonly hostedFolder: string | null = hostedBackupDirectory(),
+    private readonly photoSource: () => string = () => mediaDirectory(),
   ) {}
 
   private async authorize(context: AuthorizationContext) {
@@ -308,7 +346,31 @@ export class BackupService {
       this.dump.available(),
       this.repository.runs(context.tenant.id),
     ]);
-    return { settings, available, runs };
+    return { settings, available, hosted: this.hostedFolder !== null, runs };
+  }
+
+  /** A dump kept on the hosted server, for a till to save on its own computer. */
+  async openFile(
+    context: AuthorizationContext,
+    fileName: string,
+  ): Promise<{ body: ReadableStream<Uint8Array>; sizeBytes: number; fileName: string }> {
+    await this.authorize(context);
+    if (!this.hostedFolder || !FILE_PATTERN.test(fileName))
+      throw new BackupError("BACKUP_NOT_FOUND");
+    const file = path.join(this.hostedFolder, fileName);
+    const info = await stat(file).catch(() => null);
+    if (!info?.isFile()) throw new BackupError("BACKUP_NOT_FOUND");
+    return {
+      body: Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>,
+      sizeBytes: info.size,
+      fileName,
+    };
+  }
+
+  /** Every photo file, so a till can copy the ones it does not have yet. */
+  async photoList(context: AuthorizationContext): Promise<BackupPhotoList> {
+    await this.authorize(context);
+    return { photos: await listPhotoFiles(this.photoSource()) };
   }
 
   async runNow(context: AuthorizationContext): Promise<BackupStatus> {
@@ -319,7 +381,7 @@ export class BackupService {
 
   /** The daily check: back up every business with backups on whose last good backup is a day old. */
   async runDue(): Promise<void> {
-    for (const tenantId of await this.repository.enabledTenants()) {
+    for (const tenantId of await this.repository.enabledTenants(this.hostedFolder === null)) {
       const last = (await this.repository.runs(tenantId)).find((run) => run.ok);
       if (last && this.now().getTime() - new Date(last.startedAt).getTime() < DAY_MS) continue;
       await this.run(tenantId, "automatic", null, false).catch(() => undefined);
@@ -333,7 +395,8 @@ export class BackupService {
     throwOnFailure: boolean,
   ) {
     const settings = await this.repository.settings(tenantId);
-    if (!settings.folder) throw new BackupError("BACKUP_FOLDER_MISSING");
+    const folder = this.hostedFolder ?? settings.folder;
+    if (!folder) throw new BackupError("BACKUP_FOLDER_MISSING");
     if (this.running.has(tenantId)) return;
     if (!(await this.dump.available())) {
       if (throwOnFailure) throw new BackupError("BACKUP_UNAVAILABLE");
@@ -342,22 +405,23 @@ export class BackupService {
     this.running.add(tenantId);
     const startedAt = this.now();
     const fileName = backupFileName(startedAt);
-    const file = path.join(settings.folder, fileName);
+    const file = path.join(folder, fileName);
     let saved = null as { fileName: string; sizeBytes: number } | null;
     try {
-      await mkdir(settings.folder, { recursive: true });
+      await mkdir(folder, { recursive: true });
       await this.dump.write(file);
       const { size } = await stat(file);
       try {
-        await this.photos.copyTo(path.join(settings.folder, PHOTO_BACKUP_FOLDER));
+        // On a hosted server the photos already live there; each till copies them to its own computer.
+        if (!this.hostedFolder) await this.photos.copyTo(path.join(folder, PHOTO_BACKUP_FOLDER));
       } catch (error) {
         // The finished dump is kept, and so are the older ones: nothing is pruned after a problem.
         saved = { fileName, sizeBytes: size };
         const reason = error instanceof Error ? error.message : "Unknown error";
         throw new Error(`The data was saved, but the photos were not: ${reason}`, { cause: error });
       }
-      for (const old of filesToPrune(await readdir(settings.folder), settings.keepLast))
-        await rm(path.join(settings.folder, old), { force: true });
+      for (const old of filesToPrune(await readdir(folder), settings.keepLast))
+        await rm(path.join(folder, old), { force: true });
       await this.repository.record({
         tenantId,
         trigger,

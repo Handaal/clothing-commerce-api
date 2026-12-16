@@ -12,8 +12,19 @@ RUN pnpm build && pnpm prune --prod --ignore-scripts
 FROM node:24-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
-# The shop's data (photos, till licences) lives in the volume mounted at /app/.data.
-RUN useradd --system --uid 10001 --home /app zee && mkdir -p /app/.data && chown zee /app/.data
+# pg_dump 17 (the database's version) from PostgreSQL's own package repository, for the API's backups.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+  && install -d /usr/share/postgresql-common/pgdg \
+  && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+     https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+     > /etc/apt/sources.list.d/pgdg.list \
+  && apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 \
+  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
+# The shop's data (photos, till licences) lives in the volume mounted at /app/.data; the API's backups in
+# the one at /app/backups (tills copy them to their own computers).
+RUN useradd --system --uid 10001 --home /app zee && mkdir -p /app/.data /app/backups \
+  && chown zee /app/.data /app/backups
 COPY --from=build --chown=zee /app /app
 USER zee
 EXPOSE 3000

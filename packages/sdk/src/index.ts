@@ -747,13 +747,20 @@ export type {
   PosApprover,
   PosApproverListResponse,
 } from "../../../src/contracts/pos-approvals";
-import { BackupStatusSchema, type BackupStatus } from "../../../src/contracts/management/settings";
+import {
+  BackupPhotoListSchema,
+  BackupStatusSchema,
+  type BackupPhotoList,
+  type BackupStatus,
+} from "../../../src/contracts/management/settings";
 export {
+  BackupPhotoListSchema,
   BackupStatusSchema,
   BackupSettingsSchema,
   BackupRunSchema,
 } from "../../../src/contracts/management/settings";
 export type {
+  BackupPhotoList,
   BackupStatus,
   BackupSettings,
   BackupRun,
@@ -2081,6 +2088,10 @@ export interface TenantCommerceClient {
   getBackupStatus(): Promise<BackupStatus>;
   /** SDK 0.71: back up the database now into the chosen folder. */
   runBackup(): Promise<BackupStatus>;
+  /** SDK 0.83 (hosted server): the bytes of a backup kept on the server, to save on this computer. */
+  downloadBackupFile(fileName: string): Promise<Uint8Array>;
+  /** SDK 0.83: every photo file (served at `/media/<path>`), to copy the ones this computer lacks. */
+  listBackupPhotos(): Promise<BackupPhotoList>;
   listBrands(query?: LifecycleListQuery): Promise<BrandListResponse>;
   getBrand(brandId: string): Promise<Brand>;
   createBrand(input: CreateBrandInput): Promise<Brand>;
@@ -2388,6 +2399,29 @@ export function createCommerceClient({
       mediaType,
       filename: filenameMatch?.[1] ?? "",
     };
+  }
+
+  /** Fetches a file as bytes (e.g. a backup). Errors flow through the standard typed error envelope. */
+  async function requestBytes(path: string, tenantId: string): Promise<Uint8Array> {
+    const headers: Record<string, string> = {
+      ...clientHeaders(client),
+      ...(await authHeaders()),
+      "X-Tenant-Id": tenantId,
+      Accept: "application/octet-stream",
+    };
+    let response: Response;
+    try {
+      response = await fetchImplementation(`${normalizedBaseUrl}${path}`, {
+        method: "GET",
+        headers,
+      });
+    } catch (error) {
+      throw new ApiNetworkError("Unable to reach the Commerce API", { cause: error });
+    }
+    if (!response.ok) {
+      throw await parseHttpError(response);
+    }
+    return new Uint8Array(await response.arrayBuffer());
   }
 
   function withTenant(tenantId: string): TenantCommerceClient {
@@ -3730,6 +3764,10 @@ export function createCommerceClient({
           method: "POST",
           body: {},
         }),
+      downloadBackupFile: (fileName: string) =>
+        requestBytes(`/api/v1/settings/backups/file${buildQuery({ name: fileName })}`, tenantId),
+      listBackupPhotos: () =>
+        request("/api/v1/settings/backups/photos", BackupPhotoListSchema, { tenantId }),
       updateBusinessSettings: ({ idempotencyKey, ...body }: UpdateBusinessInput) =>
         request("/api/v1/settings/business", BusinessSettingsSchema, {
           tenantId,

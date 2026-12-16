@@ -219,6 +219,8 @@ describe("OpenAPI management surface", () => {
         "/api/v1/pos/approvals",
         "/api/v1/attendance/clock-out-all",
         "/api/v1/settings/backups",
+        "/api/v1/settings/backups/file",
+        "/api/v1/settings/backups/photos",
         "/api/v1/reports/export",
         "/api/v1/reports/insights",
         "/api/v1/attendance/payroll-cycle",
