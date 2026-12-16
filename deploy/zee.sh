@@ -82,7 +82,8 @@ cmd_install() {
   wait_healthy || fail "The API did not become healthy: ./zee.sh status, docker logs zee-api"
   say "Daily backup at 03:30 (server time)"
   local line="30 3 * * * $DIR/zee.sh backup >>$DIR/backups/backup.log 2>&1"
-  (crontab -l 2>/dev/null | grep -vF "$DIR/zee.sh backup"; echo "$line") | crontab -
+  # No crontab yet makes `crontab -l` fail; only our own line is added or replaced.
+  { { crontab -l 2>/dev/null || true; } | { grep -vF "$DIR/zee.sh backup" || true; }; echo "$line"; } | crontab -
   cmd_status
 }
 
