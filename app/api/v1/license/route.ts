@@ -4,22 +4,22 @@ import {
   runIdentityManagementRoute,
   runPublicBodyRoute,
 } from "../../../../src/http/management-route";
-import { activateLicense, licenseStatus } from "../../../../src/licensing/license";
+import { activateLicense, requestLicenseStatus } from "../../../../src/licensing/license";
 
 export const dynamic = "force-dynamic";
 
-/** Public: whether this shop is activated, and the machine code to send for a key. */
+/** Public: a till's own licence (from the key it sends), or the shop's for phones and the website. */
 export async function GET(request: Request) {
   return runIdentityManagementRoute({
     request,
     responseSchema: LicenseStatusSchema,
-    handler: async () => licenseStatus(),
+    handler: async () => requestLicenseStatus(request.headers),
   });
 }
 
 /**
- * Public: activate or renew with a key. Only a key Shifted signed for this computer's machine code is
- * accepted, so anyone reaching this can at most re-enter a key that was already valid here.
+ * Public: remember a till's key (or a renewal) for the shop. Only a key Shifted signed is accepted; the till
+ * itself checks that the key was made for its computer.
  */
 export async function POST(request: Request) {
   return runPublicBodyRoute({

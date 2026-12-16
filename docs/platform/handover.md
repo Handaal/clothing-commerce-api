@@ -80,9 +80,9 @@ Docker volumes. The owner uses a private helper (`Zee/.runtime/database.ps1`) th
 There are no seed scripts that work today (the old fixture scripts need Clerk, which was removed; see
 [the note](../development/commerce-fixture.md)). Instead:
 
-1. Open the POS or Admin Mobile. Both show **Create your business** with this computer's machine code.
-   Make an activation key for it: `node tools/license-gen.mjs <MACHINE-CODE> "<shop>"` (needs the private
-   key in `tools/keys/`, from the owner; see [ADR-046](../decisions/ADR-046-shop-licence-activation-key.md)).
+1. Open the POS. It first asks to **activate this computer** and shows the till's machine code. Make a key
+   for it: `node tools/license-gen.mjs <MACHINE-CODE> "<shop>"` (needs the private key in `tools/keys/`, from
+   the owner; see [ADR-048](../decisions/ADR-048-hosted-server-till-licences-updates.md)).
 2. Paste the activation key, then enter the business
    details, and the owner's name, username, PIN (for tills) and password (for the phone app).
    Write down the recovery code.

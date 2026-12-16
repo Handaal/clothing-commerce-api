@@ -2,7 +2,7 @@
 // need Access-Control-Allow-Origin. A disallowed browser origin receives no allow-origin header, so
 // the browser blocks it; credentials and wildcard origins are never enabled.
 const allowedHeaders =
-  "Accept, Authorization, Content-Type, Idempotency-Key, X-Tenant-Id, X-Client-Type, X-Client-Version";
+  "Accept, Authorization, Content-Type, Idempotency-Key, X-Tenant-Id, X-Client-Type, X-Client-Version, X-Device-Licence";
 
 function configuredOrigins(
   environment: Readonly<Record<string, string | undefined>> = process.env,

@@ -35,6 +35,8 @@ migrations in [recent work](recent-work.md#december-10-to-14-sdk-0730-to-0790). 
 `04dd62bd63e54942575fae32ddda4000f2c6c4b491f902d27ed3a90396440820`.
 `0.81.0` (card, InstaPay and wallet on order details; no migration; POS and Admin Mobile only) has SHA-256
 `c8faff2251ee45b9bc29dec50aeced52b3da05d553a10c6f52f1ede0ef326280`.
+`0.82.0` (a licence key per till computer, too-old tills told to update, ADR-048; no migration; POS and Admin
+Mobile only) has SHA-256 `e9922fe6a5a8b7f09037a0d03300c3b350b11b1866a4528800578e126efcfa8f`.
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace
@@ -71,7 +73,9 @@ keys, and SQLite in Electron main behind fixed typed preload operations.
   alerts in Admin Mobile.
 
 - **Shop licence (SDK 0.72.0):** machine code and activation key,
-  [ADR-046](../decisions/ADR-046-shop-licence-activation-key.md).
+  [ADR-046](../decisions/ADR-046-shop-licence-activation-key.md); one key per till computer, a hosted server,
+  too-old tills told to update and a self-updating POS since SDK 0.82.0,
+  [ADR-048](../decisions/ADR-048-hosted-server-till-licences-updates.md).
 
 - **Shift report, cash in/out, approvals, backups (SDK 0.70.0, 0.71.0):** see [cash drawer](../pos/cash-drawer-shifts.md).
 

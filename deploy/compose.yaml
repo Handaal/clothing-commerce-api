@@ -1,0 +1,77 @@
+# Zee on a hosted server (ADR-048). Everything here is its own: project "zee", its own network, volumes and
+# container names, so it never touches anything else running on the server. HTTPS comes from the server's
+# existing Traefik through the labels below. Run through deploy/zee.sh.
+name: zee
+services:
+  database:
+    image: postgres:17.6
+    container_name: zee-db
+    restart: unless-stopped
+    command: postgres -c effective_cache_size=128MB -c extra_float_digits=0
+    environment:
+      POSTGRES_USER: commerce_admin
+      POSTGRES_PASSWORD: ${DATABASE_ADMIN_PASSWORD:?missing from .env}
+      POSTGRES_DB: commerce
+      POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=en-US --encoding=UTF8
+    # No ports: only the API reaches the database, inside the zee network.
+    volumes:
+      - zee-db:/var/lib/postgresql/data
+    networks: [zee]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U commerce_admin -d commerce]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  api:
+    image: zee-api:${ZEE_VERSION:?missing from .env}
+    container_name: zee-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://commerce_api:${DATABASE_API_PASSWORD}@zee-db:5432/commerce
+      DATABASE_OWNER_URL: postgresql://postgres:${DATABASE_OWNER_PASSWORD}@zee-db:5432/commerce
+      API_PUBLIC_URL: https://${SITE_ADDRESS}
+      MEDIA_DIRECTORY: /app/.data/media
+      COMMERCE_LICENSE_FILE: /app/.data/license.json
+      # Backups are made by zee.sh on the server (daily, by cron), not by the API.
+      BACKUP_SCHEDULER: "off"
+    volumes:
+      - zee-data:/app/.data
+    networks: [zee]
+    depends_on:
+      database:
+        condition: service_healthy
+    # HTTPS through the server's existing Traefik (it reads these labels from our own containers only; its
+    # settings and the other sites are never changed). Traefik owns ports 80/443.
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.zee-api.rule: Host(`${SITE_ADDRESS}`)
+      traefik.http.routers.zee-api.entrypoints: websecure
+      traefik.http.routers.zee-api.tls.certresolver: letsencrypt
+      traefik.http.services.zee-api.loadbalancer.server.port: "3000"
+
+  # POS updates: each till downloads new versions from https://<SITE_ADDRESS>/updates/pos/.
+  updates:
+    image: nginx:1.29-alpine
+    container_name: zee-updates
+    restart: unless-stopped
+    volumes:
+      - ./updates:/usr/share/nginx/html/updates:ro
+    networks: [zee]
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.zee-updates.rule: Host(`${SITE_ADDRESS}`) && PathPrefix(`/updates/`)
+      traefik.http.routers.zee-updates.entrypoints: websecure
+      traefik.http.routers.zee-updates.tls.certresolver: letsencrypt
+      traefik.http.services.zee-updates.loadbalancer.server.port: "80"
+
+networks:
+  zee:
+    name: zee
+
+volumes:
+  zee-db:
+    name: zee-db
+  zee-data:
+    name: zee-data

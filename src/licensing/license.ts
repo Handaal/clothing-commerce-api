@@ -3,14 +3,18 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import type { LicenseStatus } from "../contracts/licensing";
-import { machineCode, normalizedMachineCode, normalizeMachineCode } from "./fingerprint";
+import { normalizeMachineCode } from "./fingerprint";
 import { LICENSE_PUBLIC_KEY_B64 } from "./public-key";
 
-// Offline, machine-bound licence (the Modar cafe POS model). An activation key is a statement "this machine
-// code is licensed to <shop>, until <date>" signed by Shifted's Ed25519 private key; the API checks it with the
-// public key built in. Bound to the machine code, so copying the installation or the database to another
-// computer needs a new key. The signature is checked again on every start, so editing the file gains nothing.
-// This deters casual reuse; it is not unbreakable (anyone who can edit the API's code can remove the check).
+// Offline, machine-bound licence (the Modar cafe POS model), one key per till computer (ADR-048). An activation
+// key is a statement "this machine code is licensed to <shop>, until <date>" signed by Shifted's Ed25519
+// private key. The POS reads its own computer's machine code, checks its key itself (also offline) and sends
+// it with every call in `X-Device-Licence`; the API checks the signature again here. The API may run on a
+// hosted server, so it never uses its own machine code.
+//
+// The API also remembers every till key it has seen (`.data/license.json`). The shop's status, which Admin
+// Mobile and the storefront are held to, is the best of those keys: activated while any till's key is good.
+// This deters casual reuse; it is not unbreakable (anyone who can edit the POS's code can remove the check).
 //
 // Zee keys carry `typ: "zee-license"` and `product: "zee"`, and Zee has its own key pair and machine-code salt:
 // a Modar key can never unlock Zee, nor the other way round.
@@ -59,11 +63,21 @@ export function isExpired(exp: string | null | undefined, now = Date.now()): boo
   return !Number.isNaN(at) && now > at;
 }
 
-/** Checks the signature, that it is a Zee key, and that it was made for this machine. */
+/** Checks the signature, that it is a Zee key and, when a code is given, that it was made for that machine. */
+let publicKeyInUse = LICENSE_PUBLIC_KEY_B64;
+
+/** For tests: check keys against another public key (the real private key never leaves Shifted). */
+export function useLicensePublicKeyForTests(publicKeyB64: string | null): void {
+  publicKeyInUse = publicKeyB64 ?? LICENSE_PUBLIC_KEY_B64;
+  verified.clear();
+  seenTillKeys.clear();
+  cache = null;
+}
+
 export function verifyActivationKey(
   key: string,
-  expectedCode: string = normalizedMachineCode(),
-  publicKeyB64: string = LICENSE_PUBLIC_KEY_B64,
+  expectedCode: string | null = null,
+  publicKeyB64: string = publicKeyInUse,
 ): KeyPayload | null {
   try {
     const [payloadB64, signatureB64, extra] = key.trim().replace(/\s+/g, "").split(".");
@@ -78,9 +92,9 @@ export function verifyActivationKey(
     if (!verify(null, payloadBuf, publicKey, signature)) return null;
     const payload = JSON.parse(payloadBuf.toString("utf8")) as KeyPayload;
     if (payload.typ !== "zee-license" || payload.product !== "zee") return null;
-    if (typeof payload.fp !== "string" || normalizeMachineCode(payload.fp) !== expectedCode) {
+    if (typeof payload.fp !== "string" || normalizeMachineCode(payload.fp).length !== 20)
       return null;
-    }
+    if (expectedCode !== null && normalizeMachineCode(payload.fp) !== expectedCode) return null;
     return payload;
   } catch {
     return null;
@@ -96,7 +110,7 @@ function toStatus(payload: KeyPayload | null, now = Date.now()): LicenseStatus {
       : null;
   return {
     activated: payload !== null,
-    machineCode: machineCode(),
+    machineCode: payload ? formatCode(payload.fp) : "",
     licensedTo: payload?.name ?? null,
     expiresAt,
     expired,
@@ -105,58 +119,143 @@ function toStatus(payload: KeyPayload | null, now = Date.now()): LicenseStatus {
   };
 }
 
+function formatCode(fp: string): string {
+  return normalizeMachineCode(fp).replace(/(.{5})(?=.)/g, "$1-");
+}
+
+const cleanKey = (key: string) => key.trim().replace(/\s+/g, "");
+
+interface SavedTill {
+  readonly key: string;
+  readonly machineCode: string;
+  readonly savedAt: string;
+}
+
+function readSavedKeys(file: string): string[] {
+  if (!existsSync(file)) return [];
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { key?: unknown; tills?: unknown };
+    const tills = Array.isArray(saved.tills) ? (saved.tills as Partial<SavedTill>[]) : [];
+    const keys = tills
+      .map((till) => till.key)
+      .filter((key): key is string => typeof key === "string");
+    // Before ADR-048 the file held one key: `{ key, activatedAt }`.
+    if (typeof saved.key === "string") keys.push(saved.key);
+    return keys;
+  } catch {
+    return [];
+  }
+}
+
+/** The best of several keys: one with no end date, else the one that ends last. */
+function bestOf(payloads: readonly KeyPayload[], now = Date.now()): KeyPayload | null {
+  let best: KeyPayload | null = null;
+  const rank = (p: KeyPayload) =>
+    !p.exp
+      ? Number.POSITIVE_INFINITY
+      : isExpired(p.exp, now)
+        ? Date.parse(p.exp) - 1e15
+        : Date.parse(p.exp);
+  for (const payload of payloads) if (!best || rank(payload) > rank(best)) best = payload;
+  return best;
+}
+
 let cache: { readonly at: number; readonly status: LicenseStatus } | null = null;
 
 /**
- * The current licence. An activated licence is re-read from disk at most once a minute; a missing or invalid
- * one is re-read on every call, because the proxy runs as a separate module instance that an activation in a
- * route cannot refresh, and a just-activated shop must not stay locked for a minute.
+ * The shop's licence: the best key any till has brought. An activated licence is re-read from disk at most
+ * once a minute; a missing one on every call, because the proxy runs as a separate module instance that an
+ * activation in a route cannot refresh, and a just-activated shop must not stay locked for a minute.
  */
 export function licenseStatus(environment: Environment = process.env): LicenseStatus {
   const now = Date.now();
   if (cache && cache.status.activated && now - cache.at < CACHE_MS) return cache.status;
-  let payload: KeyPayload | null = null;
-  const file = licenseFilePath(environment);
-  if (existsSync(file)) {
-    try {
-      const saved = JSON.parse(readFileSync(file, "utf8")) as { key?: unknown };
-      payload = typeof saved.key === "string" ? verifyActivationKey(saved.key) : null;
-    } catch {
-      payload = null;
-    }
-  }
-  const status = toStatus(payload, now);
+  const payloads = readSavedKeys(licenseFilePath(environment))
+    .map((key) => verifyActivationKey(key))
+    .filter((payload): payload is KeyPayload => payload !== null);
+  const status = toStatus(bestOf(payloads, now), now);
   cache = { at: now, status };
   return status;
 }
 
-/** Saves a pasted key once it is proven good for this machine; also how a key is renewed. */
+const verified = new Map<string, KeyPayload | null>();
+
+/** One till's own licence, from the key it sent. Verified keys are remembered (signatures are not free). */
+export function tillLicenseStatus(key: string | null | undefined): LicenseStatus {
+  if (!key) return toStatus(null);
+  const clean = cleanKey(key);
+  let payload = verified.get(clean);
+  if (payload === undefined) {
+    payload = verifyActivationKey(clean);
+    if (verified.size > 200) verified.clear();
+    verified.set(clean, payload);
+  }
+  return toStatus(payload);
+}
+
+/**
+ * Remembers a till's key (one entry per machine code; a renewal replaces the older key). Returns whether the
+ * file changed. Throws for a key that is not a valid Zee key.
+ */
+export function saveTillKey(key: string, environment: Environment = process.env): boolean {
+  const clean = cleanKey(key);
+  const payload = verifyActivationKey(clean);
+  if (!payload) {
+    throw new LicenseError("LICENSE_INVALID", "That activation key is not valid.", 422);
+  }
+  const file = licenseFilePath(environment);
+  const fp = normalizeMachineCode(payload.fp);
+  const tills: SavedTill[] = [];
+  for (const saved of readSavedKeys(file)) {
+    const other = verifyActivationKey(saved);
+    if (!other) continue;
+    if (saved === clean) return false;
+    if (normalizeMachineCode(other.fp) === fp && other.iat > payload.iat) return false;
+    if (normalizeMachineCode(other.fp) === fp) continue;
+    tills.push({
+      key: saved,
+      machineCode: formatCode(other.fp),
+      savedAt: new Date().toISOString(),
+    });
+  }
+  tills.push({ key: clean, machineCode: formatCode(fp), savedAt: new Date().toISOString() });
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ tills }, null, 2), "utf8");
+  cache = null;
+  return true;
+}
+
+const seenTillKeys = new Set<string>();
+
+/**
+ * The licence a request is held to. A till (`X-Client-Type: pos-desktop`) is held to its own key; anything
+ * else (Admin Mobile, the storefront) to the shop's. A till's good key is also remembered for the shop.
+ */
+export function requestLicenseStatus(
+  headers: Pick<Headers, "get">,
+  environment: Environment = process.env,
+): LicenseStatus {
+  if (headers.get("x-client-type") !== "pos-desktop") return licenseStatus(environment);
+  const key = headers.get("x-device-licence");
+  const status = tillLicenseStatus(key);
+  if (status.activated && key && !seenTillKeys.has(key)) {
+    try {
+      saveTillKey(key, environment);
+      seenTillKeys.add(key);
+    } catch {
+      // Remembering is a convenience for the shop status; the till's own check already passed.
+    }
+  }
+  return status;
+}
+
+/** Saves a key once it is proven to be a Zee key; also how a key is renewed. */
 export function activateLicense(
   key: string,
   environment: Environment = process.env,
 ): LicenseStatus {
-  const payload = verifyActivationKey(key);
-  if (!payload) {
-    throw new LicenseError(
-      "LICENSE_INVALID",
-      "That activation key is not valid for this computer.",
-      422,
-    );
-  }
-  const file = licenseFilePath(environment);
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(
-    file,
-    JSON.stringify(
-      { key: key.trim().replace(/\s+/g, ""), activatedAt: new Date().toISOString() },
-      null,
-      2,
-    ),
-    "utf8",
-  );
-  const status = toStatus(payload);
-  cache = { at: Date.now(), status };
-  return status;
+  saveTillKey(key, environment);
+  return tillLicenseStatus(key);
 }
 
 /** For tests: forget the cached status. */
