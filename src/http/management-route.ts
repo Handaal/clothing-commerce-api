@@ -443,6 +443,47 @@ export async function runTenantManagementDocumentRoute(options: {
 }
 
 /**
+ * Runs a tenant-scoped management route that streams a FILE (bytes, e.g. a backup) rather than JSON or
+ * text. Errors map to the same JSON envelope as every other route.
+ */
+export async function runTenantManagementFileRoute(options: {
+  readonly request: Request;
+  readonly contextResolver: AuthorizationContextResolver;
+  readonly handler: (
+    context: AuthorizationContext,
+    requestId: string,
+  ) => Promise<{
+    readonly body: ReadableStream<Uint8Array>;
+    readonly sizeBytes: number;
+    readonly fileName: string;
+  }>;
+}): Promise<Response> {
+  const requestId = crypto.randomUUID();
+  try {
+    const requestedTenantId = requireTenantId(options.request);
+    const context = await options.contextResolver.resolve({
+      request: options.request,
+      requestedTenantId,
+    });
+    const file = await options.handler(context, requestId);
+    return new Response(file.body, {
+      status: 200,
+      headers: {
+        ...corsHeaders(options.request),
+        "Access-Control-Expose-Headers": "X-Request-Id, Content-Disposition",
+        "Content-Type": "application/octet-stream",
+        "Content-Length": String(file.sizeBytes),
+        "Content-Disposition": `attachment; filename="${file.fileName}"`,
+        "Cache-Control": "no-store",
+        "X-Request-Id": requestId,
+      },
+    });
+  } catch (error) {
+    return mapError(error, requestId, options.request);
+  }
+}
+
+/**
  * Runs a tenant-scoped management WRITE route: requires and validates X-Tenant-Id and the
  * Idempotency-Key header, resolves the full AuthorizationContext, parses and validates the JSON body,
  * invokes the handler (which delegates to the existing domain service — authorization, scope, lifecycle,

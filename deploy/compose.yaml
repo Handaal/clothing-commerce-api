@@ -34,10 +34,14 @@ services:
       API_PUBLIC_URL: https://${SITE_ADDRESS}
       MEDIA_DIRECTORY: /app/.data/media
       COMMERCE_LICENSE_FILE: /app/.data/license.json
-      # Backups are made by zee.sh on the server (daily, by cron), not by the API.
-      BACKUP_SCHEDULER: "off"
+      # The API's backups (Settings → Backups: daily when on, and "Back up now") stay in the server's own
+      # folder; each till then copies the newest one, with the photos, to a folder on its computer.
+      # zee.sh also makes its own nightly backup on the server (cron), whatever the setting.
+      BACKUP_DIRECTORY: /app/backups
+      DATABASE_BACKUP_URL: postgresql://postgres:${DATABASE_OWNER_PASSWORD}@zee-db:5432/commerce?sslmode=disable
     volumes:
       - zee-data:/app/.data
+      - zee-backups:/app/backups
     networks: [zee]
     depends_on:
       database:
@@ -75,3 +79,5 @@ volumes:
     name: zee-db
   zee-data:
     name: zee-data
+  zee-backups:
+    name: zee-backups

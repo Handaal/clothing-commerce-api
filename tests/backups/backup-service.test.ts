@@ -8,6 +8,7 @@ import {
   PHOTO_BACKUP_FOLDER,
   backupFileName,
   filesToPrune,
+  listPhotoFiles,
   type BackupRepository,
 } from "../../src/backups/service";
 
@@ -158,5 +159,105 @@ describe("backups", () => {
       }),
     ]);
     expect(await readdir(folder)).toHaveLength(2);
+  });
+
+  describe("on a hosted server", () => {
+    const allow = { authorize: async () => undefined } as unknown as ConstructorParameters<
+      typeof BackupService
+    >[0];
+    const context = { tenant: { id: "t1" }, membership: { id: "m1" } } as unknown as Parameters<
+      BackupService["status"]
+    >[0];
+
+    async function hosted(keepLast = 2) {
+      const server = await mkdtemp(path.join(os.tmpdir(), "zee-hosted-backups-"));
+      const media = await mkdtemp(path.join(os.tmpdir(), "zee-hosted-media-"));
+      const runs: Parameters<BackupRepository["record"]>[0][] = [];
+      const needsFolder: boolean[] = [];
+      let photosCopied = 0;
+      const service = new BackupService(
+        allow,
+        {
+          // The owner's folder is not used on a hosted server.
+          settings: async () => ({ enabled: true, folder: null, keepLast }),
+          enabledTenants: async (needs) => {
+            needsFolder.push(needs);
+            return ["t1"];
+          },
+          record: async (run) => {
+            runs.push(run);
+          },
+          runs: async () => [],
+        },
+        { available: async () => true, write: async (file) => writeFile(file, "dump") },
+        () => new Date(2026, 11, 16, 3, 0, 0),
+        {
+          copyTo: async () => {
+            photosCopied += 1;
+          },
+        },
+        server,
+        () => media,
+      );
+      return { service, server, media, runs, needsFolder, photosCopied: () => photosCopied };
+    }
+
+    it("backs up into the server folder without a chosen folder and copies no photos there", async () => {
+      const { service, server, runs, needsFolder, photosCopied } = await hosted();
+      await service.runDue();
+      expect(needsFolder).toEqual([false]);
+      expect(runs[0]).toMatchObject({ ok: true, fileName: "zee-backup-20261216-030000.dump" });
+      expect(await readdir(server)).toEqual(["zee-backup-20261216-030000.dump"]);
+      expect(photosCopied()).toBe(0);
+      expect((await service.status(context)).hosted).toBe(true);
+    });
+
+    it("hands a till a kept backup, and refuses names outside the backup pattern", async () => {
+      const { service, server } = await hosted();
+      await writeFile(path.join(server, "zee-backup-20261216-030000.dump"), "dump-bytes");
+      await writeFile(path.join(server, "secret.txt"), "no");
+      const file = await service.openFile(context, "zee-backup-20261216-030000.dump");
+      expect(file.sizeBytes).toBe(10);
+      expect(await new Response(file.body).text()).toBe("dump-bytes");
+      for (const name of [
+        "secret.txt",
+        "../zee-backup-20261216-030000.dump",
+        "zee-backup-20261201-010000.dump",
+      ])
+        await expect(service.openFile(context, name)).rejects.toMatchObject({
+          code: "BACKUP_NOT_FOUND",
+        });
+    });
+
+    it("lists the photo files with forward slashes, skipping half-written ones", async () => {
+      const { service, media } = await hosted();
+      await mkdir(path.join(media, "products", "p1"), { recursive: true });
+      await writeFile(path.join(media, "products", "p1", "a.webp"), "12345");
+      await writeFile(path.join(media, "products", "p1", "b.webp.partial"), "1");
+      expect(await service.photoList(context)).toEqual({
+        photos: [{ path: "products/p1/a.webp", sizeBytes: 5 }],
+      });
+      expect(await listPhotoFiles(path.join(media, "missing"))).toEqual([]);
+    });
+
+    it("keeps refusing downloads when the owner picks the folder (not hosted)", async () => {
+      const service = new BackupService(
+        allow,
+        {
+          settings: async () => ({ enabled: true, folder: "x", keepLast: 1 }),
+          enabledTenants: async () => [],
+          record: async () => undefined,
+          runs: async () => [],
+        },
+        { available: async () => true, write: async () => undefined },
+        () => new Date(),
+        { copyTo: async () => undefined },
+        null,
+      );
+      await expect(
+        service.openFile(context, "zee-backup-20261216-030000.dump"),
+      ).rejects.toMatchObject({ code: "BACKUP_NOT_FOUND" });
+      expect((await service.status(context)).hosted).toBe(false);
+    });
   });
 });

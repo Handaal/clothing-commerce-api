@@ -47,9 +47,27 @@ export const BackupStatusSchema = z.object({
   settings: BackupSettingsSchema,
   /** Whether this API can make backups at all (it needs Docker and the database container). */
   available: z.boolean(),
+  /**
+   * SDK 0.83: the API runs on a hosted server. Backups are then kept in the server's own folder (`folder`
+   * is not used), and each till copies the newest one, with the photos, into a folder on its own computer
+   * (downloadBackupFile + listBackupPhotos).
+   */
+  hosted: z.boolean().default(false),
   runs: z.array(BackupRunSchema),
 });
 export type BackupStatus = z.infer<typeof BackupStatusSchema>;
+
+/** SDK 0.83: every photo the shop has uploaded, for a till to copy the ones it does not have yet. */
+export const BackupPhotoListSchema = z.object({
+  photos: z.array(
+    z.object({
+      /** Relative to the media folder, with forward slashes; served at `/media/<path>`. */
+      path: z.string(),
+      sizeBytes: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type BackupPhotoList = z.infer<typeof BackupPhotoListSchema>;
 
 const ShiftDurationHoursSchema = z.number().int().min(1).max(23).nullable();
 
