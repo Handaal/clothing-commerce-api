@@ -37,6 +37,8 @@ migrations in [recent work](recent-work.md#december-10-to-14-sdk-0730-to-0790). 
 `c8faff2251ee45b9bc29dec50aeced52b3da05d553a10c6f52f1ede0ef326280`.
 `0.82.0` (a licence key per till computer, too-old tills told to update, ADR-048; no migration; POS and Admin
 Mobile only) has SHA-256 `e9922fe6a5a8b7f09037a0d03300c3b350b11b1866a4528800578e126efcfa8f`.
+`0.83.0` (hosted server keeps backups, tills copy them and the photos to their own computer; no migration; POS only)
+has SHA-256 `9742d49f7fb56911b43e769fce70b2a0b570ed2ae7db0e64a2777d714c8ac8d1`.
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace
