@@ -32,6 +32,3 @@ export const LICENSE_ERROR_CODES = [
   "LICENSE_EXPIRED",
   "LICENSE_INVALID",
 ] as const;
-
-/** SDK 0.82: a till older than the server supports; it should install its waiting update. */
-export const CLIENT_UPGRADE_REQUIRED = "CLIENT_UPGRADE_REQUIRED" as const;

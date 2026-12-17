@@ -1,8 +1,28 @@
 import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { z } from "zod";
 
+import type { StaffPinVerifier } from "../pos/offline-pin-crypto";
 import { StoredVerifierSchema, type StoredVerifier } from "./crypto";
 import { accountDatabaseError } from "./errors";
+import type { RescueState } from "./rescue";
+
+const RescueStateSchema = z
+  .object({
+    tenantId: z.uuid(),
+    membershipId: z.uuid(),
+    marker: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .nullable();
+
+/** The till PIN verifier as the SQL functions store it (the same shape setup sends). */
+const pinJson = (pin: StaffPinVerifier) => ({
+  salt: pin.saltBase64,
+  hash: pin.hashBase64,
+  n: pin.n,
+  r: pin.r,
+  p: pin.p,
+  keyLength: pin.keyLength,
+});
 
 const SignInSchema = z.object({
   locked: z.boolean(),
@@ -46,6 +66,21 @@ export interface AccountRepository {
     password: StoredVerifier,
   ): Promise<boolean>;
   membershipsWithPassword(tenantId: string): Promise<string[]>;
+  /** ADR-049: the checked recovery code sets the till PIN and is replaced by a new one. */
+  consumeRecoveryForPin(
+    account: { tenantId: string; membershipId: string },
+    checked: StoredVerifier,
+    pin: StaffPinVerifier,
+    recovery: StoredVerifier,
+  ): Promise<boolean>;
+  /** An active owner's rescue state, or null for anyone else. */
+  rescueState(username: string): Promise<RescueState | null>;
+  applyRescue(
+    state: RescueState,
+    pin: StaffPinVerifier,
+    recovery: StoredVerifier,
+    unusedPassword: StoredVerifier,
+  ): Promise<boolean>;
 }
 
 class PostgresAccountRepository implements AccountRepository {
@@ -125,6 +160,42 @@ class PostgresAccountRepository implements AccountRepository {
   async membershipsWithPassword(tenantId: string) {
     const ids = await this.call("accounts_with_password", { p_tenant: tenantId });
     return z.array(z.uuid()).parse(ids);
+  }
+  async consumeRecoveryForPin(
+    account: { tenantId: string; membershipId: string },
+    checked: StoredVerifier,
+    pin: StaffPinVerifier,
+    recovery: StoredVerifier,
+  ) {
+    const used = await this.call("account_recovery_use_pin", {
+      p_tenant: account.tenantId,
+      p_membership: account.membershipId,
+      p_checked: checked,
+      p_pin: pinJson(pin),
+      p_recovery: recovery,
+    });
+    return z.boolean().parse(used);
+  }
+  async rescueState(username: string) {
+    return RescueStateSchema.parse(
+      await this.call("account_rescue_state", { p_username: username }),
+    );
+  }
+  async applyRescue(
+    state: RescueState,
+    pin: StaffPinVerifier,
+    recovery: StoredVerifier,
+    unusedPassword: StoredVerifier,
+  ) {
+    const applied = await this.call("account_rescue_apply", {
+      p_tenant: state.tenantId,
+      p_membership: state.membershipId,
+      p_marker: state.marker,
+      p_pin: pinJson(pin),
+      p_recovery: recovery,
+      p_password: unusedPassword,
+    });
+    return z.boolean().parse(applied);
   }
 }
 

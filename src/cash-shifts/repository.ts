@@ -1,8 +1,10 @@
 import { createDatabaseClient, type DatabaseClient, type DatabaseConfiguration } from "../database";
 import { assertAuthorizedOperationProof, type AuthorizedOperationContext } from "../authorization";
 import {
+  AdvanceStaffListResponseSchema,
   CashShiftReportResponseSchema,
   CashShiftSchema,
+  type AdvanceStaffListResponse,
   type CashShift,
   type CashShiftReportResponse,
 } from "../contracts/pos-cash-shifts";
@@ -37,6 +39,8 @@ export interface RecordCashMovementCommand {
   readonly amountMinor: number;
   readonly reason: string;
   readonly occurredAt: string;
+  /** SDK 0.86: a staff advance (سلفة) for this member; null for every other move. */
+  readonly advanceForMembershipId: string | null;
 }
 
 export interface CashShiftReportCommand {
@@ -66,6 +70,8 @@ export interface CashShiftRepository {
     proof: AuthorizedOperationContext,
     query: CashShiftReportCommand,
   ): Promise<CashShiftReportResponse>;
+  /** Active staff who can get an advance from the drawer (names only). */
+  advanceStaff(proof: AuthorizedOperationContext): Promise<AdvanceStaffListResponse>;
 }
 
 /** Calls the cash_drawer_private functions; the tenant and caller always come from the proof. */
@@ -128,8 +134,15 @@ export class PostgresCashShiftRepository implements CashShiftRepository {
         p_amount: command.amountMinor,
         p_reason: command.reason,
         p_at: command.occurredAt,
+        p_advance_for: command.advanceForMembershipId,
       }),
     );
+  }
+
+  async advanceStaff(proof: AuthorizedOperationContext) {
+    return AdvanceStaffListResponseSchema.parse({
+      items: await this.call("advance_staff", { p_tenant: this.tenant(proof) }),
+    });
   }
 
   async current(proof: AuthorizedOperationContext, cashierMembershipId: string) {

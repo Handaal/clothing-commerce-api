@@ -24,7 +24,6 @@ import {
   useLicensePublicKeyForTests,
   verifyActivationKey,
 } from "../../src/licensing/license";
-import { clientUpgradeRequired, compareVersions } from "../../src/http/client-version";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const PUBLIC_B64 = publicKey.export({ format: "der", type: "spki" }).toString("base64");
@@ -221,28 +220,5 @@ describe("what a request may do", () => {
   it("with a valid key: everything", () => {
     expect(licenseGate("POST", "/api/v1/pos/sales", base)).toBeNull();
     expect(licenseGate("DELETE", "/api/v1/products/x", base)).toBeNull();
-  });
-});
-
-describe("too-old tills", () => {
-  const h = (values: Record<string, string>) => new Headers(values);
-  it("compares versions by number", () => {
-    expect(compareVersions("0.82.0", "0.81.9")).toBeGreaterThan(0);
-    expect(compareVersions("0.9.0", "0.10.0")).toBeLessThan(0);
-    expect(compareVersions("rubbish", "0.82.0")).toBe(0);
-  });
-
-  it("tells only a till older than the minimum to update, and never on health", () => {
-    const env = { COMMERCE_MIN_POS_SDK: "0.82.0" };
-    const old = h({ "X-Client-Type": "pos-desktop", "X-Client-Version": "0.81.0" });
-    expect(clientUpgradeRequired(old, "/api/v1/products", env)).toMatchObject({
-      code: "CLIENT_UPGRADE_REQUIRED",
-      minimum: "0.82.0",
-    });
-    expect(clientUpgradeRequired(old, "/api/v1/health", env)).toBeNull();
-    const fresh = h({ "X-Client-Type": "pos-desktop", "X-Client-Version": "0.82.0" });
-    expect(clientUpgradeRequired(fresh, "/api/v1/products", env)).toBeNull();
-    const phone = h({ "X-Client-Type": "admin-mobile", "X-Client-Version": "0.1.0" });
-    expect(clientUpgradeRequired(phone, "/api/v1/products", env)).toBeNull();
   });
 });

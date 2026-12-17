@@ -75,15 +75,22 @@ export const UpdateProductMediaRequestSchema = z
     altText: z.string().trim().max(300).nullable().optional(),
     // Only `true` is meaningful: choosing another photo as main un-sets the previous one.
     isPrimary: z.literal(true).optional(),
+    // SDK 0.85: the colour this photo shows, as any one item of that colour (null = every colour). The
+    // storefront shows it for every size of that colour.
+    variantId: Uuid.nullable().optional(),
   })
   .strict()
-  .refine((v) => v.altText !== undefined || v.isPrimary !== undefined, {
-    message: "Change the description or choose it as the main photo.",
-  });
+  .refine(
+    (v) => v.altText !== undefined || v.isPrimary !== undefined || v.variantId !== undefined,
+    {
+      message: "Change the description, the colour, or choose it as the main photo.",
+    },
+  );
 export const UpdateProductMediaResponseSchema = z.object({
   mediaId: Uuid,
   isPrimary: z.boolean(),
   altText: z.string().nullable(),
+  variantId: Uuid.nullable(),
 });
 
 export const ReorderProductMediaRequestSchema = z

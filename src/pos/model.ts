@@ -66,13 +66,7 @@ export const CreatePosSaleInputSchema = z
         });
       }
       if (value.amountPaidMinor < value.expectedTotalMinor) {
-        if (value.amountPaidMinor <= 0) {
-          ctx.addIssue({
-            code: "custom",
-            message: "an installment sale requires a positive deposit",
-            path: ["amountPaidMinor"],
-          });
-        }
+        // A deposit of 0 is allowed: the customer pays everything later (SDK 0.84).
         if (value.customer === undefined) {
           ctx.addIssue({
             code: "custom",

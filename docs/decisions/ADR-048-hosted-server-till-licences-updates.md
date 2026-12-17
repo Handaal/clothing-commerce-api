@@ -26,13 +26,13 @@ would change when the VPS plan changes.
 3. **The shop's licence** (what Admin Mobile and the storefront are held to) is the best key any till has
    brought; the server remembers till keys in `.data/license.json` (`{ tills: [...] }`; the old single-key
    file is still read). Phones and the website never need a key of their own.
-4. **Too-old tills are told to update.** A till sends its SDK version in `X-Client-Version`. Below
-   `MINIMUM_POS_SDK_VERSION` (`src/http/client-version.ts`, or `COMMERCE_MIN_POS_SDK`) the server answers
-   426 `CLIENT_UPGRADE_REQUIRED`, and the POS shows only its update screen. Raise the minimum only for a
-   change that older tills cannot work with; additive changes never need it.
-5. **The POS updates itself** (electron-updater, generic provider) from `https://<server>/updates/pos/`. It
-   checks on start and every 4 hours, downloads in the background, and installs when it is closed, never
-   while sales made offline are still waiting to be sent. Its local database is kept across updates.
+4. **Updating is never required** (owner decision 2026-12-17, replacing the first "too-old tills" gate). The
+   server answers every till version; there is no minimum and no 426. So every server change must keep older
+   tills working (migrations and API changes only add).
+5. **The POS offers updates, the owner decides** (like Modar). It checks `https://<server>/updates/pos/` on
+   start and every 4 hours and shows "Version X is available". Nothing is downloaded or installed until
+   someone presses Update; then it downloads, and installs on "Restart and update", never while sales made
+   offline are still waiting to be sent. Its local database is kept across updates.
 6. **The server** is `deploy/` in this repository: Docker Compose project `zee` (containers `zee-db`,
    `zee-api`, `zee-updates`, volumes `zee-db`, `zee-data`, network `zee`, folder `/opt/zee`). HTTPS and its
    certificate come from the server's existing Traefik, which reads routing labels on Zee's own containers;

@@ -100,7 +100,7 @@ export function createManagementApiBoundary(
   const posAuthSigningConfiguration = readPosAuthSigningConfiguration(environment);
 
   // One verifier for tenant requests and for the identity bootstrap (/me/tenants): till tokens and app sessions.
-  const { identityVerifier, contextResolver, authorizationService } =
+  const { identityVerifier, contextResolver, authorizationService, contextForVerifiedIdentity } =
     createServerAuthorizationBoundary(environment);
   const accountRepository = createAccountRepository(databaseConfiguration);
 
@@ -225,6 +225,7 @@ export function createManagementApiBoundary(
     createPosAuthRepository(databaseConfiguration),
     posAuthSigningConfiguration,
     accountRepository,
+    contextForVerifiedIdentity,
   );
   const offlinePosService = new OfflinePosService(
     authorizationService,
@@ -251,7 +252,11 @@ export function createManagementApiBoundary(
         },
       },
     ),
-    accountService: new AccountService(authorizationService, accountRepository),
+    accountService: new AccountService(
+      authorizationService,
+      accountRepository,
+      posAuthSigningConfiguration ? new Uint8Array(posAuthSigningConfiguration.signingKey) : null,
+    ),
     // SDK 0.76: Admin Mobile phones that get new-order alerts.
     pushDeviceService: new PushDeviceService(
       createPostgresPushDeviceRepository(databaseConfiguration),

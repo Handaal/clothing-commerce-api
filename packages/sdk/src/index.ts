@@ -44,8 +44,14 @@ export {
 import {
   AccountDoneSchema,
   AccountLoginResponseSchema,
+  OwnerRescueCodeSchema,
   RecoveryCodeSchema,
   type AccountDone,
+  type OwnerRescueCode,
+  type OwnerRescueCodeRequest,
+  type OwnerRescueRequest,
+  type PinRecoverRequest,
+  type SignInPinResetRequest,
   type AccountLoginRequest,
   type AccountLoginResponse,
   type AccountRecoverRequest,
@@ -77,8 +83,13 @@ export type {
   AccountRecoverRequest,
   ChangePasswordRequest,
   CreateRecoveryCodeRequest,
+  OwnerRescueCode,
+  OwnerRescueCodeRequest,
+  OwnerRescueRequest,
+  PinRecoverRequest,
   RecoveryCode,
   SetMemberPasswordRequest,
+  SignInPinResetRequest,
 } from "../../../src/contracts/accounts";
 import {
   InstallationSetupSchema,
@@ -614,6 +625,8 @@ export interface UpdateProductMediaInput {
   /** null or "" clears the description. */
   altText?: string | null;
   isPrimary?: true;
+  /** SDK 0.85: the colour this photo shows, as any one item of that colour; null = every colour. */
+  variantId?: string | null;
   idempotencyKey: string;
 }
 export interface ReorderProductMediaInput {
@@ -718,9 +731,11 @@ import {
   type ReturnsView,
 } from "../../../src/contracts/management/reporting";
 import {
+  AdvanceStaffListResponseSchema,
   CashShiftSchema,
   CashShiftReportResponseSchema,
   CurrentCashShiftResponseSchema,
+  type AdvanceStaffListResponse,
   type CashShift,
   type CashShiftReportResponse,
   type CurrentCashShiftResponse,
@@ -766,6 +781,7 @@ export type {
   BackupRun,
 } from "../../../src/contracts/management/settings";
 export {
+  AdvanceStaffListResponseSchema,
   CashShiftSchema,
   CashShiftReportResponseSchema,
   CurrentCashShiftResponseSchema,
@@ -1957,6 +1973,8 @@ export interface TenantCommerceClient {
   ): Promise<CurrentCashShiftResponse>;
   /** SDK 0.69: cash drawer shifts with expected vs counted cash and the difference. */
   getCashShiftReport(query: CashShiftReportQuery): Promise<CashShiftReportResponse>;
+  /** SDK 0.86: active staff (with or without a sign-in) who can get an advance (سلفة) from this till's drawer. */
+  listAdvanceStaff(registerId: string): Promise<AdvanceStaffListResponse>;
   /**
    * ADR-042 §13.5 — read-only post-sync conflict report (shared-stock shortfall, voucher, duplicate customer,
    * stale debt, attendance, dependency, integrity). Pass `registerId` from a till (register permissions),
@@ -2181,6 +2199,14 @@ export interface CommerceClient {
   logout(): Promise<AccountDone>;
   /** SDK 0.65: forgotten password; the recovery code works once. */
   recoverAccount(input: AccountRecoverRequest): Promise<AccountDone>;
+  /** SDK 0.87: forgotten till PIN; the recovery code is used up and a new one comes back (shown once). */
+  recoverPin(input: PinRecoverRequest): Promise<RecoveryCode>;
+  /** SDK 0.87: a manager sets someone's new till PIN on the sign-in screen with their own username + PIN. */
+  resetPinAtSignIn(input: SignInPinResetRequest): Promise<AccountDone>;
+  /** SDK 0.87: the request code an owner who lost every sign-in reads to Shifted. */
+  ownerRescueCode(input: OwnerRescueCodeRequest): Promise<OwnerRescueCode>;
+  /** SDK 0.87: Shifted's signed rescue key sets the owner's new PIN and a new recovery code. */
+  ownerRescue(input: OwnerRescueRequest): Promise<RecoveryCode>;
   /** Returns an immutable client bound to a tenant; the original is unchanged. */
   withTenant(tenantId: string): TenantCommerceClient;
   /**
@@ -3315,6 +3341,12 @@ export function createCommerceClient({
           CurrentCashShiftResponseSchema,
           { tenantId },
         ),
+      listAdvanceStaff: (registerId: string) =>
+        request(
+          `/api/v1/pos/cash-shifts/advance-staff${buildQuery({ registerId })}`,
+          AdvanceStaffListResponseSchema,
+          { tenantId },
+        ),
       getCashShiftReport: (query: CashShiftReportQuery) =>
         request(
           `/api/v1/reports/cash-shifts${buildQuery({
@@ -4095,6 +4127,14 @@ export function createCommerceClient({
     logout: () => request("/api/v1/auth/logout", AccountDoneSchema, { method: "POST" }),
     recoverAccount: (body) =>
       request("/api/v1/auth/recover", AccountDoneSchema, { method: "POST", body }),
+    recoverPin: (body) =>
+      request("/api/v1/auth/recover-pin", RecoveryCodeSchema, { method: "POST", body }),
+    resetPinAtSignIn: (body) =>
+      request("/api/v1/auth/reset-pin", AccountDoneSchema, { method: "POST", body }),
+    ownerRescueCode: (body) =>
+      request("/api/v1/auth/rescue-code", OwnerRescueCodeSchema, { method: "POST", body }),
+    ownerRescue: (body) =>
+      request("/api/v1/auth/rescue", RecoveryCodeSchema, { method: "POST", body }),
     createBusiness: ({ idempotencyKey, ...body }) =>
       request("/api/v1/setup", CreateBusinessResponseSchema, {
         method: "POST",

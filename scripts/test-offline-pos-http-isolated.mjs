@@ -11,7 +11,7 @@
 //
 // AUTH: ordinary POS tokens signed with a per-run key (scripts/local-test-session.mjs). No server bypass.
 import { BIND_FIXTURE_IDENTITIES_SQL, createTestSessions } from "./local-test-session.mjs";
-import { randomBytes, scryptSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -223,9 +223,34 @@ try {
           "pos-auth-wrongloc",
           "1357924680".repeat(4),
           "cashier",
+        ) +
+        // ADR-049: an owner ("pos.owner", test-only PIN "5555", no app password) for the owner rescue. The Owner
+        // role here carries no permissions and the till role is cashier, so pos.full stays the last person who can
+        // manage staff and the ADR-043 last-admin cases (H8) are unchanged.
+        "insert into public.user_identities(id,status,display_name,login_username) values " +
+        "('2a000010-0000-4000-8000-0000000000f1','active','Rescue Owner','pos.owner');" +
+        "insert into public.memberships(id,tenant_id,user_identity_id,status,activated_at) values " +
+        "('2a000012-0000-4000-8000-0000000000f1','2a000001-0000-4000-8000-000000000001'," +
+        "'2a000010-0000-4000-8000-0000000000f1','active',now());" +
+        "insert into public.roles(id,tenant_id,name,description,is_protected) values " +
+        "('2a000013-0000-4000-8000-0000000000f1','2a000001-0000-4000-8000-000000000001','Owner','ADR-049 rescue',true);" +
+        "insert into public.membership_role_assignments(tenant_id,membership_id,role_id,access_scope_id,assignment_reason) " +
+        "values('2a000001-0000-4000-8000-000000000001','2a000012-0000-4000-8000-0000000000f1'," +
+        "'2a000013-0000-4000-8000-0000000000f1','2a000014-0000-4000-8000-000000000001','ADR-049 rescue');" +
+        account(
+          "2a000012-0000-4000-8000-0000000000f1",
+          "2a000010-0000-4000-8000-0000000000f1",
+          "pos-auth-owner",
+          "5555",
+          "cashier",
         ),
     );
   }
+  // ADR-049: a throwaway Ed25519 pair stands in for Shifted's, so a rescue key can be signed in the suite. The
+  // server only honours it because the isolated server runs with the licence check off.
+  const rescueKeys = process.argv.includes("tests/pos-client-auth-http")
+    ? generateKeyPairSync("ed25519")
+    : null;
 
   // ADR-042 cross-repo suite (offline new customer -> installment; admin credentials at the till). Only for that
   // suite's own disposable DB: the till operator may refund/redeem with admin credentials, offline returns
@@ -369,6 +394,9 @@ try {
     POS_OFFLINE_CACHED_VOUCHERS: process.argv.includes("tests/pos-client-vouchers-http")
       ? "enabled"
       : undefined,
+    COMMERCE_TEST_SIGNING_PUBLIC_KEY: rescueKeys
+      ? rescueKeys.publicKey.export({ format: "der", type: "spki" }).toString("base64")
+      : undefined,
   };
   const server = await bootIsolatedApiServer({ stack, nextPort, env: serverEnv });
   stopServer = server.killer;
@@ -391,6 +419,9 @@ try {
       POS_TEST_CLERK_TOKEN_RESTRICTED: issueToken("pos-wrong-location"),
       POS_TEST_DATABASE_URL: databaseUrl,
       POS_TEST_ANON_DATABASE_URL: anonUrl,
+      POS_TEST_RESCUE_PRIVATE_KEY: rescueKeys
+        ? rescueKeys.privateKey.export({ format: "pem", type: "pkcs8" }).toString()
+        : undefined,
     });
     run(process.execPath, [vitest, "run", testDir, "--testTimeout=60000", "--hookTimeout=60000"], {
       cwd: root,

@@ -49,6 +49,13 @@ To go back to a saved database: stop the running one and `node .runtime/new-empt
 - Forgotten password: **I forgot my password** in Admin Mobile takes the username, the recovery code and a new
   password (`POST /api/v1/auth/recover`). Each code works once; **More → My sign-in** creates a new one.
 - A manager can set or remove someone's app password from Staff (`setStaffPassword`).
+- Forgotten till PIN ([ADR-049](../decisions/ADR-049-forgotten-pin-and-owner-rescue.md)): **Forgot your PIN?**
+  on the till's sign-in screen. A manager at the till sets it with their own username + PIN
+  (`POST /api/v1/auth/reset-pin`), or the person's recovery code sets it and a new code comes back
+  (`POST /api/v1/auth/recover-pin`).
+- An owner who lost the password, PIN and recovery code: the same screen shows a request code; Shifted checks
+  it is the owner and runs `node tools/owner-rescue-gen.mjs <REQUEST-CODE> <username>`; the rescue key sets a
+  new PIN and recovery code once (`POST /api/v1/auth/rescue`).
 - Every 5 failed attempts lock that username for 30 s, then 1, 2, 4 … up to 15 minutes. Unknown usernames
   are counted the same way, so the answer never reveals whether a username exists.
 

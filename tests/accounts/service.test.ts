@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import {
   createVerifier,
   generateRecoveryCode,
@@ -13,6 +14,9 @@ import { AccountService } from "../../src/accounts/service";
 import { AppSessionVerifier } from "../../src/authentication/app-session-verifier";
 import type { AuthorizationContext, AuthorizationService } from "../../src/authorization";
 import { AuthorizationError } from "../../src/authorization/errors";
+import { rescueRequestCode, type RescueState } from "../../src/accounts/rescue";
+import { useLicensePublicKeyForTests } from "../../src/licensing/license";
+import { verifyOnlinePin } from "../../src/pos/offline-pin-crypto";
 
 const tenantId = "11111111-1111-4111-8111-111111111111";
 const owner = "22222222-2222-4222-8222-222222222222";
@@ -49,14 +53,25 @@ async function setup(secret = "correct horse battery") {
     membershipsWithPassword: vi.fn<AccountRepository["membershipsWithPassword"]>(async () => [
       owner,
     ]),
+    consumeRecoveryForPin: vi.fn<AccountRepository["consumeRecoveryForPin"]>(async () => true),
+    rescueState: vi.fn<AccountRepository["rescueState"]>(async (username) =>
+      username.trim().toLowerCase() === "owner" ? rescueState : null,
+    ),
+    applyRescue: vi.fn<AccountRepository["applyRescue"]>(async () => true),
   };
   const authorization = { authorize: vi.fn(async () => ({ authorization: context })) };
   return {
     repository,
     authorization,
-    service: new AccountService(authorization as unknown as AuthorizationService, repository),
+    service: new AccountService(
+      authorization as unknown as AuthorizationService,
+      repository,
+      rescueSecret,
+    ),
   };
 }
+const rescueSecret = new Uint8Array(32).fill(7);
+const rescueState: RescueState = { tenantId, membershipId: owner, marker: "a".repeat(64) };
 const withToken = (token: string) =>
   new Request("http://localhost", { headers: { Authorization: `Bearer ${token}` } });
 
@@ -184,4 +199,120 @@ it("explains that only an owner can reset an owner's password", () => {
 it("setup codes ignore case, spaces and dashes only", () => {
   expect(matchesSecretCode("abcd efgh 2345", "ABCD-EFGH-2345")).toBe(true);
   expect(matchesSecretCode("ABCD-EFGH-234", "ABCD-EFGH-2345")).toBe(false);
+});
+
+describe("forgotten till PIN (ADR-049)", () => {
+  it("the recovery code sets a new PIN and is replaced by a new code", async () => {
+    const code = generateRecoveryCode();
+    const { service, repository } = await setup(normalizeCode(code));
+    const answer = await service.recoverPin({
+      username: "owner",
+      recoveryCode: code,
+      newPin: "48213",
+    });
+    expect(answer.recoveryCode).toMatch(/^([A-HJ-NP-Z2-9]{4}-){4}[A-HJ-NP-Z2-9]{4}$/u);
+    expect(answer.recoveryCode).not.toBe(code);
+    const [, , pin, next] = repository.consumeRecoveryForPin.mock.calls[0];
+    expect(verifyOnlinePin("48213", pin)).toBe(true);
+    expect(JSON.stringify(next)).not.toContain(normalizeCode(answer.recoveryCode));
+    repository.consumeRecoveryForPin.mockResolvedValueOnce(false);
+    await expect(
+      service.recoverPin({ username: "owner", recoveryCode: code, newPin: "48213" }),
+    ).rejects.toMatchObject({ code: "INVALID_RECOVERY_CODE", httpStatus: 401 });
+    await expect(
+      service.recoverPin({ username: "owner", recoveryCode: "WRONG-CODE", newPin: "48213" }),
+    ).rejects.toMatchObject({ code: "INVALID_RECOVERY_CODE" });
+    expect(repository.consumeRecoveryForPin).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("owner rescue (ADR-049)", () => {
+  const keys = generateKeyPairSync("ed25519");
+  useLicensePublicKeyForTests(
+    keys.publicKey.export({ format: "der", type: "spki" }).toString("base64"),
+  );
+  afterAll(() => useLicensePublicKeyForTests(null));
+  const rescueKey = (payload: Record<string, unknown>, privateKey = keys.privateKey) => {
+    const body = Buffer.from(JSON.stringify(payload), "utf8");
+    return `${body.toString("base64url")}.${sign(null, body, privateKey).toString("base64url")}`;
+  };
+  const statement = (req: string, extra: Record<string, unknown> = {}) => ({
+    typ: "zee-owner-rescue",
+    product: "zee",
+    req,
+    user: "owner",
+    iat: new Date().toISOString(),
+    exp: new Date(Date.now() + 3_600_000).toISOString(),
+    ...extra,
+  });
+
+  it("gives every name a request code that reveals nothing", async () => {
+    const { service } = await setup();
+    const ownerCode = (await service.ownerRescueCode({ username: "Owner" })).requestCode;
+    const otherCode = (await service.ownerRescueCode({ username: "cashier" })).requestCode;
+    expect(ownerCode).toMatch(/^[A-Z2-7]{5}(-[A-Z2-7]{5}){3}$/);
+    expect(otherCode).toMatch(/^[A-Z2-7]{5}(-[A-Z2-7]{5}){3}$/);
+    expect(ownerCode).toBe(rescueRequestCode(rescueSecret, "owner", rescueState));
+    // Without the server's secret the codes cannot be predicted.
+    expect(otherCode).not.toBe(rescueRequestCode(null, "cashier", null));
+    expect(
+      rescueRequestCode(rescueSecret, "owner", { ...rescueState, marker: "b".repeat(64) }),
+    ).not.toBe(ownerCode);
+  });
+
+  it("a signed key for this request sets the PIN and returns a new recovery code", async () => {
+    const { service, repository } = await setup();
+    const { requestCode } = await service.ownerRescueCode({ username: "owner" });
+    const answer = await service.ownerRescue({
+      username: "owner",
+      rescueKey: rescueKey(statement(requestCode.toLowerCase())),
+      newPin: "90817",
+    });
+    expect(answer.recoveryCode).toMatch(/^([A-HJ-NP-Z2-9]{4}-){4}[A-HJ-NP-Z2-9]{4}$/u);
+    const [state, pin] = repository.applyRescue.mock.calls[0];
+    expect(state).toBe(rescueState);
+    expect(verifyOnlinePin("90817", pin)).toBe(true);
+  });
+
+  it("refuses keys that are forged, for someone else, for another request, too old or used", async () => {
+    const { service, repository } = await setup();
+    const { requestCode } = await service.ownerRescueCode({ username: "owner" });
+    const other = generateKeyPairSync("ed25519").privateKey;
+    const hour = 3_600_000;
+    const bad = [
+      rescueKey(statement(requestCode), other),
+      rescueKey(statement(requestCode, { user: "manager" })),
+      rescueKey(statement("AAAAA-AAAAA-AAAAA-AAAAA")),
+      rescueKey(statement(requestCode, { typ: "zee-license" })),
+      rescueKey(statement(requestCode, { exp: new Date(Date.now() - 1000).toISOString() })),
+      rescueKey(
+        statement(requestCode, {
+          iat: new Date(Date.now() - 50 * hour).toISOString(),
+          exp: new Date(Date.now() + hour).toISOString(),
+        }),
+      ),
+      "not-a-key",
+    ];
+    for (const key of bad)
+      await expect(
+        service.ownerRescue({ username: "owner", rescueKey: key, newPin: "1234" }),
+      ).rejects.toMatchObject({ code: "RESCUE_KEY_INVALID", httpStatus: 422 });
+    await expect(
+      service.ownerRescue({
+        username: "cashier",
+        rescueKey: rescueKey(statement(requestCode, { user: "cashier" })),
+        newPin: "1234",
+      }),
+    ).rejects.toMatchObject({ code: "RESCUE_KEY_INVALID" });
+    expect(repository.applyRescue).not.toHaveBeenCalled();
+    // The account changed since the request (a used key): the database refuses it.
+    repository.applyRescue.mockResolvedValueOnce(false);
+    await expect(
+      service.ownerRescue({
+        username: "owner",
+        rescueKey: rescueKey(statement(requestCode)),
+        newPin: "1234",
+      }),
+    ).rejects.toMatchObject({ code: "RESCUE_KEY_INVALID" });
+  });
 });

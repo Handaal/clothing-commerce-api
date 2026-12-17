@@ -5,6 +5,9 @@
 //   C2  expected cash = float + cash the cashier kept from their sales (after change) + cash they took at a
 //       till for a customer balance - cash they handed back at a till for a return; card money and cash
 //       taken away from any till don't count
+//   C2c a staff advance (سلفة, SDK 0.86): the till lists active staff; cash out for a member also writes
+//       a payroll deduction dated that day and linked to the move; handing it back removes the deduction;
+//       giving back an advance that was never given is 409; an unknown member is refused
 //   C3  close with the count: difference = counted - expected (short); replay is the same; a second,
 //       different count is 409; the report lists the shift with the difference
 //   C4  a sale placed after the close does not change the closed shift
@@ -194,6 +197,80 @@ describe.sequential("cashier cash drawer shifts over the real HTTP server", () =
     expect(afterOut.summary?.salesByMethod.find((m) => m.method === "cash")?.amountMinor).toBe(
       4500,
     );
+  });
+
+  it("C2c — a staff advance takes cash out and deducts it from that person's pay (SDK 0.86)", async () => {
+    const MEMBER = "2a000012-0000-4000-8000-000000000002";
+    const roster = await staff.listAdvanceStaff(REGISTER);
+    expect(roster.items.some((person) => person.membershipId === MEMBER)).toBe(true);
+    await expectApiError(restricted.listAdvanceStaff(REGISTER), 403);
+
+    const advance = randomUUID();
+    const body = {
+      registerId: REGISTER,
+      kind: "out" as const,
+      amountMinor: 2_000,
+      reason: "سلفة",
+      occurredAt: now(),
+      advanceForMembershipId: MEMBER,
+    };
+    const after = await staff.recordCashMovement(shiftId, advance, body);
+    expect(after).toMatchObject({ cashOutMinor: 2_500, expectedCashMinor: 10_400 });
+    // Exact replay is the same move; the same id for someone else is a conflict.
+    await staff.recordCashMovement(shiftId, advance, body);
+    await expectApiError(
+      staff.recordCashMovement(shiftId, advance, {
+        ...body,
+        advanceForMembershipId: "2a000012-0000-4000-8000-000000000003",
+      }),
+      409,
+    );
+    const { data: deductions } = await db
+      .from("employee_adjustments")
+      .select("membership_id, type, amount_minor, reason, effective_date, cash_movement_id")
+      .eq("cash_movement_id", advance);
+    expect(deductions).toHaveLength(1);
+    expect(deductions![0]).toMatchObject({
+      membership_id: MEMBER,
+      type: "deduction",
+      amount_minor: 2_000,
+      reason: "سلفة",
+    });
+    const payroll = await staff.listAdjustments({ from: "2000-01-01", to: "2100-12-31" });
+    expect(
+      payroll.items.some((item) => item.membershipId === MEMBER && item.amountMinor === 2_000),
+    ).toBe(true);
+
+    await expectApiError(
+      staff.recordCashMovement(shiftId, randomUUID(), {
+        ...body,
+        amountMinor: 999,
+        advanceForMembershipId: randomUUID(),
+      }),
+      422,
+    );
+    await expectApiError(
+      staff.recordCashMovement(shiftId, randomUUID(), {
+        ...body,
+        kind: "in",
+        amountMinor: 1_234,
+        reason: "Advance returned",
+      }),
+      409,
+    );
+
+    const back = await staff.recordCashMovement(shiftId, randomUUID(), {
+      ...body,
+      kind: "in",
+      reason: "Advance returned",
+      occurredAt: now(),
+    });
+    expect(back).toMatchObject({ expectedCashMinor: 12_400 });
+    const { data: gone } = await db
+      .from("employee_adjustments")
+      .select("id")
+      .eq("cash_movement_id", advance);
+    expect(gone).toHaveLength(0);
   });
 
   it("C3 — close with the count flags the difference, replays and appears in the report", async () => {

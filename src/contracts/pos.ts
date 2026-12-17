@@ -141,7 +141,8 @@ export const CreatePosSaleRequestSchema = z
     // Optional; when present the sale links/creates a customer by phone and snapshots the contact.
     customer: PosCustomerInputSchema.optional(),
     // Installment deposit. When omitted the sale is settled in full. When present and below the net
-    // total, the remainder becomes a customer debt — so a positive deposit and a customer are required.
+    // total, the remainder becomes a customer debt, so a customer is required. It may be 0 ("not paid yet",
+    // SDK 0.84): send cashReceivedMinor 0 and no tenders.
     amountPaidMinor: NonNegativeIntegerSchema.optional(),
     lines: z
       .array(
@@ -171,13 +172,7 @@ export const CreatePosSaleRequestSchema = z
         });
       }
       if (value.amountPaidMinor < value.expectedTotalMinor) {
-        if (value.amountPaidMinor <= 0) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["amountPaidMinor"],
-            message: "an installment sale requires a positive deposit",
-          });
-        }
+        // A deposit of 0 is allowed: the customer pays everything later (SDK 0.84).
         if (value.customer === undefined) {
           ctx.addIssue({
             code: "custom",

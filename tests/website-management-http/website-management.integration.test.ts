@@ -19,7 +19,8 @@
 //   M15 collection cover + category image: set → public list/detail/categories carry them; clear → fallback;
 //       images outside "<tenant>/catalog/" are refused
 //   M16 product photos: list in order, describe, choose the main photo, reorder (first = main); a photo
-//       registered outside its product's upload path is refused; a partial order is refused
+//       registered outside its product's upload path is refused; a partial order is refused; a photo can
+//       be tied to one item's colour and back (SDK 0.85), never to another product's item
 //   M14 site text: invalid values (unsafe link, bad email/phone, unknown key, too long) are refused, and an
 //       operator without catalog.author cannot read or write it
 //
@@ -453,6 +454,44 @@ describe("website management reaches the public storefront", () => {
     const product = await pub.getPublishedProduct({ tenantId: T, slug: "linen-camp-shirt" });
     const pubMedia = (product as { media: { path: string; isPrimary?: boolean }[] }).media;
     expect(JSON.stringify(pubMedia)).toContain("front.webp");
+
+    // SDK 0.85: a photo can be tied to one item (its colour); null puts it back on every colour.
+    const V = "2a000007-0000-4000-8000-000000000001";
+    const tagged = await staff.updateProductMedia({
+      idempotencyKey: key("colour"),
+      productId: P,
+      mediaId: second.mediaId,
+      variantId: V,
+    });
+    expect(tagged).toMatchObject({ mediaId: second.mediaId, variantId: V, altText: "Back view" });
+    ({ media } = await staff.listProductMedia(P));
+    expect(media.find((m) => m.id === second.mediaId)?.variantId).toBe(V);
+    const tinted = await pub.getPublishedProduct({ tenantId: T, slug: "linen-camp-shirt" });
+    const tintedMedia = (tinted as { media: { id: string; variantId: string | null }[] }).media;
+    expect(tintedMedia.find((m) => m.id === second.mediaId)?.variantId).toBe(V);
+    await expectApiError(
+      staff.updateProductMedia({
+        idempotencyKey: key("colour-bad"),
+        productId: P,
+        mediaId: second.mediaId,
+        variantId: randomUUID(),
+      }),
+      404,
+    );
+    const alt = await staff.updateProductMedia({
+      idempotencyKey: key("alt-only"),
+      productId: P,
+      mediaId: second.mediaId,
+      altText: "Back view",
+    });
+    expect(alt.variantId).toBe(V);
+    const cleared = await staff.updateProductMedia({
+      idempotencyKey: key("colour-clear"),
+      productId: P,
+      mediaId: second.mediaId,
+      variantId: null,
+    });
+    expect(cleared.variantId).toBeNull();
 
     await expectApiError(
       staff.reorderProductMedia({

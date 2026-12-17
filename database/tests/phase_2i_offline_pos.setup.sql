@@ -11,6 +11,9 @@ insert into public.registers(id,tenant_id,branch_id,code,display_name,status,def
 values
 ('2a000005-0000-4000-8000-000000000003','2a000001-0000-4000-8000-000000000001','2a000003-0000-4000-8000-000000000001','OFFLINE-NO-POLICY','Offline No Policy','active','2a000004-0000-4000-8000-000000000001','USD');
 
+-- Registers get a default policy when made (20261219120000); this suite sets its own small limits, and
+-- OFFLINE-NO-POLICY must have none.
+delete from public.offline_pos_policies where tenant_id='2a000001-0000-4000-8000-000000000001';
 insert into public.offline_pos_policies(id,tenant_id,register_id,enabled,operator_lease_seconds,catalog_grant_seconds,max_sale_amount_minor,max_cumulative_exposure_minor,max_quantity_per_line,max_pending_offline_sales,max_offline_credit_exposure_minor)
 values
 ('2a000020-0000-4000-8000-000000000001','2a000001-0000-4000-8000-000000000001','2a000005-0000-4000-8000-000000000001',true,43200,43200,6000,10000,3,3,8000),
