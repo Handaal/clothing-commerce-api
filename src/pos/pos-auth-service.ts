@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { type AuthorizationContext, type AuthorizationService } from "../authorization";
+import { AuthorizationError } from "../authorization/errors";
+import type { VerifiedExternalIdentity } from "../authorization/model";
 import type { AccountRepository } from "../accounts/repository";
 import { PosTokenIssuer } from "../authentication/pos-token";
 import type { PosAuthSigningConfiguration } from "../config/auth-environment";
@@ -11,6 +13,7 @@ import {
   type PosLoginRequest,
   type PosLoginResponse,
   type SetPosLoginPinRequest,
+  type SignInPinResetRequest,
   type UpdatePosLoginRequest,
 } from "../contracts";
 import {
@@ -45,6 +48,10 @@ export class PosAuthService {
     private readonly repository: PosAuthRepository,
     private readonly signing: PosAuthSigningConfiguration | null,
     private readonly accounts: Pick<AccountRepository, "membershipsWithPassword">,
+    /** Resolves a verified person's authorization (ADR-049 sign-in-screen PIN reset). */
+    private readonly contextFor:
+      | ((identity: VerifiedExternalIdentity, tenantId: string) => Promise<AuthorizationContext>)
+      | null = null,
   ) {
     this.issuer = signing ? new PosTokenIssuer(new Uint8Array(signing.signingKey)) : null;
   }
@@ -58,13 +65,44 @@ export class PosAuthService {
    * same constant-time verify and lockout accounting as sign-in. Returns null on any failure.
    */
   async reauthenticate(username: string, pin: string): Promise<{ membershipId: string } | null> {
+    const account = await this.verifiedAccount(username, pin);
+    return account === null ? null : { membershipId: account.membershipId };
+  }
+
+  private async verifiedAccount(username: string, pin: string) {
     const resolved = await this.repository.begin(username);
     if (resolved.lockedUntil !== null) throw new PosAuthError("ACCOUNT_LOCKED");
     const account = resolved.account;
     const verified = verifyOnlinePin(pin, account?.verifier ?? DECOY_VERIFIER);
     const success = account !== null && verified;
     await this.repository.record(username, success);
-    return success && account !== null ? { membershipId: account.membershipId } : null;
+    return success ? account : null;
+  }
+
+  /**
+   * ADR-049: someone forgot their PIN and a manager is at the till. The manager types their own username + PIN
+   * on the sign-in screen and sets the new PIN, with exactly the rules of the Team page (staff.manage, never
+   * more than the manager holds, only an owner resets an owner). Nobody is signed in by it.
+   */
+  async resetPinAtSignIn(input: SignInPinResetRequest): Promise<{ ok: true }> {
+    if (this.contextFor === null) throw new PosAuthError("POS_AUTH_NOT_CONFIGURED");
+    const manager = await this.verifiedAccount(input.managerUsername, input.managerPin);
+    if (manager === null) throw new PosAuthError("INVALID_CREDENTIALS");
+    const person = (await this.repository.begin(input.username)).account;
+    if (person === null || person.tenantId !== manager.tenantId) {
+      throw new PosAuthError("POS_LOGIN_NOT_FOUND");
+    }
+    try {
+      const context = await this.contextFor(
+        { provider: "pos_pin", subject: manager.subject },
+        manager.tenantId,
+      );
+      await this.setPin(context, person.membershipId, randomUUID(), { pin: input.newPin });
+    } catch (error) {
+      if (error instanceof AuthorizationError) throw new PosAuthError("MANAGER_REQUIRED");
+      throw error;
+    }
+    return { ok: true };
   }
 
   /** Public connected sign-in. Unknown username and wrong PIN collapse to one indistinguishable failure. */

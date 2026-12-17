@@ -190,6 +190,16 @@ export interface CatalogWriteRepository {
       makePrimary: boolean;
     },
   ): Promise<{ mediaId: string; isPrimary: boolean; altText: string | null }>;
+  /** SDK 0.85: which item (so which colour) a photo belongs to; null = every colour. */
+  setProductMediaVariant(
+    proof: AuthorizedOperationContext,
+    command: { tenantId: string; mediaId: string; variantId: string | null },
+  ): Promise<{ mediaId: string; variantId: string | null }>;
+  readProductMediaVariant(
+    proof: AuthorizedOperationContext,
+    tenantId: string,
+    mediaId: string,
+  ): Promise<string | null>;
   reorderProductMedia(
     proof: AuthorizedOperationContext,
     command: { tenantId: string; productId: string; mediaIds: string[] },

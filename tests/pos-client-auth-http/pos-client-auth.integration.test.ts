@@ -370,3 +370,157 @@ describe("ADR-043 POS-native accounts over real HTTP", () => {
     ).toBe("INVALID_CREDENTIALS");
   });
 });
+
+// ADR-049 forgotten till PIN, over the same real server, after the ADR-043 cases (it creates its own people).
+//   F1  a manager sets someone's new PIN on the sign-in screen with their own username + PIN; nobody is signed in
+//   F2  a wrong manager PIN, a cashier, or a manager resetting an owner is refused, and nothing changes
+//   F3  the recovery code sets a new PIN once and comes back as a new code, which then works
+//   F4  owner rescue: request code → signed key → new PIN + recovery code → new app password; the key works once
+describe("ADR-049 forgotten till PIN over real HTTP", () => {
+  const rescuePrivateKey = process.env.POS_TEST_RESCUE_PRIVATE_KEY;
+  const publicClient = () =>
+    createCommerceClient({
+      baseUrl: baseUrl!,
+      client: { type: "pos-desktop", version: "acceptance" },
+      getToken: async () => null,
+    });
+  async function newCashier(pin: string) {
+    const admin = adminClient((await signedIn(FULL)).token);
+    const username = `pin.${randomUUID().slice(0, 8)}`;
+    const created = (await admin.createPosLogin({
+      idempotencyKey: randomUUID(),
+      username,
+      pin,
+      displayName: "Forgetful Cashier",
+      roleId: CASHIER_ROLE,
+      accessScopeId: TENANT_SCOPE,
+      posRole: "cashier",
+      posPermissions: [],
+    })) as { membershipId: string };
+    return { admin, username, membershipId: created.membershipId };
+  }
+  const canSignIn = async (username: string, pin: string) =>
+    (await newManager().login(username, pin)).ok;
+
+  it("F1 a manager sets a new PIN on the sign-in screen", async () => {
+    const { username } = await newCashier("11223344");
+    await expect(
+      publicClient().resetPinAtSignIn({
+        managerUsername: FULL.username,
+        managerPin: FULL.pin,
+        username,
+        newPin: "556677",
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(await canSignIn(username, "11223344")).toBe(false);
+    expect(await canSignIn(username, "556677")).toBe(true);
+  });
+
+  it("F2 wrong manager PIN, a cashier, or a manager resetting an owner is refused", async () => {
+    const { username } = await newCashier("10203040");
+    const other = await newCashier("50607080");
+    const attempt = (managerUsername: string, managerPin: string, target: string) =>
+      publicClient().resetPinAtSignIn({
+        managerUsername,
+        managerPin,
+        username: target,
+        newPin: "999999",
+      });
+    await expect(attempt(FULL.username, "0000", username)).rejects.toMatchObject({
+      status: 401,
+      code: "INVALID_CREDENTIALS",
+    });
+    await expect(attempt(other.username, "50607080", username)).rejects.toMatchObject({
+      status: 403,
+      code: "MANAGER_REQUIRED",
+    });
+    await expect(attempt(FULL.username, FULL.pin, "pos.owner")).rejects.toMatchObject({
+      status: 403,
+      code: "OWNER_REQUIRED",
+    });
+    await expect(attempt(FULL.username, FULL.pin, "nobody.here")).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(await canSignIn(username, "10203040")).toBe(true);
+    expect(await canSignIn("pos.owner", "5555")).toBe(true);
+  });
+
+  it("F3 the recovery code sets a new PIN once and comes back as a new code", async () => {
+    const { admin, username, membershipId } = await newCashier("13572468");
+    await admin.setStaffPassword({ membershipId, password: "cashier app secret" });
+    const session = await publicClient().login({ username, password: "cashier app secret" });
+    const own = createCommerceClient({
+      baseUrl: baseUrl!,
+      client: { type: "admin-mobile", version: "acceptance" },
+      getToken: async () => session.accessToken,
+    }).withTenant(TENANT);
+    const { recoveryCode } = await own.createRecoveryCode({ password: "cashier app secret" });
+
+    const first = await publicClient().recoverPin({ username, recoveryCode, newPin: "24682468" });
+    expect(first.recoveryCode).not.toBe(recoveryCode);
+    expect(await canSignIn(username, "13572468")).toBe(false);
+    expect(await canSignIn(username, "24682468")).toBe(true);
+    await expect(
+      publicClient().recoverPin({ username, recoveryCode, newPin: "11111111" }),
+    ).rejects.toMatchObject({ status: 401, code: "INVALID_RECOVERY_CODE" });
+    await publicClient().recoverPin({
+      username,
+      recoveryCode: first.recoveryCode,
+      newPin: "36923692",
+    });
+    expect(await canSignIn(username, "36923692")).toBe(true);
+  });
+
+  it("F4 owner rescue: a signed key sets the PIN and a recovery code, and works once", async () => {
+    if (!rescuePrivateKey) throw new Error("The harness provides the test rescue key.");
+    const { createPrivateKey, sign } = await import("node:crypto");
+    const keyFor = (req: string, user = "pos.owner") => {
+      const body = Buffer.from(
+        JSON.stringify({
+          typ: "zee-owner-rescue",
+          product: "zee",
+          req,
+          user,
+          iat: new Date().toISOString(),
+          exp: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      );
+      const signature = sign(null, body, createPrivateKey(rescuePrivateKey));
+      return `${body.toString("base64url")}.${signature.toString("base64url")}`;
+    };
+    const api = publicClient();
+    const { requestCode } = await api.ownerRescueCode({ username: "pos.owner" });
+    expect(requestCode).toMatch(/^[A-Z2-7]{5}(-[A-Z2-7]{5}){3}$/);
+    expect((await api.ownerRescueCode({ username: "POS.OWNER " })).requestCode).toBe(requestCode);
+    // A manager is never rescued, even with a well-signed key for their own request.
+    const managerCode = (await api.ownerRescueCode({ username: FULL.username })).requestCode;
+    await expect(
+      api.ownerRescue({
+        username: FULL.username,
+        rescueKey: keyFor(managerCode, FULL.username),
+        newPin: "1234",
+      }),
+    ).rejects.toMatchObject({ status: 422, code: "RESCUE_KEY_INVALID" });
+
+    const rescueKey = keyFor(requestCode);
+    const rescued = await api.ownerRescue({ username: "pos.owner", rescueKey, newPin: "80808080" });
+    expect(await canSignIn("pos.owner", "5555")).toBe(false);
+    expect(await canSignIn("pos.owner", "80808080")).toBe(true);
+    await expect(
+      api.ownerRescue({ username: "pos.owner", rescueKey, newPin: "12121212" }),
+    ).rejects.toMatchObject({ status: 422, code: "RESCUE_KEY_INVALID" });
+    expect((await api.ownerRescueCode({ username: "pos.owner" })).requestCode).not.toBe(
+      requestCode,
+    );
+
+    // The new recovery code gives the owner an Admin Mobile password (they had none).
+    await api.recoverAccount({
+      username: "pos.owner",
+      recoveryCode: rescued.recoveryCode,
+      newPassword: "owner is back in",
+    });
+    await expect(
+      api.login({ username: "pos.owner", password: "owner is back in" }),
+    ).resolves.toMatchObject({ account: { username: "pos.owner" } });
+  });
+});

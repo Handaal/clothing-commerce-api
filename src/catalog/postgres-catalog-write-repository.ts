@@ -503,6 +503,44 @@ export class PostgresCatalogWriteRepository implements CatalogWriteRepository {
     return { mediaId: row.media_id, isPrimary: row.is_primary, altText: row.alt_text };
   }
 
+  async readProductMediaVariant(
+    proof: AuthorizedOperationContext,
+    tenantId: string,
+    mediaId: string,
+  ): Promise<string | null> {
+    assertAuthorizedOperationProof(proof);
+    const { data, error } = await this.client
+      .from("product_media")
+      .select("variant_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", mediaId)
+      .maybeSingle();
+    if (error) {
+      throw mapDatabaseError(error);
+    }
+    return (
+      z.object({ variant_id: z.string().uuid().nullable() }).nullable().parse(data)?.variant_id ??
+      null
+    );
+  }
+
+  async setProductMediaVariant(
+    proof: AuthorizedOperationContext,
+    command: { tenantId: string; mediaId: string; variantId: string | null },
+  ) {
+    assertAuthorizedOperationProof(proof);
+    const row = z
+      .object({ media_id: z.string().uuid(), variant_id: z.string().uuid().nullable() })
+      .parse(
+        await this.callFunction("set_product_media_variant", {
+          p_tenant_id: command.tenantId,
+          p_media_id: command.mediaId,
+          p_variant_id: command.variantId,
+        }),
+      );
+    return { mediaId: row.media_id, variantId: row.variant_id };
+  }
+
   async reorderProductMedia(
     proof: AuthorizedOperationContext,
     command: { tenantId: string; productId: string; mediaIds: string[] },

@@ -39,6 +39,19 @@ migrations in [recent work](recent-work.md#december-10-to-14-sdk-0730-to-0790). 
 Mobile only) has SHA-256 `e9922fe6a5a8b7f09037a0d03300c3b350b11b1866a4528800578e126efcfa8f`.
 `0.83.0` (hosted server keeps backups, tills copy them and the photos to their own computer; no migration; POS only)
 has SHA-256 `9742d49f7fb56911b43e769fce70b2a0b570ed2ae7db0e64a2777d714c8ac8d1`.
+`0.84.0` (installments with nothing paid now, "لم يدفع"; tills are never forced to update; every till gets an
+offline policy; migrations 20261219120000 and 20261220120000; POS only) has SHA-256
+`0a2992cba9fd3d17ff1fbcf98c837081f53b03c1db109e5ba905f651360a6bd0`.
+`0.85.0` (a product photo can be tied to one colour, so the website shows each colour's own photos; migration
+20261221120000; POS, Admin Mobile and Storefront) has SHA-256
+`f101f413661404de5083b4110296e591648c3e4fcb54a3ef132dfb1e949cefe0`.
+`0.86.0` (staff advance, "سلفة": cash out of the drawer for a staff member, with or without a sign-in, is
+deducted from their pay for that day's pay period, and undoing it on the till removes the deduction;
+`GET /api/v1/pos/cash-shifts/advance-staff`; migration 20261222120000; POS only) has SHA-256
+`dc91bf5353034a513ea508e92c415474dda99f27b4b815f4a33df840de592322`.
+`0.87.0` (Forgot your PIN? on the till: a manager at the till, the recovery code, or Shifted's signed owner
+rescue key, ADR-049; migration 20261223120000; POS only) has SHA-256
+`cdef4da9ed877a9ac3d7f4439f37d57144fdf2104adf0ab5dac793da4399002b`.
 
 The workspace root is a container, not a Git repository. Commit, branch, and push within each repo.
 All four require Node >= 24 and pnpm 10.33.1. There are no cross-repository source imports or workspace

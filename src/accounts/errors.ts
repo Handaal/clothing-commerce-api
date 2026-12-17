@@ -10,6 +10,11 @@ const errors = {
   ACCOUNT_NOT_FOUND: [404, "The account does not exist."],
   ACCOUNT_ESCALATION_DENIED: [403, "This account can do things you are not allowed to do."],
   OWNER_REQUIRED: [403, "Only an owner can do this."],
+  // 422: the key was typed by a person who is not signed in; nothing about the account is revealed.
+  RESCUE_KEY_INVALID: [
+    422,
+    "That rescue key does not fit this request. Ask Shifted for a new one.",
+  ],
 } as const;
 
 export class AccountError extends Error {

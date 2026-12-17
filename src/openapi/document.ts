@@ -2,6 +2,7 @@ import {
   CashShiftSchema,
   CashShiftReportResponseSchema,
   CurrentCashShiftResponseSchema,
+  AdvanceStaffListResponseSchema,
   OpenCashShiftRequestSchema,
   CloseCashShiftRequestSchema,
   RecordCashMovementRequestSchema,
@@ -37,8 +38,13 @@ import {
   AccountRecoverRequestSchema,
   ChangePasswordRequestSchema,
   CreateRecoveryCodeRequestSchema,
+  OwnerRescueCodeRequestSchema,
+  OwnerRescueCodeSchema,
+  OwnerRescueRequestSchema,
+  PinRecoverRequestSchema,
   RecoveryCodeSchema,
   SetMemberPasswordRequestSchema,
+  SignInPinResetRequestSchema,
 } from "../contracts/accounts";
 import {
   InstallationSetupSchema,
@@ -2792,6 +2798,46 @@ export function generateOpenApiDocument() {
           { statuses: [400, 401, 413, 422, 429, 500] },
         ),
       },
+      "/api/v1/auth/recover-pin": {
+        post: credentialOperation(
+          "recoverPin",
+          "auth",
+          "Sets a new till PIN with the account's single-use recovery code. The code is used up and a new one is returned, shown once (ADR-049).",
+          "PinRecoverRequest",
+          "RecoveryCode",
+          { statuses: [400, 401, 413, 429, 500] },
+        ),
+      },
+      "/api/v1/auth/reset-pin": {
+        post: credentialOperation(
+          "resetPinAtSignIn",
+          "auth",
+          "A manager sets a new till PIN for someone on the sign-in screen, with their own username and PIN. Same rules as the Team page; nobody is signed in (ADR-049).",
+          "SignInPinResetRequest",
+          "AccountDone",
+          { statuses: [400, 401, 403, 404, 413, 429, 500, 503] },
+        ),
+      },
+      "/api/v1/auth/rescue-code": {
+        post: credentialOperation(
+          "ownerRescueCode",
+          "auth",
+          "The request code an owner who lost the password, PIN and recovery code reads to Shifted. Every username gets one and it reveals nothing (ADR-049).",
+          "OwnerRescueCodeRequest",
+          "OwnerRescueCode",
+          { statuses: [400, 413, 500] },
+        ),
+      },
+      "/api/v1/auth/rescue": {
+        post: credentialOperation(
+          "ownerRescue",
+          "auth",
+          "Shifted's signed rescue key sets the owner's new till PIN and a new recovery code, shown once. A key works once (ADR-049).",
+          "OwnerRescueRequest",
+          "RecoveryCode",
+          { statuses: [400, 413, 422, 500] },
+        ),
+      },
       "/api/v1/auth/logout": {
         post: credentialOperation(
           "logout",
@@ -5169,6 +5215,29 @@ export function generateOpenApiDocument() {
           },
         },
       },
+      "/api/v1/pos/cash-shifts/advance-staff": {
+        get: {
+          operationId: "listAdvanceStaff",
+          tags: ["pos"],
+          summary: "Who can get a staff advance from this till's drawer.",
+          description:
+            "SDK 0.86: active staff, with or without a sign-in, names only, for the till's staff advance (سلفة) picker. Authorized like the cash drawer itself (selling rights on the till).",
+          security: accountSecurity,
+          parameters: [
+            tenantHeaderParameter,
+            {
+              name: "registerId",
+              in: "query",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          responses: {
+            "200": jsonResponse("Active staff", "#/components/schemas/AdvanceStaffListResponse"),
+            ...errorResponses(400, 401, 403, 404, 500),
+          },
+        },
+      },
       "/api/v1/pos/cash-shifts/current": {
         get: {
           operationId: "getCurrentCashShift",
@@ -6274,6 +6343,7 @@ export function generateOpenApiDocument() {
         CashShift: jsonSchema(CashShiftSchema),
         CashShiftReportResponse: jsonSchema(CashShiftReportResponseSchema),
         CurrentCashShiftResponse: jsonSchema(CurrentCashShiftResponseSchema),
+        AdvanceStaffListResponse: jsonSchema(AdvanceStaffListResponseSchema),
         OpenCashShiftRequest: jsonSchema(OpenCashShiftRequestSchema),
         CloseCashShiftRequest: jsonSchema(CloseCashShiftRequestSchema),
         RecordCashMovementRequest: jsonSchema(RecordCashMovementRequestSchema),
@@ -6306,6 +6376,11 @@ export function generateOpenApiDocument() {
         AccountLoginRequest: jsonSchema(AccountLoginRequestSchema),
         AccountLoginResponse: jsonSchema(AccountLoginResponseSchema),
         AccountRecoverRequest: jsonSchema(AccountRecoverRequestSchema),
+        PinRecoverRequest: jsonSchema(PinRecoverRequestSchema),
+        SignInPinResetRequest: jsonSchema(SignInPinResetRequestSchema),
+        OwnerRescueCodeRequest: jsonSchema(OwnerRescueCodeRequestSchema),
+        OwnerRescueCode: jsonSchema(OwnerRescueCodeSchema),
+        OwnerRescueRequest: jsonSchema(OwnerRescueRequestSchema),
         ChangePasswordRequest: jsonSchema(ChangePasswordRequestSchema),
         CreateRecoveryCodeRequest: jsonSchema(CreateRecoveryCodeRequestSchema),
         RecoveryCode: jsonSchema(RecoveryCodeSchema),

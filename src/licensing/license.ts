@@ -63,8 +63,16 @@ export function isExpired(exp: string | null | undefined, now = Date.now()): boo
   return !Number.isNaN(at) && now > at;
 }
 
-/** Checks the signature, that it is a Zee key and, when a code is given, that it was made for that machine. */
-let publicKeyInUse = LICENSE_PUBLIC_KEY_B64;
+let publicKeyInUse = testPublicKey(process.env) ?? LICENSE_PUBLIC_KEY_B64;
+
+/**
+ * The isolated HTTP test servers (and only they: the licence check must be off) may check signatures against a
+ * test key pair, so a rescue key can be proven end to end without Shifted's private key.
+ */
+function testPublicKey(environment: Environment): string | null {
+  const key = environment.COMMERCE_TEST_SIGNING_PUBLIC_KEY?.trim();
+  return key && !licenseCheckEnabled(environment) ? key : null;
+}
 
 /** For tests: check keys against another public key (the real private key never leaves Shifted). */
 export function useLicensePublicKeyForTests(publicKeyB64: string | null): void {
@@ -74,11 +82,14 @@ export function useLicensePublicKeyForTests(publicKeyB64: string | null): void {
   cache = null;
 }
 
-export function verifyActivationKey(
+/**
+ * Anything Shifted signs with its Ed25519 key (activation keys, owner rescue keys): `<payload>.<signature>`,
+ * both base64url. Returns the JSON payload when the signature is good; the caller checks its `typ`.
+ */
+export function verifyShiftedSignature(
   key: string,
-  expectedCode: string | null = null,
   publicKeyB64: string = publicKeyInUse,
-): KeyPayload | null {
+): Record<string, unknown> | null {
   try {
     const [payloadB64, signatureB64, extra] = key.trim().replace(/\s+/g, "").split(".");
     if (!payloadB64 || !signatureB64 || extra !== undefined) return null;
@@ -90,15 +101,26 @@ export function verifyActivationKey(
       type: "spki",
     });
     if (!verify(null, payloadBuf, publicKey, signature)) return null;
-    const payload = JSON.parse(payloadBuf.toString("utf8")) as KeyPayload;
-    if (payload.typ !== "zee-license" || payload.product !== "zee") return null;
-    if (typeof payload.fp !== "string" || normalizeMachineCode(payload.fp).length !== 20)
-      return null;
-    if (expectedCode !== null && normalizeMachineCode(payload.fp) !== expectedCode) return null;
-    return payload;
+    const payload: unknown = JSON.parse(payloadBuf.toString("utf8"));
+    return payload !== null && typeof payload === "object" && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
+}
+
+/** Checks the signature, that it is a Zee key and, when a code is given, that it was made for that machine. */
+export function verifyActivationKey(
+  key: string,
+  expectedCode: string | null = null,
+  publicKeyB64: string = publicKeyInUse,
+): KeyPayload | null {
+  const payload = verifyShiftedSignature(key, publicKeyB64) as Partial<KeyPayload> | null;
+  if (!payload || payload.typ !== "zee-license" || payload.product !== "zee") return null;
+  if (typeof payload.fp !== "string" || normalizeMachineCode(payload.fp).length !== 20) return null;
+  if (expectedCode !== null && normalizeMachineCode(payload.fp) !== expectedCode) return null;
+  return payload as KeyPayload;
 }
 
 function toStatus(payload: KeyPayload | null, now = Date.now()): LicenseStatus {
@@ -301,4 +323,10 @@ const READ_ONLY_POSTS = new Set([
   "/api/v1/auth/login",
   "/api/v1/auth/logout",
   "/api/v1/pos/auth/login",
+  // Getting back in (ADR-049): an ended licence must never lock the owner out of the shop's records.
+  "/api/v1/auth/recover",
+  "/api/v1/auth/recover-pin",
+  "/api/v1/auth/reset-pin",
+  "/api/v1/auth/rescue-code",
+  "/api/v1/auth/rescue",
 ]);

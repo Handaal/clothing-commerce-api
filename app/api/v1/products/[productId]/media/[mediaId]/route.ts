@@ -31,7 +31,7 @@ export async function DELETE(
   });
 }
 
-// SDK 0.53: change the photo's description and/or make it the main photo.
+// SDK 0.53: change the photo's description and/or make it the main photo. SDK 0.85: its colour.
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ productId: string; mediaId: string }> },
@@ -47,6 +47,7 @@ export async function PATCH(
       return boundary.catalogManagementService.updateMedia(context, mediaId, {
         ...(body.altText !== undefined ? { altText: body.altText } : {}),
         ...(body.isPrimary ? { isPrimary: true as const } : {}),
+        ...(body.variantId !== undefined ? { variantId: body.variantId } : {}),
       });
     },
   });

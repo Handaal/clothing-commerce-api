@@ -5,8 +5,14 @@ import type {
   AccountRecoverRequest,
   ChangePasswordRequest,
   CreateRecoveryCodeRequest,
+  OwnerRescueCode,
+  OwnerRescueCodeRequest,
+  OwnerRescueRequest,
+  PinRecoverRequest,
+  RecoveryCode,
   SetMemberPasswordRequest,
 } from "../contracts/accounts";
+import { DEFAULT_SCRYPT_PARAMS, deriveOnlinePinVerifier } from "../pos/offline-pin-crypto";
 import {
   createVerifier,
   generateRecoveryCode,
@@ -19,6 +25,7 @@ import {
 } from "./crypto";
 import { AccountError } from "./errors";
 import type { AccountRepository, SignInKind } from "./repository";
+import { rescueKeyFits, rescueRequestCode, verifyRescueKey } from "./rescue";
 
 /** An app session lasts 30 days from its last use. Suspending the person still ends access immediately. */
 export const APP_SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -32,6 +39,8 @@ export class AccountService {
   constructor(
     private readonly authorization: AuthorizationService,
     private readonly repository: AccountRepository,
+    /** Keys the owner-rescue request codes (the server's POS signing key); null hashes without a key. */
+    private readonly rescueSecret: Uint8Array | null = null,
   ) {}
 
   /** Counts the attempt first, then always runs one hash, so unknown names cost the same as wrong secrets. */
@@ -84,6 +93,56 @@ export class AccountService {
     // Forgotten-password guesses must not keep the person locked out after a successful recovery.
     await this.repository.succeeded("password", input.username);
     return done;
+  }
+
+  /** ADR-049: forgotten till PIN. The recovery code sets a new PIN and is replaced by a new code. */
+  async recoverPin(input: PinRecoverRequest): Promise<RecoveryCode> {
+    const code = normalizeCode(input.recoveryCode);
+    const account = await this.check("recovery", input.username, code);
+    const recoveryCode = generateRecoveryCode();
+    const used =
+      account !== null &&
+      (await this.repository.consumeRecoveryForPin(
+        account,
+        account.verifier,
+        deriveOnlinePinVerifier(input.newPin, DEFAULT_SCRYPT_PARAMS),
+        await createVerifier(normalizeCode(recoveryCode)),
+      ));
+    if (!used) throw new AccountError("INVALID_RECOVERY_CODE");
+    return { recoveryCode };
+  }
+
+  /** ADR-049: the request code an owner reads to Shifted. Every username gets one; it reveals nothing. */
+  async ownerRescueCode(input: OwnerRescueCodeRequest): Promise<OwnerRescueCode> {
+    const state = await this.repository.rescueState(input.username);
+    return { requestCode: rescueRequestCode(this.rescueSecret, input.username, state) };
+  }
+
+  /** ADR-049: Shifted's signed rescue key sets the owner's new PIN and a new recovery code. Works once. */
+  async ownerRescue(input: OwnerRescueRequest): Promise<RecoveryCode> {
+    const payload = verifyRescueKey(input.rescueKey);
+    const state = payload ? await this.repository.rescueState(input.username) : null;
+    if (
+      payload === null ||
+      state === null ||
+      !rescueKeyFits(
+        payload,
+        input.username,
+        rescueRequestCode(this.rescueSecret, input.username, state),
+      )
+    ) {
+      throw new AccountError("RESCUE_KEY_INVALID");
+    }
+    const recoveryCode = generateRecoveryCode();
+    const applied = await this.repository.applyRescue(
+      state,
+      deriveOnlinePinVerifier(input.newPin, DEFAULT_SCRYPT_PARAMS),
+      await createVerifier(normalizeCode(recoveryCode)),
+      // Only used when the owner has no app password: one nobody knows, replaced with the new code.
+      await createVerifier(generateSessionToken()),
+    );
+    if (!applied) throw new AccountError("RESCUE_KEY_INVALID");
+    return { recoveryCode };
   }
 
   private async ownAccount(context: AuthorizationContext, password: string) {

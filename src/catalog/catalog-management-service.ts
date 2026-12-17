@@ -425,21 +425,41 @@ export class CatalogManagementService {
   async updateMedia(
     context: AuthorizationContext,
     mediaId: string,
-    input: { altText?: string | null; isPrimary?: true },
-  ): Promise<{ mediaId: string; isPrimary: boolean; altText: string | null }> {
+    input: { altText?: string | null; isPrimary?: true; variantId?: string | null },
+  ): Promise<{
+    mediaId: string;
+    isPrimary: boolean;
+    altText: string | null;
+    variantId: string | null;
+  }> {
     const brandId = await this.requireMediaBrand(context.tenant.id, mediaId);
     return executeAuthorizedOperation({
       authorizationService: this.authorizationService,
       context,
       request: { permissionKey: CatalogPermission.author, resources: [brandResource(brandId)] },
-      operation: (proof) =>
-        this.repository.updateProductMedia(proof, {
+      operation: async (proof) => {
+        // The colour first: an unknown item is refused before anything else changes.
+        const tagged =
+          input.variantId !== undefined
+            ? await this.repository.setProductMediaVariant(proof, {
+                tenantId: context.tenant.id,
+                mediaId,
+                variantId: input.variantId,
+              })
+            : null;
+        const updated = await this.repository.updateProductMedia(proof, {
           tenantId: context.tenant.id,
           mediaId,
           setAlt: input.altText !== undefined,
           altText: input.altText ?? null,
           makePrimary: input.isPrimary === true,
-        }),
+        });
+        const variantId =
+          tagged !== null
+            ? tagged.variantId
+            : await this.repository.readProductMediaVariant(proof, context.tenant.id, mediaId);
+        return { ...updated, variantId };
+      },
     });
   }
 

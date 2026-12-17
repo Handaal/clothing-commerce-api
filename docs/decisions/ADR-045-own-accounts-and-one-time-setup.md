@@ -106,5 +106,7 @@ specific business. Until setup finishes the website says the shop is being set u
   can reactivate an owner.
 - Only an owner can reset another owner's till PIN or app password (403 `OWNER_REQUIRED`, migration
   `20261203190000`). Owners change their own: the password and, for people who manage staff, the till PIN are
-  under Admin Mobile's My sign-in. **Known limit:** a lone owner who loses both the password and the recovery
-  code cannot be helped by a manager any more. Keep the recovery code safe, or have a second owner.
+  under Admin Mobile's My sign-in. A lone owner who loses both the password and the recovery code cannot be
+  helped by a manager. Since [ADR-049](ADR-049-forgotten-pin-and-owner-rescue.md), Shifted can rescue them with
+  a signed, single-use rescue key from the till's **Forgot your PIN?**. Keeping the recovery code safe, or
+  having a second owner, is still the better plan.

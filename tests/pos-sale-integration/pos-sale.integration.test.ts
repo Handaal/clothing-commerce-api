@@ -587,3 +587,50 @@ describe.sequential("Connected POS installment sale and customer A/R", () => {
     }
   });
 });
+
+describe.sequential("Connected POS installment with nothing paid now", () => {
+  const CUSTOMER = { name: "Pays Later", phone: "+201000000222" };
+  const body = (withCustomer = true) => ({
+    registerId: REGISTER,
+    expectedTotalMinor: 5000,
+    cashReceivedMinor: 0,
+    amountPaidMinor: 0,
+    lines: [{ variantId: VARIANT, quantity: 2 }],
+    ...(withCustomer ? { customer: CUSTOMER } : {}),
+  });
+
+  it("fulfils the goods and records the whole total as the customer's debt", async () => {
+    const before = await state();
+    const response = await postSale("pos-full", "sale-not-paid", body());
+    expect(response.status).toBe(200);
+    const receipt = await json(response);
+    expect(receipt).toMatchObject({
+      saleStatus: "completed",
+      order: { totalMinor: 5000 },
+      payment: { status: "captured", method: "cash", amountMinor: 0 },
+    });
+    const after = await state();
+    expect(after.sales).toBe(before.sales + 1);
+    expect(after.stock).toBe(before.stock - 2);
+    const debt = await admin
+      .from("customer_sale_debts")
+      .select("customer_id,total_minor,initial_paid_minor")
+      .eq("tenant_id", TENANT)
+      .eq("order_id", (receipt.order as Record<string, unknown>).id as string)
+      .single();
+    if (debt.error) throw new Error(debt.error.message);
+    expect(Number(debt.data.initial_paid_minor)).toBe(0);
+    expect(await outstanding(debt.data.customer_id as string)).toBe(5000);
+    // The same request again is the same sale.
+    const replay = await postSale("pos-full", "sale-not-paid", body());
+    expect(replay.status).toBe(200);
+    expect(await state()).toEqual(after);
+  });
+
+  it("still needs a customer to owe the balance", async () => {
+    const before = await state();
+    const response = await postSale("pos-full", "sale-not-paid-nocustomer", body(false));
+    expect(response.status).toBe(400);
+    expect(await state()).toEqual(before);
+  });
+});

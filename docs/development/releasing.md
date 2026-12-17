@@ -25,10 +25,10 @@ Back up `tools/keys/` and never rerun `tools/license-keygen.mjs`.
    ```
    COMMERCE_API_URL=https://<server> COMMERCE_MEDIA_BASE_URL=https://<server>/media pnpm build:installer
    ```
-   and from the API repository `deploy/ship.sh pos ../clothing-commerce-pos/release`. Tills pick it up
-   within 4 hours (or on their next start) and install it when they are closed.
-4. Only when a server change would break older tills: raise `MINIMUM_POS_SDK_VERSION`
-   (`src/http/client-version.ts`) in the same release. Older tills then show "This POS needs an update".
+   and from the API repository `deploy/ship.sh pos ../clothing-commerce-pos/release`. Tills see it
+   within 4 hours (or on their next start) and install it only when the owner presses Update.
+4. Tills are never forced to update (ADR-048 §4): a till only shows "Version X is available" and the owner
+   chooses. So a server change must never break an older till.
 
 ## On the server
 

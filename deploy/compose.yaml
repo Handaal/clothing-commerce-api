@@ -38,6 +38,9 @@ services:
       # folder; each till then copies the newest one, with the photos, to a folder on its computer.
       # zee.sh also makes its own nightly backup on the server (cron), whatever the setting.
       BACKUP_DIRECTORY: /app/backups
+      # Offline work (ADR-042): a cashier signs in to a till without the internet with the same PIN (the till
+      # keeps a sealed copy after an online sign-in).
+      POS_OFFLINE_PIN_V2: enabled
       DATABASE_BACKUP_URL: postgresql://postgres:${DATABASE_OWNER_PASSWORD}@zee-db:5432/commerce?sslmode=disable
     volumes:
       - zee-data:/app/.data

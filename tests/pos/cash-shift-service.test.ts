@@ -98,6 +98,10 @@ class FakeCashShiftRepository implements CashShiftRepository {
     this.record("recordMovement", proof, command);
     return shift({ cashInMinor: command.kind === "in" ? command.amountMinor : 0 });
   }
+  async advanceStaff(proof: AuthorizedOperationContext) {
+    this.record("advanceStaff", proof, null);
+    return { items: [{ membershipId: operator, displayName: "Mona" }] };
+  }
   async report(proof: AuthorizedOperationContext, query: CashShiftReportCommand) {
     this.record("report", proof, query);
     return {
@@ -239,6 +243,35 @@ describe("CashShiftService", () => {
         countedCashMinor: 61_000,
         note: "short by a coin",
       },
+    });
+  });
+
+  it("records a staff advance for the named member and lists staff for the till (SDK 0.86)", async () => {
+    const { repository, service } = setup();
+    await service.recordMovement(seller, shiftId, "d4000000-0000-4000-8000-000000000001", {
+      registerId,
+      kind: "out",
+      amountMinor: 50_000,
+      reason: "سلفة: Mona",
+      occurredAt: "2026-12-08T12:00:00.000Z",
+      advanceForMembershipId: operator,
+    });
+    await service.recordMovement(seller, shiftId, "d4000000-0000-4000-8000-000000000002", {
+      registerId,
+      kind: "out",
+      amountMinor: 1_000,
+      reason: "Courier",
+      occurredAt: "2026-12-08T12:05:00.000Z",
+    });
+    expect(repository.calls.map((call) => call.command)).toMatchObject([
+      { kind: "out", amountMinor: 50_000, advanceForMembershipId: operator },
+      { kind: "out", amountMinor: 1_000, advanceForMembershipId: null },
+    ]);
+    await expect(service.advanceStaff(seller, registerId)).resolves.toEqual({
+      items: [{ membershipId: operator, displayName: "Mona" }],
+    });
+    await expect(service.advanceStaff(contextWith([]), registerId)).rejects.toMatchObject({
+      code: "PERMISSION_DENIED",
     });
   });
 

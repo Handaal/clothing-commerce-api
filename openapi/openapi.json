@@ -4302,6 +4302,126 @@
         }
       }
     },
+    "/api/v1/auth/recover-pin": {
+      "post": {
+        "operationId": "recoverPin",
+        "tags": ["auth"],
+        "summary": "recoverPin",
+        "description": "Sets a new till PIN with the account's single-use recovery code. The code is used up and a new one is returned, shown once (ADR-049).",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "Maximum 16 KiB. Secrets are never echoed or logged.",
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/PinRecoverRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RecoveryCode" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "413": { "$ref": "#/components/responses/Error413" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/auth/reset-pin": {
+      "post": {
+        "operationId": "resetPinAtSignIn",
+        "tags": ["auth"],
+        "summary": "resetPinAtSignIn",
+        "description": "A manager sets a new till PIN for someone on the sign-in screen, with their own username and PIN. Same rules as the Team page; nobody is signed in (ADR-049).",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "Maximum 16 KiB. Secrets are never echoed or logged.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SignInPinResetRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AccountDone" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
+          "413": { "$ref": "#/components/responses/Error413" },
+          "429": { "$ref": "#/components/responses/Error429" },
+          "500": { "$ref": "#/components/responses/Error500" },
+          "503": { "$ref": "#/components/responses/Error503" }
+        }
+      }
+    },
+    "/api/v1/auth/rescue-code": {
+      "post": {
+        "operationId": "ownerRescueCode",
+        "tags": ["auth"],
+        "summary": "ownerRescueCode",
+        "description": "The request code an owner who lost the password, PIN and recovery code reads to Shifted. Every username gets one and it reveals nothing (ADR-049).",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "Maximum 16 KiB. Secrets are never echoed or logged.",
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OwnerRescueCodeRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/OwnerRescueCode" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "413": { "$ref": "#/components/responses/Error413" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/auth/rescue": {
+      "post": {
+        "operationId": "ownerRescue",
+        "tags": ["auth"],
+        "summary": "ownerRescue",
+        "description": "Shifted's signed rescue key sets the owner's new till PIN and a new recovery code, shown once. A key works once (ADR-049).",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "description": "Maximum 16 KiB. Secrets are never echoed or logged.",
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/OwnerRescueRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/RecoveryCode" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "413": { "$ref": "#/components/responses/Error413" },
+          "422": { "$ref": "#/components/responses/Error422" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "logout",
@@ -7770,6 +7890,39 @@
           "400": { "$ref": "#/components/responses/Error400" },
           "401": { "$ref": "#/components/responses/Error401" },
           "403": { "$ref": "#/components/responses/Error403" },
+          "500": { "$ref": "#/components/responses/Error500" }
+        }
+      }
+    },
+    "/api/v1/pos/cash-shifts/advance-staff": {
+      "get": {
+        "operationId": "listAdvanceStaff",
+        "tags": ["pos"],
+        "summary": "Who can get a staff advance from this till's drawer.",
+        "description": "SDK 0.86: active staff, with or without a sign-in, names only, for the till's staff advance (سلفة) picker. Authorized like the cash drawer itself (selling rights on the till).",
+        "security": [{ "accountToken": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantIdHeader" },
+          {
+            "name": "registerId",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active staff",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AdvanceStaffListResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error400" },
+          "401": { "$ref": "#/components/responses/Error401" },
+          "403": { "$ref": "#/components/responses/Error403" },
+          "404": { "$ref": "#/components/responses/Error404" },
           "500": { "$ref": "#/components/responses/Error500" }
         }
       }
@@ -15580,6 +15733,30 @@
         "required": ["shift", "endedToday"],
         "additionalProperties": false
       },
+      "AdvanceStaffListResponse": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "membershipId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "displayName": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+              },
+              "required": ["membershipId", "displayName"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      },
       "OpenCashShiftRequest": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -15652,6 +15829,11 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
           },
           "operatorMembershipId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "advanceForMembershipId": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -17118,6 +17300,56 @@
           "newPassword": { "type": "string", "minLength": 10, "maxLength": 200 }
         },
         "required": ["username", "recoveryCode", "newPassword"],
+        "additionalProperties": false
+      },
+      "PinRecoverRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "recoveryCode": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "newPin": { "type": "string", "minLength": 4, "pattern": "^[0-9]+$" }
+        },
+        "required": ["username", "recoveryCode", "newPin"],
+        "additionalProperties": false
+      },
+      "SignInPinResetRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "managerUsername": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "managerPin": { "type": "string", "minLength": 4, "pattern": "^[0-9]+$" },
+          "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "newPin": { "type": "string", "minLength": 4, "pattern": "^[0-9]+$" }
+        },
+        "required": ["managerUsername", "managerPin", "username", "newPin"],
+        "additionalProperties": false
+      },
+      "OwnerRescueCodeRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": { "username": { "type": "string", "minLength": 1, "maxLength": 64 } },
+        "required": ["username"],
+        "additionalProperties": false
+      },
+      "OwnerRescueCode": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "requestCode": { "type": "string", "pattern": "^[A-Z2-7]{5}(-[A-Z2-7]{5}){3}$" }
+        },
+        "required": ["requestCode"],
+        "additionalProperties": false
+      },
+      "OwnerRescueRequest": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "rescueKey": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "newPin": { "type": "string", "minLength": 4, "pattern": "^[0-9]+$" }
+        },
+        "required": ["username", "rescueKey", "newPin"],
         "additionalProperties": false
       },
       "ChangePasswordRequest": {
@@ -23538,7 +23770,17 @@
         "type": "object",
         "properties": {
           "altText": { "anyOf": [{ "type": "string", "maxLength": 300 }, { "type": "null" }] },
-          "isPrimary": { "type": "boolean", "const": true }
+          "isPrimary": { "type": "boolean", "const": true },
+          "variantId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              { "type": "null" }
+            ]
+          }
         },
         "additionalProperties": false
       },
@@ -23552,9 +23794,19 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "isPrimary": { "type": "boolean" },
-          "altText": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+          "altText": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+          "variantId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              { "type": "null" }
+            ]
+          }
         },
-        "required": ["mediaId", "isPrimary", "altText"],
+        "required": ["mediaId", "isPrimary", "altText", "variantId"],
         "additionalProperties": false
       },
       "ReorderProductMediaRequest": {

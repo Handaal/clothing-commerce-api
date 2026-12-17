@@ -9,6 +9,9 @@ try {
   // Rolled back so the concurrency check below starts from an empty installation again.
   const suite = readFileSync(join(ROOT, "database/tests/first_business_onboarding.sql"), "utf8");
   stack.sql(`begin;\n${suite}\nrollback;`);
+  // ADR-049 forgotten PIN + owner rescue, also rolled back.
+  const pinRecovery = readFileSync(join(ROOT, "database/tests/pin_recovery.sql"), "utf8");
+  stack.sql(`begin;\n${pinRecovery}\nrollback;`);
   const input = JSON.stringify({
     businessName: "Concurrent shop",
     ownerName: "Owner",
@@ -47,7 +50,7 @@ try {
     "do $$ begin if (select count(*) from public.tenants)<>1 or (select count(*) from public.memberships)<>1 then raise exception 'Duplicate business'; end if; end $$;",
   );
   process.stdout.write(
-    "One-business lock, own accounts, sessions, recovery, boundaries and concurrent setup passed.\n",
+    "One-business lock, own accounts, sessions, recovery, PIN recovery, owner rescue, boundaries and concurrent setup passed.\n",
   );
 } finally {
   stack.cleanup();

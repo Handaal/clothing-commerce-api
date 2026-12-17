@@ -47,5 +47,8 @@ Without a custom image the website keeps its previous behaviour (the first produ
 
 ## Limitations
 
-- Product photos have no per-variant reassignment UI (variant-specific photos are still set at upload).
+- SDK 0.85 (migration `20261221120000_product_media_colour.sql`): `PATCH .../media/{mediaId}` takes
+  `variantId` (any one item of a colour, or null for every colour). The POS and Admin Mobile show it as a
+  colour picker per photo; the storefront shows a photo for every size of its item's colour, plus the
+  photos with no colour.
 - New categories and product-to-category assignment stay in Admin Mobile; the POS edits existing ones.

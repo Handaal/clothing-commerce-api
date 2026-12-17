@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { IsoDateTimeSchema } from "./common/serialization";
+import { PosPinSchema } from "./pos";
 
 /**
  * The platform's own accounts (ADR-045): one username per person, with a PIN for tills (`contracts/pos`) and,
@@ -54,6 +55,42 @@ export const SetMemberPasswordRequestSchema = z
   .strict();
 export const AccountDoneSchema = z.object({ ok: z.literal(true) }).strict();
 
+/**
+ * ADR-049 forgotten till PIN. The recovery code sets a new PIN; it is used up and a new code comes back, shown
+ * once, so the person is never left without one.
+ */
+export const PinRecoverRequestSchema = z
+  .object({
+    username: usernameInput,
+    recoveryCode: z.string().trim().min(1).max(100),
+    newPin: PosPinSchema,
+  })
+  .strict();
+/** A manager at the till sets a new PIN for someone on the sign-in screen, with their own username + PIN. */
+export const SignInPinResetRequestSchema = z
+  .object({
+    managerUsername: usernameInput,
+    managerPin: PosPinSchema,
+    username: usernameInput,
+    newPin: PosPinSchema,
+  })
+  .strict();
+/**
+ * The owner's last resort (ADR-049): the till shows a request code, Shifted signs it, and the signed rescue key
+ * sets a new PIN and a new recovery code. Any username gets a request code; only an owner's ever works.
+ */
+export const OwnerRescueCodeRequestSchema = z.object({ username: usernameInput }).strict();
+export const OwnerRescueCodeSchema = z
+  .object({ requestCode: z.string().regex(/^[A-Z2-7]{5}(-[A-Z2-7]{5}){3}$/) })
+  .strict();
+export const OwnerRescueRequestSchema = z
+  .object({
+    username: usernameInput,
+    rescueKey: z.string().trim().min(1).max(2000),
+    newPin: PosPinSchema,
+  })
+  .strict();
+
 export type AccountLoginRequest = z.infer<typeof AccountLoginRequestSchema>;
 export type AccountLoginResponse = z.infer<typeof AccountLoginResponseSchema>;
 export type AccountRecoverRequest = z.infer<typeof AccountRecoverRequestSchema>;
@@ -62,3 +99,8 @@ export type CreateRecoveryCodeRequest = z.infer<typeof CreateRecoveryCodeRequest
 export type RecoveryCode = z.infer<typeof RecoveryCodeSchema>;
 export type SetMemberPasswordRequest = z.infer<typeof SetMemberPasswordRequestSchema>;
 export type AccountDone = z.infer<typeof AccountDoneSchema>;
+export type PinRecoverRequest = z.infer<typeof PinRecoverRequestSchema>;
+export type SignInPinResetRequest = z.infer<typeof SignInPinResetRequestSchema>;
+export type OwnerRescueCodeRequest = z.infer<typeof OwnerRescueCodeRequestSchema>;
+export type OwnerRescueCode = z.infer<typeof OwnerRescueCodeSchema>;
+export type OwnerRescueRequest = z.infer<typeof OwnerRescueRequestSchema>;

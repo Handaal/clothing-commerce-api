@@ -61,6 +61,12 @@ export const RecordCashMovementRequestSchema = z.strictObject({
   /** When it happened on the till (ISO 8601 UTC). */
   occurredAt: IsoDateTimeSchema,
   operatorMembershipId: z.uuid().optional(),
+  /**
+   * SDK 0.86: a staff advance (سلفة). With "out" the cash goes to this staff member and the same amount is
+   * deducted from their pay for the period of the withdrawal; with "in" it is handed back (that deduction is
+   * removed). Leave it out for every other move.
+   */
+  advanceForMembershipId: z.uuid().optional(),
 });
 export type RecordCashMovementRequest = z.infer<typeof RecordCashMovementRequestSchema>;
 
@@ -151,6 +157,12 @@ export const CurrentCashShiftResponseSchema = z.object({
   endedToday: CashShiftSchema.nullable().default(null),
 });
 export type CurrentCashShiftResponse = z.infer<typeof CurrentCashShiftResponseSchema>;
+
+/** SDK 0.86: active staff, with or without a sign-in, who can get an advance from the till's drawer. */
+export const AdvanceStaffListResponseSchema = z.object({
+  items: z.array(z.object({ membershipId: z.uuid(), displayName: z.string().nullable() })),
+});
+export type AdvanceStaffListResponse = z.infer<typeof AdvanceStaffListResponseSchema>;
 
 export const CashShiftReportResponseSchema = z.object({
   period: ReportPeriodSchema,

@@ -106,7 +106,15 @@ export class CashShiftService {
       amountMinor: body.amountMinor,
       reason: body.reason,
       occurredAt: body.occurredAt,
+      advanceForMembershipId: body.advanceForMembershipId ?? null,
     });
+  }
+
+  /** SDK 0.86: who can get a staff advance from this till's drawer (the same authority as the drawer). */
+  async advanceStaff(context: AuthorizationContext, registerId: string) {
+    const id = parse(z.uuid(), registerId);
+    const { proof } = await this.authorizeTill(context, id);
+    return this.repository.advanceStaff(proof);
   }
 
   /**

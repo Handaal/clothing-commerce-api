@@ -1,6 +1,7 @@
 import { createAccountRepository } from "../accounts/repository";
 import { AuthorizationContextResolver } from "../authorization/context-resolver";
 import { AuthorizationService } from "../authorization/authorization-service";
+import type { VerifiedExternalIdentity } from "../authorization/model";
 import { createPostgresAuthorizationRepository } from "../authorization/postgres-authorization-repository";
 import { readPosAuthSigningConfiguration } from "../config/auth-environment";
 import { readDatabaseConfiguration } from "../database";
@@ -23,9 +24,20 @@ export function createServerAuthorizationBoundary(
   );
   const repository = createPostgresAuthorizationRepository(databaseConfiguration);
 
+  /**
+   * The authorization of a person the API has just verified itself (a manager's username + PIN), with the same
+   * checks as a signed-in request. Never fed from anything a client sends.
+   */
+  const contextForVerifiedIdentity = (identity: VerifiedExternalIdentity, tenantId: string) =>
+    new AuthorizationContextResolver({ verifyRequest: async () => identity }, repository).resolve({
+      request: new Request("http://internal.invalid/"),
+      requestedTenantId: tenantId,
+    });
+
   return {
     identityVerifier,
     contextResolver: new AuthorizationContextResolver(identityVerifier, repository),
     authorizationService: new AuthorizationService(repository),
+    contextForVerifiedIdentity,
   } as const;
 }

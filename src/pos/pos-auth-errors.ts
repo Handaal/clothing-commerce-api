@@ -16,7 +16,9 @@ export type PosAuthErrorCode =
   | "POS_LOGIN_EXISTS"
   // Another person already uses the username (SQLSTATE 23505).
   | "POS_USERNAME_TAKEN"
-  | "IDEMPOTENCY_CONFLICT";
+  | "IDEMPOTENCY_CONFLICT"
+  // ADR-049: the person approving a PIN reset at the sign-in screen may not manage staff.
+  | "MANAGER_REQUIRED";
 
 const status: Record<PosAuthErrorCode, 401 | 403 | 404 | 409 | 429 | 503> = {
   INVALID_CREDENTIALS: 401,
@@ -30,6 +32,7 @@ const status: Record<PosAuthErrorCode, 401 | 403 | 404 | 409 | 429 | 503> = {
   POS_LOGIN_EXISTS: 409,
   POS_USERNAME_TAKEN: 409,
   IDEMPOTENCY_CONFLICT: 409,
+  MANAGER_REQUIRED: 403,
 };
 
 const message: Record<PosAuthErrorCode, string> = {
@@ -44,6 +47,7 @@ const message: Record<PosAuthErrorCode, string> = {
   POS_LOGIN_EXISTS: "This person already has a sign-in, or is no longer active.",
   POS_USERNAME_TAKEN: "That username is already in use.",
   IDEMPOTENCY_CONFLICT: "The request key was reused with a different payload.",
+  MANAGER_REQUIRED: "Only a manager can set a new PIN.",
 };
 
 export class PosAuthError extends Error {
